@@ -131,6 +131,36 @@ def test_an_outside_agent_asks_before_running_recovery(cid):
     assert A.gate_reason("run_commands", {"commands": [{"command": cid, "params": {"dir": "/tmp/x"}}]})
 
 
+@pytest.mark.parametrize("action", ["paginate", "sync"])
+def test_an_outside_agent_asks_before_a_book_rewrites_its_chapters(action):
+    from app.services import agents as A
+    assert A.gate_reason("book", {"action": action, "book": "x.fdbook"})
+
+
+def chapter_bytes(inner):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("document.fdoc", inner)
+        z.writestr("meta.json", "{}")
+    return buf.getvalue()
+
+
+def test_a_book_keeps_the_chapter_as_it_was_before_rewriting_it(tmp_path):
+    import zipfile
+    from app.services import books, versions
+    chapter = tmp_path / "Chapter.fdes"
+    before = chapter_bytes(b"old")
+    chapter.write_bytes(before)
+    assert books._write_back(chapter, b"new")
+    with zipfile.ZipFile(chapter) as z:
+        assert z.read("document.fdoc") == b"new"
+    kept = versions.listing(str(chapter))
+    assert kept and versions.read(str(chapter), kept[0]["id"]) == before
+    assert [p.name for p in tmp_path.iterdir()] == ["Chapter.fdes"]
+
+
 def test_a_failed_write_leaves_the_file_whole(tmp_path, monkeypatch):
     import os
     from app.core import files
