@@ -392,14 +392,23 @@ def shim_target(path: str, env: dict) -> list[str] | None:
     return None
 
 
-def _cmd_word(word: str) -> str:
+def _quoted(word: str) -> bool:
+    return word == "" or " " in word or "\t" in word
+
+
+def _cmd_word(word: str, quotes_hold: bool) -> str:
     if CMD_CONTROL.search(word):
         raise StartRefused("this text has a line break or a control character, which cannot pass through the Windows command interpreter")
     if "%" in word or '"' in word:
         raise StartRefused("this text has a % or a double quote, which cannot pass through the Windows command interpreter")
-    if not (word == "" or " " in word or "\t" in word) and any(ch in CMD_SPECIAL for ch in word):
+    if not (quotes_hold and _quoted(word)) and any(ch in CMD_SPECIAL for ch in word):
         raise StartRefused("this text has a character the Windows command interpreter treats as a command (& | < > ^ ( ) !)")
     return word
+
+
+def _cmd_line(words: list[str]) -> list[str]:
+    quotes_hold = not _quoted(words[0])
+    return [_cmd_word(w, quotes_hold) for w in words]
 
 
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
@@ -414,7 +423,7 @@ def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) 
         target = shim_target(words[0], env) if words[0].lower().endswith(".cmd") else None
         if target:
             return [*target, *words[1:]]
-        return [env.get("COMSPEC") or "cmd.exe", "/c", *[_cmd_word(w) for w in words]]
+        return [env.get("COMSPEC") or "cmd.exe", "/d", "/v:off", "/c", *_cmd_line(words)]
     shell = login_shell(env, platform)
     fish = Path(shell).name == "fish"
     return [shell, "-l", "-c", "exec " + " ".join(_quote(w, fish) for w in words)]

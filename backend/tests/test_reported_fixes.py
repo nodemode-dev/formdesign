@@ -266,7 +266,18 @@ def test_quoted_words_pass_through_the_windows_command_interpreter(tmp_path):
     bat = tmp_path / "claude.bat"
     bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
     argv = agent_lookup.start_argv([str(bat), "--", "plain words & more"], env={"COMSPEC": "cmd.exe"}, platform="win32")
-    assert argv == ["cmd.exe", "/c", str(bat), "--", "plain words & more"]
+    assert argv == ["cmd.exe", "/d", "/v:off", "/c", str(bat), "--", "plain words & more"]
+
+
+def test_a_quoted_program_path_keeps_every_special_character_out(tmp_path):
+    from app.services import agent_lookup
+    folder = tmp_path / "Program Files"
+    folder.mkdir()
+    bat = folder / "claude.bat"
+    bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
+    assert agent_lookup.start_argv([str(bat), "--", "plain words"], env={"COMSPEC": "cmd.exe"}, platform="win32")[-1] == "plain words"
+    with pytest.raises(agent_lookup.StartRefused):
+        agent_lookup.start_argv([str(bat), "--", "plain words & more"], env={"COMSPEC": "cmd.exe"}, platform="win32")
 
 
 def test_a_windows_exe_is_started_as_it_is(tmp_path):
