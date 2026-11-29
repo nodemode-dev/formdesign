@@ -11,7 +11,7 @@ from typing import Any
 
 from app.core import config
 from app.engine.core import core
-from app.services import agent_lookup, claude_code
+from app.services import claude_code
 
 NOTE = (claude_code.NOTE + " You are answering in FormDesign's Claude Code panel, which shows Markdown to people who may never have used a terminal: "
         "write short paragraphs, use **bold** for panel and setting names and a bulleted list when you changed several things, avoid tables and long code blocks, "
@@ -175,7 +175,7 @@ def _run(text: str, path: str, folder: str) -> None:
                 per = (ev.get("modelUsage") or {}).get(usage["model"]) or {}
                 usage["window"] = int(per.get("contextWindow") or usage["window"] or 0)
         proc.wait(timeout=30)
-    except (OSError, subprocess.SubprocessError, claude_code.ClaudeError, agent_lookup.StartRefused) as e:
+    except (OSError, subprocess.SubprocessError, claude_code.ClaudeError) as e:
         reply["error"] = f"Claude Code could not run: {e}"
     finally:
         STATE["proc"] = None

@@ -195,7 +195,7 @@ class Terminals:
                 raise ValueError(str(exc)) from None
             try:
                 argv = claude_code.argv(found["path"], mcp_file, prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
-            except agent_lookup.StartRefused as exc:
+            except agent_lookup.CommandLineRefused as exc:
                 claude_code.revoke(token)
                 raise ValueError(str(exc)) from None
             env = claude_code.child_env(found["path"])
