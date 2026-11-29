@@ -104,3 +104,38 @@ fn idml_export_reopens_with_the_same_pages_and_text() {
     assert_eq!(doc.page_count(), 2);
     assert!(doc.stories.values().any(|s| s.text().trim() == text.trim()), "the story text survives");
 }
+
+#[test]
+fn recovery_open_leaves_ordinary_documents_in_the_folder_alone() {
+    let mut ses = session();
+    sample(&mut ses);
+    let bytes = format::save(&ses.active().unwrap().doc).unwrap();
+    let dir = scratch("recovery-mixed");
+    std::fs::create_dir_all(&dir).unwrap();
+    let own = dir.join("Brochure.fdoc");
+    std::fs::write(&own, &bytes).unwrap();
+    let named = dir.join("42.fdoc");
+    std::fs::write(&named, &bytes).unwrap();
+    let paired = dir.join("Flyer.fdoc");
+    std::fs::write(&paired, &bytes).unwrap();
+    std::fs::write(dir.join("Flyer.json"), json!({"title": "Flyer"}).to_string()).unwrap();
+    let listed = run(&mut ses, "file.recovery.list", json!({"dir": dir}));
+    assert_eq!(listed, json!([]));
+    let opened = run(&mut ses, "file.recovery.open", json!({"dir": dir}));
+    assert_eq!(opened["opened"], json!(0));
+    assert!(own.exists() && named.exists() && paired.exists());
+}
+
+#[test]
+fn recovery_save_then_open_restores_and_clears_the_snapshot() {
+    let mut ses = session();
+    sample(&mut ses);
+    let dir = scratch("recovery-round");
+    run(&mut ses, "file.recovery.save", json!({"dir": dir}));
+    let listed = run(&mut ses, "file.recovery.list", json!({"dir": dir}));
+    assert_eq!(listed.as_array().map(Vec::len), Some(1));
+    let mut fresh = session();
+    let opened = run(&mut fresh, "file.recovery.open", json!({"dir": dir}));
+    assert_eq!(opened["opened"], json!(1));
+    assert_eq!(run(&mut fresh, "file.recovery.list", json!({"dir": dir})), json!([]));
+}
