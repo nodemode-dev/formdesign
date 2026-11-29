@@ -364,7 +364,9 @@ class StartRefused(ValueError):
 
 
 CMD_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-CMD_SPECIAL = frozenset('&|<>^()!')
+CMD_SPECIAL = frozenset('&|<>^()!%"')
+CMD_REFUSAL = ("cannot pass through the Windows command interpreter, which rereads it even inside quotes; "
+               "pass long or special text through standard input or a file if the tool supports it")
 
 
 def _shim_file(folder: Path, rel: str) -> Path:
@@ -392,29 +394,25 @@ def shim_target(path: str, env: dict) -> list[str] | None:
     return None
 
 
-def _quoted(word: str) -> bool:
-    return word == "" or " " in word or "\t" in word
-
-
-def _cmd_word(word: str, quotes_hold: bool) -> str:
+def _cmd_word(word: str) -> str:
+    """A word for a command line the interpreter will read: refused when it holds a character the interpreter or a
+    batch file's %* would act on, quoted or not, with spaces or without."""
     if CMD_CONTROL.search(word):
-        raise StartRefused("this text has a line break or a control character, which cannot pass through the Windows command interpreter")
-    if "%" in word or '"' in word:
-        raise StartRefused("this text has a % or a double quote, which cannot pass through the Windows command interpreter")
-    if not (quotes_hold and _quoted(word)) and any(ch in CMD_SPECIAL for ch in word):
-        raise StartRefused("this text has a character the Windows command interpreter treats as a command (& | < > ^ ( ) !)")
+        raise StartRefused("this text has a line break or a control character and " + CMD_REFUSAL + ".")
+    found = sorted({ch for ch in word if ch in CMD_SPECIAL})
+    if found:
+        raise StartRefused("this text has " + " ".join(found) + " and " + CMD_REFUSAL + ".")
     return word
 
 
 def _cmd_line(words: list[str]) -> list[str]:
-    quotes_hold = not _quoted(words[0])
-    return [_cmd_word(w, quotes_hold) for w in words]
+    return [_cmd_word(w) for w in words]
 
 
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
     """How a program is started, the same for a tab, Chat and a check: through the person's login shell on macOS and Linux
     (exec, so the process is the program), directly on Windows. A .cmd shim is resolved to the program it runs; any other
-    .cmd or .bat goes through the command interpreter, and a word it would read as more than text is refused."""
+    .cmd or .bat goes through the command interpreter, and any word holding a character it would act on is refused."""
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):

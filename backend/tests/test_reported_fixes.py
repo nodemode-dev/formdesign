@@ -252,32 +252,84 @@ def test_a_windows_shim_that_names_an_exe_runs_it_directly(tmp_path):
     assert agent_lookup.start_argv([str(shim), "--", "a & b"], env={}, platform="win32") == [str(exe), "--", "a & b"]
 
 
-@pytest.mark.parametrize("text", ['say "Sale" now', "first line\nsecond line", "100% done", "%USERPROFILE%", "a&b", "a|b", "^caret", "x\x7fy", "tab\there"])
-def test_text_the_windows_command_interpreter_would_rewrite_is_refused(tmp_path, text):
-    from app.services import agent_lookup
-    bat = tmp_path / "claude.bat"
+CMD_REFUSED = ['say "Sale" now', '"quoted"', "first line\nsecond line", "100% done", "%USERPROFILE%", "a&b", "plain words & more",
+               "a|b", "a < b", "a > b", "^caret", "(group)", "wow!", "x\x7fy", "tab\there", "nul\x00byte", "esc\x1b"]
+
+
+def _plain_bat(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    bat = folder / "claude.bat"
     bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
-    with pytest.raises(agent_lookup.StartRefused):
+    return bat
+
+
+@pytest.mark.parametrize("text", CMD_REFUSED)
+def test_text_the_windows_command_interpreter_would_act_on_is_refused(tmp_path, text):
+    from app.services import agent_lookup
+    bat = _plain_bat(tmp_path)
+    with pytest.raises(agent_lookup.StartRefused, match="standard input or a file"):
         agent_lookup.start_argv([str(bat), "--", text], env={"COMSPEC": "cmd.exe"}, platform="win32")
 
 
-def test_quoted_words_pass_through_the_windows_command_interpreter(tmp_path):
+@pytest.mark.parametrize("folder", ["plain", "Program Files"])
+def test_spaces_do_not_let_special_characters_through_the_windows_command_interpreter(tmp_path, folder):
     from app.services import agent_lookup
-    bat = tmp_path / "claude.bat"
-    bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
-    argv = agent_lookup.start_argv([str(bat), "--", "plain words & more"], env={"COMSPEC": "cmd.exe"}, platform="win32")
-    assert argv == ["cmd.exe", "/d", "/v:off", "/c", str(bat), "--", "plain words & more"]
-
-
-def test_a_quoted_program_path_keeps_every_special_character_out(tmp_path):
-    from app.services import agent_lookup
-    folder = tmp_path / "Program Files"
-    folder.mkdir()
-    bat = folder / "claude.bat"
-    bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
-    assert agent_lookup.start_argv([str(bat), "--", "plain words"], env={"COMSPEC": "cmd.exe"}, platform="win32")[-1] == "plain words"
+    bat = _plain_bat(tmp_path / folder)
     with pytest.raises(agent_lookup.StartRefused):
         agent_lookup.start_argv([str(bat), "--", "plain words & more"], env={"COMSPEC": "cmd.exe"}, platform="win32")
+    with pytest.raises(agent_lookup.StartRefused):
+        agent_lookup.start_argv([str(bat), "--", "nospaces&more"], env={"COMSPEC": "cmd.exe"}, platform="win32")
+
+
+def test_plain_words_pass_through_the_windows_command_interpreter(tmp_path):
+    from app.services import agent_lookup
+    bat = _plain_bat(tmp_path / "Program Files")
+    argv = agent_lookup.start_argv([str(bat), "--", "plain words", "--model=x.y"], env={"COMSPEC": "C:/Windows/cmd.exe"}, platform="win32")
+    assert argv == ["C:/Windows/cmd.exe", "/d", "/v:off", "/c", str(bat), "--", "plain words", "--model=x.y"]
+
+
+def test_a_cmd_file_that_is_not_a_shim_goes_through_the_strict_interpreter_path(tmp_path):
+    from app.services import agent_lookup
+    cmd = tmp_path / "tool.cmd"
+    cmd.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
+    assert agent_lookup.start_argv([str(cmd), "ok"], env={}, platform="win32") == ["cmd.exe", "/d", "/v:off", "/c", str(cmd), "ok"]
+    with pytest.raises(agent_lookup.StartRefused):
+        agent_lookup.start_argv([str(cmd), "a&b"], env={}, platform="win32")
+
+
+def test_a_program_path_with_a_special_character_is_refused_on_the_interpreter_path(tmp_path):
+    from app.services import agent_lookup
+    bat = _plain_bat(tmp_path / "Tools (x86)")
+    with pytest.raises(agent_lookup.StartRefused):
+        agent_lookup.start_argv([str(bat), "plain"], env={"COMSPEC": "cmd.exe"}, platform="win32")
+
+
+def test_a_shim_whose_script_is_missing_falls_back_to_the_strict_interpreter_path(tmp_path):
+    from app.services import agent_lookup
+    shim = tmp_path / "claude.cmd"
+    shim.write_text(NPM_SHIM, encoding="utf-8")
+    (tmp_path / "node.exe").write_bytes(b"")
+    assert agent_lookup.start_argv([str(shim), "-p"], env={"COMSPEC": "cmd.exe"}, platform="win32")[:4] == ["cmd.exe", "/d", "/v:off", "/c"]
+    with pytest.raises(agent_lookup.StartRefused):
+        agent_lookup.start_argv([str(shim), "-p", "a & b"], env={"COMSPEC": "cmd.exe"}, platform="win32")
+
+
+def test_a_shim_finds_node_on_path_when_none_sits_beside_it(tmp_path):
+    from app.services import agent_lookup
+    shim_dir = tmp_path / "npm"
+    shim_dir.mkdir()
+    shim = shim_dir / "claude.cmd"
+    shim.write_text(NPM_SHIM, encoding="utf-8")
+    script = shim_dir / "node_modules" / "@anthropic-ai" / "claude-code" / "cli.js"
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    node_dir = tmp_path / "nodejs"
+    node_dir.mkdir()
+    node = node_dir / "node"
+    node.write_text("", encoding="utf-8")
+    node.chmod(0o755)
+    argv = agent_lookup.start_argv([str(shim), "--", "a & b %X%"], env={"PATH": str(node_dir)}, platform="win32")
+    assert argv == [str(node), str(script), "--", "a & b %X%"]
 
 
 def test_a_windows_exe_is_started_as_it_is(tmp_path):
