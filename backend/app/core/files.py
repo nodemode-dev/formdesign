@@ -7,6 +7,8 @@ NEW_FILE_MODE = 0o644
 
 def write_atomic(path: Path, data: bytes) -> None:
     path = Path(path)
+    if path.is_symlink():
+        path = path.resolve()
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=str(path.parent))
     try:
         with os.fdopen(fd, "wb") as f:

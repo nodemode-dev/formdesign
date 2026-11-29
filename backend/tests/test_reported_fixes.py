@@ -283,3 +283,41 @@ def test_a_quoted_program_path_keeps_every_special_character_out(tmp_path):
 def test_a_windows_exe_is_started_as_it_is(tmp_path):
     from app.services import agent_lookup
     assert agent_lookup.start_argv(["C:/x/claude.exe", "--", "a\nb & 100%"], env={}, platform="win32") == ["C:/x/claude.exe", "--", "a\nb & 100%"]
+
+
+def test_an_atomic_save_through_a_link_writes_the_linked_file(tmp_path):
+    from app.core import files
+    real = tmp_path / "real" / "Doc.fdes"
+    real.parent.mkdir()
+    real.write_bytes(b"before")
+    link = tmp_path / "Doc.fdes"
+    link.symlink_to(real)
+    files.write_atomic(link, b"after")
+    assert link.is_symlink() and real.read_bytes() == b"after"
+
+
+def test_a_website_is_never_published_into_a_review_folder(client, bare):
+    new_document(client)
+    view = client.post("/api/review/share").json()
+    try:
+        r = client.post("/api/website/publish", json={"slug": view["slug"]})
+        assert r.status_code == 200, r.text
+        assert r.json()["slug"] != view["slug"]
+        assert bare.get(f"/sites/{r.json()['slug']}/").headers["content-security-policy"].startswith("sandbox")
+        assert client.post("/api/website/unpublish", json={"slug": r.json()["slug"]}).status_code == 200
+    finally:
+        assert client.post("/api/review/stop").status_code == 200
+
+
+def test_only_the_files_a_review_writes_get_its_page_policy(client, bare):
+    from app.services.website import PUBLISHED_DIR
+    new_document(client)
+    view = client.post("/api/review/share").json()
+    extra = PUBLISHED_DIR / view["slug"] / "extra.html"
+    extra.write_text("<p>hi</p>", encoding="utf-8")
+    try:
+        assert "sandbox" not in bare.get(f"/sites/{view['slug']}/review.js").headers["content-security-policy"]
+        assert bare.get(f"/sites/{view['slug']}/extra.html").headers["content-security-policy"].startswith("sandbox")
+    finally:
+        extra.unlink()
+        assert client.post("/api/review/stop").status_code == 200
