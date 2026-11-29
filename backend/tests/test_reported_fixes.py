@@ -206,3 +206,69 @@ def test_a_published_site_stays_sandboxed(client, bare, tmp_path):
     finally:
         (site / "index.html").unlink()
         site.rmdir()
+
+
+NPM_SHIM = """@ECHO off\r
+GOTO start\r
+:find_dp0\r
+SET dp0=%~dp0\r
+EXIT /b\r
+:start\r
+SETLOCAL\r
+CALL :find_dp0\r
+\r
+IF EXIST "%dp0%\\node.exe" (\r
+  SET "_prog=%dp0%\\node.exe"\r
+) ELSE (\r
+  SET "_prog=node"\r
+  SET PATHEXT=%PATHEXT:;.JS;=;%\r
+)\r
+\r
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r
+"""
+AWKWARD = ['Make the headline say "Sale" & add a CTA', "first line\nsecond line", "100% of %USERPROFILE%", "a|b"]
+
+
+def test_a_windows_npm_shim_runs_node_directly_with_the_text_untouched(tmp_path):
+    from app.services import agent_lookup
+    shim = tmp_path / "claude.cmd"
+    shim.write_text(NPM_SHIM, encoding="utf-8")
+    (tmp_path / "node.exe").write_bytes(b"")
+    script = tmp_path / "node_modules" / "@anthropic-ai" / "claude-code" / "cli.js"
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    for text in AWKWARD:
+        argv = agent_lookup.start_argv([str(shim), "-p", "--", text], env={"COMSPEC": "cmd.exe"}, platform="win32")
+        assert argv == [str(tmp_path / "node.exe"), str(script), "-p", "--", text]
+
+
+def test_a_windows_shim_that_names_an_exe_runs_it_directly(tmp_path):
+    from app.services import agent_lookup
+    shim = tmp_path / "claude.cmd"
+    exe = tmp_path / "node_modules" / "pkg" / "bin" / "claude.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    shim.write_text('@ECHO off\r\n"%dp0%\\node_modules\\pkg\\bin\\claude.exe"   %*\r\n', encoding="utf-8")
+    assert agent_lookup.start_argv([str(shim), "--", "a & b"], env={}, platform="win32") == [str(exe), "--", "a & b"]
+
+
+@pytest.mark.parametrize("text", ['say "Sale" now', "first line\nsecond line", "100% done", "%USERPROFILE%", "a&b", "a|b", "^caret", "x\x7fy", "tab\there"])
+def test_text_the_windows_command_interpreter_would_rewrite_is_refused(tmp_path, text):
+    from app.services import agent_lookup
+    bat = tmp_path / "claude.bat"
+    bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
+    with pytest.raises(agent_lookup.StartRefused):
+        agent_lookup.start_argv([str(bat), "--", text], env={"COMSPEC": "cmd.exe"}, platform="win32")
+
+
+def test_quoted_words_pass_through_the_windows_command_interpreter(tmp_path):
+    from app.services import agent_lookup
+    bat = tmp_path / "claude.bat"
+    bat.write_text("@echo off\r\nsomething %*\r\n", encoding="utf-8")
+    argv = agent_lookup.start_argv([str(bat), "--", "plain words & more"], env={"COMSPEC": "cmd.exe"}, platform="win32")
+    assert argv == ["cmd.exe", "/c", str(bat), "--", "plain words & more"]
+
+
+def test_a_windows_exe_is_started_as_it_is(tmp_path):
+    from app.services import agent_lookup
+    assert agent_lookup.start_argv(["C:/x/claude.exe", "--", "a\nb & 100%"], env={}, platform="win32") == ["C:/x/claude.exe", "--", "a\nb & 100%"]

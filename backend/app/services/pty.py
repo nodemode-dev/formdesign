@@ -181,7 +181,7 @@ class Terminals:
             title = "Terminal"
         elif preset == "claude":
             title = "Claude Code (from Chat)" if resume else "Claude Code"
-            from app.services import claude_code
+            from app.services import agent_lookup, claude_code
             found = await asyncio.to_thread(claude_code.info, True)
             if not found["installed"]:
                 raise ValueError(found["said"])
@@ -193,7 +193,11 @@ class Terminals:
                 token, mcp_file = claude_code.issue()
             except claude_code.ClaudeError as exc:
                 raise ValueError(str(exc)) from None
-            argv = claude_code.argv(found["path"], mcp_file, prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
+            try:
+                argv = claude_code.argv(found["path"], mcp_file, prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
+            except agent_lookup.StartRefused as exc:
+                claude_code.revoke(token)
+                raise ValueError(str(exc)) from None
             env = claude_code.child_env(found["path"])
         else:
             from app.services import agent_programs
