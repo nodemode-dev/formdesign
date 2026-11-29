@@ -211,6 +211,8 @@ def gate_reason(name: str, args: dict) -> str | None:
                 return f"overwrites {args['path']}"
         except (OSError, ValueError):
             return None
+    if name == "book" and args.get("action") in ("paginate", "sync"):
+        return "rewrites the chapter files of the book on disk"
     if name == "book" and args.get("action") == "export" and args.get("path"):
         try:
             if Path(str(args["path"])).expanduser().exists():

@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 import webbrowser
@@ -15,6 +16,29 @@ router = APIRouter()
 sites = APIRouter()
 SANDBOX = "sandbox allow-scripts allow-popups allow-forms"
 _SITE_HEADERS = {"Cache-Control": "no-cache", "Content-Security-Policy": SANDBOX, "Access-Control-Allow-Origin": "*"}
+REVIEW_CSP = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+_REVIEW_HEADERS = {"Cache-Control": "no-cache", "Content-Security-Policy": REVIEW_CSP}
+
+
+REVIEW_FILES = frozenset({"index.html", "review.js", "review.css", "review.json", "404.html"})
+REVIEW_PAGE = re.compile(r"pages/p[0-9]+\.jpg")
+
+
+def _review_file(root: Path, target: Path) -> bool:
+    try:
+        rel = target.relative_to(root).as_posix()
+    except ValueError:
+        return False
+    return rel in REVIEW_FILES or REVIEW_PAGE.fullmatch(rel) is not None
+
+
+def _headers_for(root: Path, target: Path) -> dict:
+    from app.services.review import reviews
+    _, sep, token = root.name.rpartition("-review-")
+    rec = reviews.get(token) if sep and token else None
+    if rec and rec.get("open") and rec.get("slug") == root.name and _review_file(root, target):
+        return _REVIEW_HEADERS
+    return _SITE_HEADERS
 
 
 def _url(request: Request, slug: str) -> str:
@@ -84,9 +108,9 @@ async def serve(slug: str, path: str = ""):
     if root not in target.parents or not target.is_file():
         missing = root / "404.html"
         if missing.is_file():
-            return FileResponse(missing, status_code=404, headers=_SITE_HEADERS)
+            return FileResponse(missing, status_code=404, headers=_headers_for(root, missing))
         raise HTTPException(404, "not found")
-    return FileResponse(target, headers=_SITE_HEADERS)
+    return FileResponse(target, headers=_headers_for(root, target))
 
 
 @sites.get("/sites/{slug}", include_in_schema=False)

@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 PROGRAMS: dict = {
     "claude": {"title": "Claude Code", "names": ("claude",), "setting": "claudeBin",
                "install": "curl -fsSL https://claude.ai/install.sh | bash", "install_windows": "irm https://claude.ai/install.ps1 | iex",
@@ -359,13 +359,69 @@ def _quote(word: str, fish: bool) -> str:
     return "'" + word.replace("'", "'\"'\"'") + "'"
 
 
+class StartRefused(ValueError):
+    pass
+
+
+CMD_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+CMD_SPECIAL = frozenset('&|<>^()!%"')
+CMD_REFUSAL = ("cannot pass through the Windows command interpreter, which rereads it even inside quotes; "
+               "pass long or special text through standard input or a file if the tool supports it")
+
+
+def _shim_file(folder: Path, rel: str) -> Path:
+    return folder.joinpath(*[part for part in re.split(r"[\\/]", rel) if part])
+
+
+def shim_target(path: str, env: dict) -> list[str] | None:
+    """What an npm .cmd shim runs, so it can be started without the command interpreter: node beside the shim (or on PATH)
+    with the script the shim names, or the .exe the shim names. None when the file is not a shim of either shape."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    folder = Path(path).parent
+    script = re.search(r'"%_prog%"\s+"%dp0%\\([^"%]+)"\s+%\*', text)
+    if script:
+        target = _shim_file(folder, script.group(1))
+        beside = folder / "node.exe"
+        node = str(beside) if beside.is_file() else shutil.which("node", path=env.get("PATH"))
+        return [node, str(target)] if node and target.is_file() else None
+    exe = re.search(r'^\s*"%dp0%\\([^"%]+\.exe)"\s+%\*\s*$', text, re.M | re.I)
+    if exe:
+        target = _shim_file(folder, exe.group(1))
+        return [str(target)] if target.is_file() else None
+    return None
+
+
+def _cmd_word(word: str) -> str:
+    """A word for a command line the interpreter will read: refused when it holds a character the interpreter or a
+    batch file's %* would act on, quoted or not, with spaces or without."""
+    if CMD_CONTROL.search(word):
+        raise StartRefused("this text has a line break or a control character and " + CMD_REFUSAL + ".")
+    found = sorted({ch for ch in word if ch in CMD_SPECIAL})
+    if found:
+        raise StartRefused("this text has " + " ".join(found) + " and " + CMD_REFUSAL + ".")
+    return word
+
+
+def _cmd_line(words: list[str]) -> list[str]:
+    return [_cmd_word(w) for w in words]
+
+
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
     """How a program is started, the same for a tab, Chat and a check: through the person's login shell on macOS and Linux
-    (exec, so the process is the program), directly on Windows with the command interpreter in front of a .cmd or .bat."""
+    (exec, so the process is the program), directly on Windows. A .cmd shim is resolved to the program it runs; any other
+    .cmd or .bat goes through the command interpreter, and any word holding a character it would act on is refused."""
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        return [env.get("COMSPEC") or "cmd.exe", "/c", *words] if words[0].lower().endswith((".cmd", ".bat")) else words
+        if not words[0].lower().endswith((".cmd", ".bat")):
+            return words
+        target = shim_target(words[0], env) if words[0].lower().endswith(".cmd") else None
+        if target:
+            return [*target, *words[1:]]
+        return [env.get("COMSPEC") or "cmd.exe", "/d", "/v:off", "/c", *_cmd_line(words)]
     shell = login_shell(env, platform)
     fish = Path(shell).name == "fish"
     return [shell, "-l", "-c", "exec " + " ".join(_quote(w, fish) for w in words)]

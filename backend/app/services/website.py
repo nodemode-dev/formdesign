@@ -1438,7 +1438,8 @@ class Published:
             options = dict(rec.get("options") or {})
         site = await build_site(options)
         if rec is None:
-            used = {i.get("slug") for i in items}
+            from app.services.review import reviews
+            used = {i.get("slug") for i in items} | {r.get("slug") for r in reviews.entries()}
             slug = slugify(slug or site.title, set(used), fallback="site")
             rec = {"slug": slug, "created": time.time()}
             items.append(rec)

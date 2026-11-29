@@ -948,9 +948,10 @@ fn recovery_entries(dir: &Path) -> Vec<(PathBuf, Value)> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|x| x.to_str()) == Some(NATIVE_EXT))
-        .map(|p| {
-            let meta = std::fs::read_to_string(p.with_extension("json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({}));
-            (p, meta)
+        .filter(|p| p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.parse::<u64>().is_ok()))
+        .filter_map(|p| {
+            let meta = std::fs::read_to_string(p.with_extension("json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())?;
+            meta.is_object().then_some((p, meta))
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
