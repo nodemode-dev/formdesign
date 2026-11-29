@@ -122,3 +122,10 @@ def test_in_app_token_is_never_on_the_claude_command_line(launch, monkeypatch):
     assert servers["formdesign_tab"]["headers"][INAPP_HEADER] == token
     if os.name != "nt":
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("cid", ["file.recovery.open", "file.recovery.save"])
+def test_an_outside_agent_asks_before_running_recovery(cid):
+    from app.services import agents as A
+    assert A.gate_reason("run_command", {"id": cid, "params": {"dir": "/tmp/x"}})
+    assert A.gate_reason("run_commands", {"commands": [{"command": cid, "params": {"dir": "/tmp/x"}}]})

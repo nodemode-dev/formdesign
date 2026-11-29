@@ -7,7 +7,7 @@ from app.engine.core import core
 
 META_FILE = Path(__file__).resolve().parent.parent / "command_meta.json"
 RISKY_PREFIX = ("file.print", "file.package", "file.export", "book.export", "file.close", "layout.pages.delete")
-RISKY_EXACT = {"file.save", "file.saveAs", "file.revert", "layer.delete", "document.close"}
+RISKY_EXACT = {"file.save", "file.saveAs", "file.revert", "file.recovery.open", "file.recovery.save", "layer.delete", "document.close"}
 WAIT = 30.0
 
 window: list[dict] = []
