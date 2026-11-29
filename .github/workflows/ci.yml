@@ -122,6 +122,8 @@ jobs:
         run: |
           venv/bin/pip install -r requirements-test.txt
           venv/bin/python -m pytest tests -q
+      - name: Third-party notices cover what ships
+        run: backend/venv/bin/python setup/notices.py --check
 
   window:
     runs-on: ubuntu-latest

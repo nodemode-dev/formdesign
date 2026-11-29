@@ -228,3 +228,6 @@
 .fd-info .cv-info-val { font-family: var(--font-mono); font-size: var(--fs-11); }
 .fd-info .cv-info-row.is-alert .cv-info-val { color: var(--danger-text); }
 .fd-info-sep { height: 1px; margin: 5px 0; background: var(--line-1); }
+.fd-pr-notices { margin-top: 6px; }
+.fd-pr-notices summary { cursor: pointer; color: var(--text-primary); font-size: var(--fs-12); }
+.fd-pr-notices-text { height: 320px; margin: 8px 0 0; padding: 10px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--text-secondary); background: var(--surface-field); border: 1px solid var(--line-2); border-radius: 8px; user-select: text; }

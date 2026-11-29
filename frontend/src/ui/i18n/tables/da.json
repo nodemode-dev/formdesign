@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} strøg",
-"{n} templates": "{n} skabeloner"
+"{n} templates": "{n} skabeloner",
+"Third-party notices": "Tredjepartsmeddelelser",
+"Loading the notices...": "Indlæser meddelelserne...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Meddelelserne kunne ikke indlæses. THIRD-PARTY-NOTICES.txt ved siden af appen indeholder den samme tekst."
 }

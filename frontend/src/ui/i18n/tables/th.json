@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} เส้น",
-"{n} templates": "{n} เทมเพลต"
+"{n} templates": "{n} เทมเพลต",
+"Third-party notices": "ประกาศของบุคคลที่สาม",
+"Loading the notices...": "กำลังโหลดประกาศ...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "ไม่สามารถโหลดประกาศได้ THIRD-PARTY-NOTICES.txt ที่อยู่ข้างแอปมีข้อความเดียวกัน"
 }

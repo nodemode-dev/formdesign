@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} nét",
-"{n} templates": "{n} mẫu"
+"{n} templates": "{n} mẫu",
+"Third-party notices": "Thông báo của bên thứ ba",
+"Loading the notices...": "Đang tải thông báo...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Không thể tải thông báo. THIRD-PARTY-NOTICES.txt bên cạnh ứng dụng có cùng nội dung."
 }

@@ -7,6 +7,12 @@ BACKEND_DIR = APP_DIR.parent
 REPO_ROOT = BACKEND_DIR.parent
 FROZEN = getattr(sys, "frozen", False)
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
+
+
+def notices_path() -> Path:
+    return (BUNDLE_DIR if FROZEN else REPO_ROOT) / NOTICES_NAME
+
 
 HOST = os.environ.get("FORMDESIGN_HOST", "127.0.0.1")
 PORT = int(os.environ.get("FORMDESIGN_PORT", "8196"))

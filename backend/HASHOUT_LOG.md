@@ -7,6 +7,20 @@ Last updated: 2026-11-20 · no engine change in 0.93.1 (the version string only)
 
 ---
 
+## after v0.93.1 · the shared finder is 1.1.0; THIRD-PARTY-NOTICES.txt holds the full licence texts and the engine serves it (2026-11-29)
+
+- refers-to: app/services/agent_lookup.py (FormVis 1.1.0, never edited here); app/services/agent_programs.py :: launch; app/services/pty.py :: Terminals.create; app/services/claude_chat.py :: _run; app/core/config.py :: NOTICES_NAME, notices_path; app/routers/system.py :: NOTICES_CAP, notices; ../setup/agents.py :: LOOKUP_HASHES; ../setup/notices.py, notices_render.py, notices_crates.py, notices_wheels.py, notices_assets.py; ../setup/freeze_backend, freeze_backend.bat; tests/test_agent_lookup_windows.py; tests/test_notices.py
+- kind: fix
+- logged: after v0.93.1, no version yet · 2026-11-29
+
+**The finder.** `agent_lookup.py` is FormVis's 1.1.0 byte for byte (sha256 `313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e`), recorded in `LOOKUP_HASHES`. On Windows it reads a program name as Windows opens it (any letter case, trailing dots or spaces, a `::$DATA` stream name), follows npm, pnpm and bun shims to their runner and script, and starts everything else through `cmd.exe /c` only when no word holds a character the interpreter acts on. A refusal is now `CommandLineRefused`, an OSError, in place of `StartRefused`, a ValueError. So `agent_programs.launch` turns it into a `ProgramError` before a token is issued (a Codex, Cursor or Antigravity tab answers the sentence), `pty` catches the new name for the Claude Code tab, and Chat's `OSError` clause already covers it. macOS and Linux behave as before. The launcher tests moved from `tests/test_reported_fixes.py` to `tests/test_agent_lookup_windows.py`: FormVis's 1.1.0 tests, the Claude Code shim with typed text, node found on PATH, and the refused tab.
+
+**The notices.** `setup/notices.py` writes `THIRD-PARTY-NOTICES.txt` at the repo root: the Python runtime's LICENSE.txt, every Python package the engine freezes (the closure of `requirements.txt` and the macOS twin for macOS, Linux and Windows, with the `uvicorn[standard]` extras, licence files from importlib.metadata), PyInstaller (only its bootloader ships), the window's production npm packages, the crates of the desktop shell and the layout core (the closure of each Cargo.lock; licence files from the cargo registry, or the SPDX id and repository when a crate ships none), the template font library, the core's fonts, the en_US dictionary and the ICC profile. Texts that repeat are printed once at the end. A package that ships only on another platform (pywinpty, pywin32-ctypes, SecretStorage and what it needs) comes from `--wheels FOLDER`, or is kept from the previous file. `--registry-only` reads the crates' manifests without running cargo. `--check` (CI, test job) fails when a pin, a shipped package, an npm package, a crate, a font or a data file has no notice, or a notice names something that no longer ships. The freeze adds the file at the bundle root, `notices_path()` reads it there when frozen and at the repo root otherwise, and `GET /api/notices` answers it as text (404 when absent, at most 16 MiB). The installers carry it beside `LICENSE` and `NOTICE.md`.
+
+**Seen.** `setup/notices.py --check` passes; `tests/test_notices.py` and `tests/test_agent_lookup_windows.py` pass. Not run: Windows, a frozen engine, an installer.
+
+---
+
 ## v0.93.1 · the Windows freeze stops when a sidecar cannot be copied into src-tauri\binaries (2026-11-20)
 
 - refers-to: setup/freeze_backend.bat (the two `copy /y` lines)
