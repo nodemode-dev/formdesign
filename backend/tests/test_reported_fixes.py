@@ -174,3 +174,35 @@ def test_a_failed_write_leaves_the_file_whole(tmp_path, monkeypatch):
     assert target.read_bytes() == b"whole"
     assert [p.name for p in tmp_path.iterdir()] == ["Doc.fdes"]
     assert os.access(target, os.R_OK)
+
+
+def test_a_review_page_can_list_and_post_its_comments(client, bare):
+    new_document(client)
+    r = client.post("/api/review/share")
+    assert r.status_code == 200, r.text
+    view = r.json()
+    page = bare.get(f"/sites/{view['slug']}/")
+    assert page.status_code == 200
+    csp = page.headers["content-security-policy"]
+    assert "sandbox" not in csp and "connect-src 'self'" in csp and "script-src 'self'" in csp
+    token = view["token"]
+    same = {"origin": own_origin(), "sec-fetch-site": "same-origin"}
+    listed = client.get(f"/api/review/public/{token}/comments", headers={"sec-fetch-site": "same-origin"})
+    assert listed.status_code == 200, listed.text
+    posted = client.post(f"/api/review/public/{token}/comments", json={"name": "Sam", "text": "Looks good", "page": 0, "x": 0.5, "y": 0.5}, headers=same)
+    assert posted.status_code == 200, posted.text
+    assert client.post("/api/review/stop").status_code == 200
+
+
+def test_a_published_site_stays_sandboxed(client, bare, tmp_path):
+    from app.services.website import PUBLISHED_DIR
+    site = PUBLISHED_DIR / "plain-site"
+    site.mkdir(parents=True, exist_ok=True)
+    (site / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    try:
+        page = bare.get("/sites/plain-site/")
+        assert page.status_code == 200
+        assert page.headers["content-security-policy"].startswith("sandbox")
+    finally:
+        (site / "index.html").unlink()
+        site.rmdir()
