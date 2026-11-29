@@ -10,6 +10,7 @@ from pathlib import Path
 
 from app import __version__
 from app.core import config
+from app.core.files import write_atomic
 from app.engine.core import CoreError, core
 
 log = logging.getLogger("formdesign.documents")
@@ -203,7 +204,7 @@ class Documents:
             pack = packs.get(m.pack_id) if m.pack_id else None
             data = await self.serialize_fdes(pack)
             try:
-                p.write_bytes(data)
+                write_atomic(p, data)
             except OSError as exc:
                 raise CoreError(f"cannot save to {p}: {exc.strerror or exc}") from exc
             m.path = str(p)

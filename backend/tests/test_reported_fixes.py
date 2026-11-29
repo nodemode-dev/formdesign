@@ -129,3 +129,18 @@ def test_an_outside_agent_asks_before_running_recovery(cid):
     from app.services import agents as A
     assert A.gate_reason("run_command", {"id": cid, "params": {"dir": "/tmp/x"}})
     assert A.gate_reason("run_commands", {"commands": [{"command": cid, "params": {"dir": "/tmp/x"}}]})
+
+
+def test_a_failed_write_leaves_the_file_whole(tmp_path, monkeypatch):
+    import os
+    from app.core import files
+    target = tmp_path / "Doc.fdes"
+    target.write_bytes(b"whole")
+    def broken(src, dst):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(files.os, "replace", broken)
+    with pytest.raises(OSError):
+        files.write_atomic(target, b"partial")
+    assert target.read_bytes() == b"whole"
+    assert [p.name for p in tmp_path.iterdir()] == ["Doc.fdes"]
+    assert os.access(target, os.R_OK)
