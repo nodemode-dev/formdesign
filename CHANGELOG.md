@@ -2,6 +2,16 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.93.2 · 2026-11-29
+
+- Recovery only opens and clears the recovery snapshots FormDesign wrote itself, and FormDesign now asks you before an outside agent opens or writes one.
+- Saving a .fdes document writes to a temporary file first, so a save that fails leaves the earlier file whole.
+- Before an agent rewrites the chapters of a book, FormDesign asks you first, keeps a version of the book and writes each chapter safely.
+- A page opened through Share for Review is served with its own page policy, so its comments load and post. That policy covers only the files a review page writes, and a new website can no longer take the same address as a shared review page.
+- Saving to a file that is a link to another file now updates the file it points to, and the link stays in place.
+- On Windows, agents installed through npm start their program directly, and FormDesign is stricter about the text it passes to the Windows command interpreter. Long text goes to the agent through standard input or a file instead (agent finder 1.0.2).
+- The browser demo carries this version.
+
 ## 0.93.1 · 2026-11-20
 
 - Building the desktop app on Windows now stops with an error when the engine or the layout core cannot be copied into place (for example while FormDesign is still open), instead of finishing with the copies left from an earlier build.
