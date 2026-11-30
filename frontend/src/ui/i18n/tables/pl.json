@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "Pociągnięcia: {n}",
-"{n} templates": "Szablony: {n}"
+"{n} templates": "Szablony: {n}",
+"Third-party notices": "Informacje o oprogramowaniu innych firm",
+"Loading the notices...": "Wczytywanie informacji...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Nie udało się wczytać informacji. Ten sam tekst zawiera plik THIRD-PARTY-NOTICES.txt obok aplikacji."
 }

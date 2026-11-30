@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "Мазки: {n}",
-"{n} templates": "Шаблонов: {n}"
+"{n} templates": "Шаблонов: {n}",
+"Third-party notices": "Уведомления третьих сторон",
+"Loading the notices...": "Загрузка уведомлений...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Не удалось загрузить уведомления. Тот же текст содержится в файле THIRD-PARTY-NOTICES.txt рядом с приложением."
 }

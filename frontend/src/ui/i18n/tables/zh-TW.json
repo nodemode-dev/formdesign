@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} 筆",
-"{n} templates": "{n} 個範本"
+"{n} templates": "{n} 個範本",
+"Third-party notices": "第三方聲明",
+"Loading the notices...": "正在載入聲明...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "無法載入聲明。應用程式旁邊的 THIRD-PARTY-NOTICES.txt 包含相同的文字。"
 }

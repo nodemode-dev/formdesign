@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "획 {n}개",
-"{n} templates": "템플릿 {n}개"
+"{n} templates": "템플릿 {n}개",
+"Third-party notices": "타사 고지",
+"Loading the notices...": "고지를 불러오는 중...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "고지를 불러올 수 없습니다. 앱 옆의 THIRD-PARTY-NOTICES.txt에 같은 내용이 있습니다."
 }

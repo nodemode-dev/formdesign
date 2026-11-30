@@ -1,5 +1,6 @@
 import { api } from '../../engine/client';
 import { AiPage } from '../ai-settings';
+import { thirdPartyNotices } from '../notices';
 import { confirmAction, Dialog } from '../../ui/dialogs';
 import { el, q, setChecked, setClass, setHidden, setText, setTitle, setValue } from '../../ui/dom';
 import { icon } from '../../ui/icons';
@@ -67,7 +68,7 @@ export class PreferencesDialog {
     const wrap = el('<div class="cv-prefs"></div>');
     wrap.appendChild(this.pages);
     this.d.body.appendChild(wrap);
-    this.add('General', this.storageGroup(), this.resetGroup());
+    this.add('General', this.storageGroup(), this.aboutGroup(), this.resetGroup());
     this.add('Interface', ...this.interfaceGroups());
     this.add('Units & Rulers', ...this.unitsGroups());
     this.add('Plugins', ...this.pluginGroups());
@@ -226,6 +227,12 @@ export class PreferencesDialog {
     const line = el('<div class="fd-pr-line"></div>');
     line.append(this.dataDir, this.copyBtn(() => this.dataDir.textContent ?? ''));
     g.append(line, this.note('Documents, templates and the engine’s stores live in this folder. The window’s own preferences stay in the browser or app storage.'));
+    return g;
+  }
+
+  private aboutGroup(): HTMLElement {
+    const g = this.group('About FormDesign', 'FormDesign is Apache-2.0. The licence texts of the software, fonts and data it ships with are below.');
+    g.append(thirdPartyNotices());
     return g;
   }
 

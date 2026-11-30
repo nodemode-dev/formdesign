@@ -35,5 +35,8 @@
 "Splits the selected overlapping shapes into their regions, then merges the regions under the given points into one shape (or erases them with mode erase), keeping every other region as its own shape.": "Divide las formas superpuestas seleccionadas en sus regiones y después une las regiones que están bajo los puntos indicados en una sola forma (o las borra con mode erase), conservando cada una de las demás regiones como una forma independiente.",
 "Width Profile": "Perfil de ancho",
 "Width Profile...": "Perfil de ancho...",
-"Zoom: type a percent and press Enter": "Zoom: escribe un porcentaje y presiona Enter"
+"Zoom: type a percent and press Enter": "Zoom: escribe un porcentaje y presiona Enter",
+"Third-party notices": "Avisos de terceros",
+"Loading the notices...": "Cargando los avisos...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "No se pudieron cargar los avisos. THIRD-PARTY-NOTICES.txt, junto a la aplicación, contiene el mismo texto."
 }

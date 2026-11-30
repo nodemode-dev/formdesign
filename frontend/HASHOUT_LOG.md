@@ -7,6 +7,16 @@ Last updated: 2026-11-29 · no window change in 0.93.2 (the version string only)
 
 ---
 
+## after v0.93.1 · Preferences > General > About FormDesign shows the third-party notices (2026-11-29)
+
+- refers-to: src/features/notices.ts (new) :: thirdPartyNotices; src/features/document/prefs.ts :: aboutGroup; src/styles/document.css :: .fd-pr-notices, .fd-pr-notices-text; src/ui/i18n/keys.json and the 25 tables (three rows)
+- kind: feat
+- logged: after v0.93.1, no version yet · 2026-11-29
+
+General has an About FormDesign group between Settings Storage and Reset with a closed Third-party notices section. Opening it the first time fetches `GET /api/notices` and shows THIRD-PARTY-NOTICES.txt in a scrolling, selectable block that is never translated; a failed fetch says so, names the file beside the app, and tries again on the next opening. The three new strings have rows in every table.
+
+---
+
 ## after v0.92.0 · the token file defines the seven FormVis names it lacked (2026-11-20)
 
 - refers-to: src/styles/tokens.css

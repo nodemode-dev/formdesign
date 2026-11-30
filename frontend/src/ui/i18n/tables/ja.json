@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} ストローク",
-"{n} templates": "{n} 件のテンプレート"
+"{n} templates": "{n} 件のテンプレート",
+"Third-party notices": "サードパーティの通知",
+"Loading the notices...": "通知を読み込んでいます...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "通知を読み込めませんでした。アプリの横にある THIRD-PARTY-NOTICES.txt に同じテキストがあります。"
 }

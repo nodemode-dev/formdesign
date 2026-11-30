@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} vetoa",
-"{n} templates": "{n} mallia"
+"{n} templates": "{n} mallia",
+"Third-party notices": "Kolmansien osapuolten ilmoitukset",
+"Loading the notices...": "Ladataan ilmoituksia...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Ilmoituksia ei voitu ladata. Sovelluksen vieressä oleva THIRD-PARTY-NOTICES.txt sisältää saman tekstin."
 }

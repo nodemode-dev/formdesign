@@ -134,6 +134,10 @@ def launch(kind: str) -> tuple[list[str], dict[str, str], str, str]:
     if found.state != "runs":
         raise ProgramError(agent_lookup.sentence(found, spec["install"]))
     exe = found.path
+    try:
+        argv = claude_code.wrap([exe])
+    except agent_lookup.CommandLineRefused as exc:
+        raise ProgramError(f"{spec['label']} cannot start: {exc}") from None
     if kind == "antigravity":
         token = claude_code.issue_for(kind)
         try:
@@ -142,11 +146,11 @@ def launch(kind: str) -> tuple[list[str], dict[str, str], str, str]:
         except (OSError, ValueError) as exc:
             claude_code.revoke(token)
             raise ProgramError(f"{spec['label']} cannot be connected to FormDesign: {exc}") from None
-        return claude_code.wrap([exe]), claude_code.child_env(exe) | {claude_code.TOKEN_VAR: token}, str(folder), token
+        return argv, claude_code.child_env(exe) | {claude_code.TOKEN_VAR: token}, str(folder), token
     try:
         folder = claude_code.workdir()
     except claude_code.ClaudeError as exc:
         raise ProgramError(str(exc).replace("Claude Code", spec["label"], 1)) from None
     connect(kind, folder)
     token = claude_code.issue_for(kind)
-    return claude_code.wrap([exe]), claude_code.child_env(exe) | {claude_code.TOKEN_VAR: token}, str(folder), token
+    return argv, claude_code.child_env(exe) | {claude_code.TOKEN_VAR: token}, str(folder), token

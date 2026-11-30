@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} goresan",
-"{n} templates": "{n} templat"
+"{n} templates": "{n} templat",
+"Third-party notices": "Pemberitahuan pihak ketiga",
+"Loading the notices...": "Memuat pemberitahuan...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Pemberitahuan tidak dapat dimuat. THIRD-PARTY-NOTICES.txt di samping aplikasi berisi teks yang sama."
 }

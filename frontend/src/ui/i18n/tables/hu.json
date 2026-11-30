@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} vonás",
-"{n} templates": "{n} sablon"
+"{n} templates": "{n} sablon",
+"Third-party notices": "Harmadik felek közleményei",
+"Loading the notices...": "A közlemények betöltése...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "A közleményeket nem sikerült betölteni. Ugyanezt a szöveget tartalmazza az alkalmazás mellett lévő THIRD-PARTY-NOTICES.txt."
 }

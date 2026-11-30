@@ -1865,5 +1865,8 @@
 "void api": "void api",
 "void): Promise": "void): Promise",
 "{n} strokes": "{n} fırça darbesi",
-"{n} templates": "{n} şablon"
+"{n} templates": "{n} şablon",
+"Third-party notices": "Üçüncü taraf bildirimleri",
+"Loading the notices...": "Bildirimler yükleniyor...",
+"The notices could not be loaded. THIRD-PARTY-NOTICES.txt beside the app holds the same text.": "Bildirimler yüklenemedi. Uygulamanın yanındaki THIRD-PARTY-NOTICES.txt aynı metni içerir."
 }
