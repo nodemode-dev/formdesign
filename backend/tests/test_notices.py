@@ -14,7 +14,7 @@ SETUP = REPO / "setup"
 @pytest.fixture()
 def notices(monkeypatch):
     monkeypatch.syspath_prepend(str(SETUP))
-    for name in ("notices", "notices_assets", "notices_crates", "notices_render", "notices_wheels"):
+    for name in ("notices", "notices_assets", "notices_crates", "notices_render", "notices_texts", "notices_wheels"):
         sys.modules.pop(name, None)
     return importlib.import_module("notices")
 
@@ -109,3 +109,28 @@ def test_the_notices_ship_in_the_frozen_engine_and_the_installers():
     assert '"../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"' in (REPO / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")
     assert '--add-data "$FORMDESIGN_ROOT/THIRD-PARTY-NOTICES.txt${sep}."' in (SETUP / "freeze_backend").read_text(encoding="utf-8")
     assert '--add-data "%ROOT%\\THIRD-PARTY-NOTICES.txt;."' in (SETUP / "freeze_backend.bat").read_text(encoding="utf-8")
+
+
+def test_a_crate_that_ships_no_licence_file_takes_the_vendored_text_and_names_its_source(notices, tmp_path):
+    upstream = tmp_path / "licence-texts" / "crate" / "spirv-0.4.0+sdk-1.4.341.0"
+    upstream.mkdir(parents=True)
+    (upstream / "LICENSE").write_text("Apache text\n", encoding="utf-8")
+    (upstream / "SOURCE.txt").write_text("Upstream licence files.\nFiles:\n  LICENSE: https://example.org/blob/abc/LICENSE\n", encoding="utf-8")
+    rebuilt = tmp_path / "licence-texts" / "crate" / "sigchld-0.2.5"
+    rebuilt.mkdir(parents=True)
+    (rebuilt / "LICENSE").write_text("MIT text\n", encoding="utf-8")
+    (rebuilt / "SOURCE.txt").write_text("reconstructed from SPDX MIT, holders from authors in the crate's Cargo.toml\n"
+                                        "  LICENSE: https://example.org/MIT.txt\n", encoding="utf-8")
+    texts = notices.notices_texts
+    assert texts.vendored(str(tmp_path), "crate") == {("spirv", "0.4.0+sdk-1.4.341.0"), ("sigchld", "0.2.5")}
+    files, note = texts.lookup(str(tmp_path), "crate", "spirv", "0.4.0+sdk-1.4.341.0")
+    assert files == [("LICENSE", "Apache text\n")] and "upstream file https://example.org/blob/abc/LICENSE" in note
+    files, note = texts.lookup(str(tmp_path), "crate", "sigchld", "0.2.5")
+    assert files == [("LICENSE", "MIT text\n")] and "reconstructed from the SPDX MIT text" in note
+    assert texts.lookup(str(tmp_path), "crate", "absent", "1.0.0") is None
+
+
+def test_every_vendored_licence_text_is_in_the_notices(notices):
+    bare = {(s.name, s.version) for s in notices._previous() if s.kind == "crate" and not s.files}
+    vendored = notices.notices_texts.vendored(notices.REPO, "crate")
+    assert vendored and not vendored & bare

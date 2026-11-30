@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 
 import notices_assets  # noqa: E402
 import notices_crates  # noqa: E402
+import notices_texts  # noqa: E402
 import notices_wheels  # noqa: E402
 from notices_render import RULE, Section, parse, render  # noqa: E402
 
@@ -187,8 +188,12 @@ def crate_sections(offline: bool, registry_only: bool) -> List[Section]:
     sections = []
     for crate in notices_crates.locked_crates(REPO):
         info = notices_crates.describe(crate, metadata)
-        note = " ".join(n for n in (CRATE_NOTES.get(info["state"], ""), CRATE_EXTRA.get(crate[0], "")) if n)
-        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], info["files"], note))
+        files, said = info["files"], CRATE_NOTES.get(info["state"], "")
+        vendored = None if files else notices_texts.lookup(REPO, "crate", *crate)
+        if vendored:
+            files, said = vendored
+        note = " ".join(n for n in (said, CRATE_EXTRA.get(crate[0], "")) if n)
+        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], files, note))
     return sections
 
 
@@ -232,13 +237,23 @@ def check() -> List[str]:
         if name not in python:
             problems.append(f"python {name} {dist.version} ships but has no notice")
     problems += _compare("npm", {(n, m["version"]) for n, m in npm_production(os.path.join(REPO, "frontend", "package-lock.json"))}, listed)
-    problems += _compare("crate", set(notices_crates.locked_crates(REPO)), listed)
+    crates = set(notices_crates.locked_crates(REPO))
+    problems += _compare("crate", crates, listed)
+    problems += _vendored_problems(crates)
     assets = notices_assets.expected(REPO)
     for kind in ("font", "data"):
         problems += _compare(kind, {(n, v) for k, n, v in assets if k == kind}, listed)
     if not any(kind == "runtime" for kind, _name, _version in listed):
         problems.append("the Python runtime has no notice")
     return problems
+
+
+def _vendored_problems(crates: Set[Tuple[str, str]]) -> List[str]:
+    bare = {(s.name, s.version) for s in _previous() if s.kind == "crate" and not s.files}
+    vendored = notices_texts.vendored(REPO, "crate")
+    return ([f"crate {n} {v} has a vendored licence text in {notices_texts.FOLDER}/ but no longer ships" for n, v in sorted(vendored - crates)]
+            + [f"crate {n} {v} has a vendored licence text but its notice carries none (regenerate the notices)"
+               for n, v in sorted(vendored & bare)])
 
 
 def _compare(kind: str, expected: Set[Tuple[str, str]], listed: Set[Tuple[str, str, str]]) -> List[str]:

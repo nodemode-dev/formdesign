@@ -1,0 +1,7 @@
+Upstream licence text for this package, fetched from its source repository.
+Repository: https://github.com/nayuki/QR-Code-generator
+Ref: 720f62bddb7226106071d4728c292cb1df519ceb
+Ref source: .cargo_vcs_info.json in the published crate
+The project has no separate licence file; its MIT licence text and copyright notice are in the License section of Readme.markdown.
+Files:
+  Readme.markdown: https://github.com/nayuki/QR-Code-generator/blob/720f62bddb7226106071d4728c292cb1df519ceb/Readme.markdown

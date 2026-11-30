@@ -1,0 +1,9 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/LaurenzV/krilla
+Ref: 3ffdf0588cf98050aad6edba51ca70162e1fb5b5
+Package folder in the repository: crates/krilla
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE_APACHE: https://github.com/LaurenzV/krilla/blob/3ffdf0588cf98050aad6edba51ca70162e1fb5b5/LICENSE_APACHE
+  LICENSE_MIT: https://github.com/LaurenzV/krilla/blob/3ffdf0588cf98050aad6edba51ca70162e1fb5b5/LICENSE_MIT
+  NOTICE.md: https://github.com/LaurenzV/krilla/blob/3ffdf0588cf98050aad6edba51ca70162e1fb5b5/NOTICE.md
