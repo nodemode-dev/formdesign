@@ -8,6 +8,7 @@ export interface SubMenu { label: string; items: MenuItem[] }
 const isSub = (i: MenuItem): i is SubMenu => typeof i === 'object';
 const MENU_SHARE = 0.75, MENU_PAD = 4;
 const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
+const barFloor = (): number => { const r = document.querySelector('.cv-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
 
 export class PopupMenu {
   readonly panel: HTMLElement;
@@ -96,18 +97,21 @@ export class PopupMenu {
   /** Refreshes labels, checks and enabled states, then shows the menu at `x, y`, kept within the window; a menu taller
    *  than the window scrolls. */
   openAt(x: number, y: number): void {
+    this.floor = barFloor();
     this.refresh();
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
+    this.panel.style.maxHeight = `${menuCap(this.floor)}px`;
     this.list.scrollTop = 0;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
     // As native menus: below and right of the pointer when it fits, otherwise above or to the left of it, so the
     // pointer sits at a corner and never over an item (clamping alone could put a submenu under it, opening it).
     const fitsRight = x + w <= window.innerWidth - 4, fitsBelow = y + h <= window.innerHeight - 4;
     const left = Math.max(4, Math.min(fitsRight ? x : x - w, window.innerWidth - w - 4));
-    const top = Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+    const top = Math.max(this.floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
+    this.showMore(true);
     this.panel.style.visibility = '';
   }
 

@@ -7,6 +7,22 @@ Last updated: 2026-11-29 · no window change in 0.93.2 (the version string only)
 
 ---
 
+## v0.94.0 · right-click menus keep under the menu bar, take the same cap and show the hint (2026-11-30)
+
+- refers-to: src/ui/menu.ts :: barFloor (beside menuCap); PopupMenu.openAt
+- kind: removed-code
+- logged: v0.94.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0, rule 5 and section 3b. Every menu opened at a point goes through `openAt`: the layers, pages and links panels' right-click menus and the panel group menus (`features/pages/shared.ts` `openMenu`, `PanelGroup.menuHost`) and the group head's right-click menu (`ui/shell.ts` `groupMenuFor`). `openAt` clamped its top to 4 px from the window top with only the stylesheet's `calc(100vh - 8px)` as a cap, so a long one could cover the bar. It now sets `floor` to `barFloor()`, the `.cv-menubar` bottom + 4 (4 when the bar is hidden for the macOS system menu, `height` 0), sets `max-height: menuCap(floor)` while hidden and before measuring, clamps the top to the floor and sets the hint before it shows. The pointer-corner placement (below and right, flipped above or left) is unchanged, and its submenus take the floor and cap through `root().floor`. `ui/dropdown.ts` (`.cv-dd-pop`) is a select list anchored to its button, not a menu opened at a point, and is left as it was.
+
+Removed from `openAt`:
+
+```ts
+    const top = Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+```
+
+---
+
 ## v0.94.0 · a cut-off menu shows a fade and a small pill at its bottom while rows remain below (2026-11-30)
 
 - refers-to: src/ui/menu.ts :: PopupMenu.list, the constructor's panel markup and scroll listener, setItems, showSub, openAt, openUnder, openBeside, showMore (new, after openBeside); src/styles/panels.css :: @property --menu-more, .cv-menu:not([hidden]), .cv-menu-list, .cv-menu-more, .cv-menu.has-more, .cv-menu.no-fade (after .cv-menu::-webkit-scrollbar)
