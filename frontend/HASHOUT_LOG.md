@@ -7,6 +7,32 @@ Last updated: 2026-11-29 · no window change in 0.93.2 (the version string only)
 
 ---
 
+## v0.94.0 · menu-bar menus open under the bar, at most three quarters of the window tall (2026-11-30)
+
+- refers-to: src/ui/menu.ts :: MENU_SHARE, MENU_PAD, menuCap (top of file); PopupMenu.floor; PopupMenu.openUnder (new, after openAt); PopupMenu.openBeside; MenuBar.open
+- kind: removed-code
+- logged: v0.94.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0, rules 1 to 3. `MenuBar.open` placed its menus with `openAt`, the right-click routine: a menu taller than the room under the bar was flipped above its point and clamped to 4 px from the window top, over the bar, and the stylesheet's `calc(100vh - 8px)` cap was bigger than that room. Bar menus now go through `openUnder`: the top is the button's bottom + 4 and nothing moves it up; the inline `max-height` is `menuCap(top)`, `min(75% of innerHeight, innerHeight - top - 4)`, set while the panel is hidden and before it is measured, so it never paints at the wrong size. The rest scrolls. The top is kept as the menu's `floor`; a submenu reads its root's floor, takes the same cap before measuring and is never placed above it. The menubar closes its menu on `resize`, so the cap follows the window height without recomputing.
+
+Removed from `MenuBar.open`:
+
+```ts
+    m.menu.openAt(b.left, b.bottom + 4);
+```
+
+Removed from `openBeside`:
+
+```ts
+    this.panel.scrollTop = 0;
+    const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+    const right = row.right - 2, left = row.left - w + 2;
+    const x = right + w <= window.innerWidth - pad ? right : Math.max(pad, left);
+    const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
+
+---
+
 ## after v0.93.1 · Preferences > General > About FormDesign shows the third-party notices (2026-11-29)
 
 - refers-to: src/features/notices.ts (new) :: thirdPartyNotices; src/features/document/prefs.ts :: aboutGroup; src/styles/document.css :: .fd-pr-notices, .fd-pr-notices-text; src/ui/i18n/keys.json and the 25 tables (three rows)
