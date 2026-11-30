@@ -2,6 +2,15 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.94.0 · 2026-11-30
+
+- Menus from the menu bar always open just under it and are at most three quarters of the window tall; what does not fit scrolls. Before, a menu taller than the room under the bar was moved up over File, Edit and the rest of the bar. Their submenus keep under the bar too.
+- A menu that is cut off shows a soft fade and a small pill with a down arrow at its bottom while more items are below. Both fade away at the last item and come back when you scroll up. A menu that fits shows nothing.
+- Right-click menus, such as those in the Layers, Pages and Links panels and on panel group headers, still open at the pointer, but they keep under the menu bar, take the same height limit and show the same hint. Before, a long one could cover the menu bar.
+- Preferences > General > About FormDesign shows the third-party notices: the full licence text of every package, crate, font and data file FormDesign ships with. The file also ships beside the app.
+- On Windows, FormDesign reads agent program names the way Windows opens them and starts agents installed through npm, pnpm or bun directly (agent finder 1.1.0).
+- The three browser demos are rebuilt with this version.
+
 ## 0.93.2 · 2026-11-29
 
 - Recovery only opens and clears the recovery snapshots FormDesign wrote itself, and FormDesign now asks you before an outside agent opens or writes one.

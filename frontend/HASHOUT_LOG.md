@@ -2,8 +2,78 @@
 
 Living log for the window. Source files stay comment-free; what they would have said lives here, indexed. Read it before editing `frontend/`.
 
-Current build version: v0.93.2
-Last updated: 2026-11-29 · no window change in 0.93.2 (the version string only); the browser demo carries 0.93.2 · no window change in 0.93.1 (the version string only); the three browser demos are rebuilt for 0.93.1 · the token file defines the seven FormVis names it lacked · the three browser demos are rebuilt for 0.93.0 · the program fields for Codex, Cursor and Antigravity · the three browser demos are rebuilt for 0.92.0 · the shared dock is module 2.2.1 · the three browser demos are rebuilt; 2026-11-19 · no window change in 0.90.0 (the version string only) · the shared dock is module 2.2.0 with Antigravity as its fourth agent tab · the terminal panel is the family's shared dock · the window takes the engine's key once and sends it on every write · a reload in development tries the kept key before asking the engine again · Agent Connect says in its own line that the saved agent permission was reset to Ask · AMOLED Black, a true-black theme for OLED screens · 2026-11-13 · keys on Home stay on Home · the window is revealed once the first document state is known · Back in the narrow row, the drop card lights, real demo covers, translated Home · the demos as browser pages that replay the engine · the family Home with a side panel that resizes and collapses · three demos open as new documents · the title bar Claude Code and Terminal buttons light with the dock · the unused two-star make glyph is gone · 2026-11-11 · core toast requests reach the screen · PNG and JPEG export pages count from 1 · 2026-11-10 · Find/Change follows the caret into another story · Publish Online waits for the list · Generate Alt Text shows only the latest answer · the Plugins setup lines quote the folder · each glyph preview font gets its own name · the Adjustments curve keeps drawing when two points share an input · pica lengths with a minus sign or a lone point · z-index on the layer scale, colours on real tokens · ticked stories stay with their own document · Claude Code's context names the open document · the Editor role hides its menus in every language · an empty object style stroke weight keeps the default · Make never reuses a removed file's content · margins and columns come from the page in view · Ctrl+J only on Show Terminal · Play Action works before the Actions panel is shown · every pixel ratio change resizes the canvases · tiles load after a tab change mid-request · a slot preview is never saved over the full story · a closed dropdown leaves nothing behind · Document Setup keeps a per-side bleed · a new animation starts from the preset's defaults · the Story Editor sends whole characters · a dropped Library item lands under the cursor · a cancelled file picker leaves no listener · a Text Options paragraph border draws · the panels follow a new selection or caret · a plug-in's panel title is set as text · copied objects without text paste as themselves · Save As and Open as layout pass the answer on · the Missing Fonts note takes the title as text · copy, cut and paste reach the system clipboard
+Current build version: v0.94.0
+Last updated: 2026-11-30 · 0.94.0: menu-bar menus and their submenus open under the bar, at most three quarters of the window tall; a cut-off menu shows a fade and a small pill at its bottom; right-click menus keep under the bar with the same cap and hint; the three browser demos are rebuilt for 0.94.0 · 2026-11-29 · no window change in 0.93.2 (the version string only); the browser demo carries 0.93.2 · no window change in 0.93.1 (the version string only); the three browser demos are rebuilt for 0.93.1 · the token file defines the seven FormVis names it lacked · the three browser demos are rebuilt for 0.93.0 · the program fields for Codex, Cursor and Antigravity · the three browser demos are rebuilt for 0.92.0 · the shared dock is module 2.2.1 · the three browser demos are rebuilt; 2026-11-19 · no window change in 0.90.0 (the version string only) · the shared dock is module 2.2.0 with Antigravity as its fourth agent tab · the terminal panel is the family's shared dock · the window takes the engine's key once and sends it on every write · a reload in development tries the kept key before asking the engine again · Agent Connect says in its own line that the saved agent permission was reset to Ask · AMOLED Black, a true-black theme for OLED screens · 2026-11-13 · keys on Home stay on Home · the window is revealed once the first document state is known · Back in the narrow row, the drop card lights, real demo covers, translated Home · the demos as browser pages that replay the engine · the family Home with a side panel that resizes and collapses · three demos open as new documents · the title bar Claude Code and Terminal buttons light with the dock · the unused two-star make glyph is gone · 2026-11-11 · core toast requests reach the screen · PNG and JPEG export pages count from 1 · 2026-11-10 · Find/Change follows the caret into another story · Publish Online waits for the list · Generate Alt Text shows only the latest answer · the Plugins setup lines quote the folder · each glyph preview font gets its own name · the Adjustments curve keeps drawing when two points share an input · pica lengths with a minus sign or a lone point · z-index on the layer scale, colours on real tokens · ticked stories stay with their own document · Claude Code's context names the open document · the Editor role hides its menus in every language · an empty object style stroke weight keeps the default · Make never reuses a removed file's content · margins and columns come from the page in view · Ctrl+J only on Show Terminal · Play Action works before the Actions panel is shown · every pixel ratio change resizes the canvases · tiles load after a tab change mid-request · a slot preview is never saved over the full story · a closed dropdown leaves nothing behind · Document Setup keeps a per-side bleed · a new animation starts from the preset's defaults · the Story Editor sends whole characters · a dropped Library item lands under the cursor · a cancelled file picker leaves no listener · a Text Options paragraph border draws · the panels follow a new selection or caret · a plug-in's panel title is set as text · copied objects without text paste as themselves · Save As and Open as layout pass the answer on · the Missing Fonts note takes the title as text · copy, cut and paste reach the system clipboard
+
+---
+
+## v0.94.0 · right-click menus keep under the menu bar, take the same cap and show the hint (2026-11-30)
+
+- refers-to: src/ui/menu.ts :: barFloor (beside menuCap); PopupMenu.openAt
+- kind: removed-code
+- logged: v0.94.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0, rule 5 and section 3b. Every menu opened at a point goes through `openAt`: the layers, pages and links panels' right-click menus and the panel group menus (`features/pages/shared.ts` `openMenu`, `PanelGroup.menuHost`) and the group head's right-click menu (`ui/shell.ts` `groupMenuFor`). `openAt` clamped its top to 4 px from the window top with only the stylesheet's `calc(100vh - 8px)` as a cap, so a long one could cover the bar. It now sets `floor` to `barFloor()`, the `.cv-menubar` bottom + 4 (4 when the bar is hidden for the macOS system menu, `height` 0), sets `max-height: menuCap(floor)` while hidden and before measuring, clamps the top to the floor and sets the hint before it shows. The pointer-corner placement (below and right, flipped above or left) is unchanged, and its submenus take the floor and cap through `root().floor`. `ui/dropdown.ts` (`.cv-dd-pop`) is a select list anchored to its button, not a menu opened at a point, and is left as it was.
+
+Removed from `openAt`:
+
+```ts
+    const top = Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+```
+
+---
+
+## v0.94.0 · a cut-off menu shows a fade and a small pill at its bottom while rows remain below (2026-11-30)
+
+- refers-to: src/ui/menu.ts :: PopupMenu.list, the constructor's panel markup and scroll listener, setItems, showSub, openAt, openUnder, openBeside, showMore (new, after openBeside); src/styles/panels.css :: @property --menu-more, .cv-menu:not([hidden]), .cv-menu-list, .cv-menu-more, .cv-menu.has-more, .cv-menu.no-fade (after .cv-menu::-webkit-scrollbar)
+- kind: removed-code
+- logged: v0.94.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0, rule 8 and section 3a. The menu card is glass, so a gradient over the rows would show as a band and a mask on the card would fade its border and shadow. The panel is now a card that does not scroll (`display: flex; overflow: hidden` while shown) holding `.cv-menu-list`, which scrolls and carries the mask, and `.cv-menu-more`, the 56 by 12 pill with the down chevron on `--glass-bg` and `--glass-border`. The inline `max-height` stays on the panel; rows, separators, `subTop` and every `scrollTop = 0` moved to the list. `showMore` sets `has-more` while the list has rows below; with `instant` it sets `no-fade` around the change and forces a style read, so a menu opens with the hint already in place. Fade out 160 ms (base rule), back in 490 ms (`has-more`), none under reduced motion. `--menu-more` is a registered property so the mask animates. The list hides its scrollbar as the panel did. `has-checks` stays on the panel; its rules are descendant selectors. Nothing outside menu.ts reads the panel's children or `scrollTop`. The hint shows only on a menu with a floor; right-click menus get one in the next entry.
+
+Removed from the constructor:
+
+```ts
+    this.panel = el('<div class="cv-menu" role="menu" hidden></div>');
+    this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.subTop) this.closeSub(); }, { passive: true });
+```
+
+Removed from setItems, showSub, openAt, openUnder and openBeside (each line replaced by the same line on `this.list`):
+
+```ts
+    this.panel.textContent = '';
+      if (item === '-') { const s = el('<div class="cv-menu-sep"></div>'); this.seps.push(s); this.panel.appendChild(s); continue; }
+        this.panel.appendChild(node);
+      this.panel.appendChild(node);
+    this.subTop = this.panel.scrollTop;
+    this.panel.scrollTop = 0;
+```
+
+---
+
+## v0.94.0 · menu-bar menus open under the bar, at most three quarters of the window tall (2026-11-30)
+
+- refers-to: src/ui/menu.ts :: MENU_SHARE, MENU_PAD, menuCap (top of file); PopupMenu.floor; PopupMenu.openUnder (new, after openAt); PopupMenu.openBeside; MenuBar.open
+- kind: removed-code
+- logged: v0.94.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0, rules 1 to 3. `MenuBar.open` placed its menus with `openAt`, the right-click routine: a menu taller than the room under the bar was flipped above its point and clamped to 4 px from the window top, over the bar, and the stylesheet's `calc(100vh - 8px)` cap was bigger than that room. Bar menus now go through `openUnder`: the top is the button's bottom + 4 and nothing moves it up; the inline `max-height` is `menuCap(top)`, `min(75% of innerHeight, innerHeight - top - 4)`, set while the panel is hidden and before it is measured, so it never paints at the wrong size. The rest scrolls. The top is kept as the menu's `floor`; a submenu reads its root's floor, takes the same cap before measuring and is never placed above it. The menubar closes its menu on `resize`, so the cap follows the window height without recomputing.
+
+Removed from `MenuBar.open`:
+
+```ts
+    m.menu.openAt(b.left, b.bottom + 4);
+```
+
+Removed from `openBeside`:
+
+```ts
+    this.panel.scrollTop = 0;
+    const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+    const right = row.right - 2, left = row.left - w + 2;
+    const x = right + w <= window.innerWidth - pad ? right : Math.max(pad, left);
+    const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
 
 ---
 
