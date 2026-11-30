@@ -7,6 +7,34 @@ Last updated: 2026-11-29 · no window change in 0.93.2 (the version string only)
 
 ---
 
+## v0.94.0 · a cut-off menu shows a fade and a small pill at its bottom while rows remain below (2026-11-30)
+
+- refers-to: src/ui/menu.ts :: PopupMenu.list, the constructor's panel markup and scroll listener, setItems, showSub, openAt, openUnder, openBeside, showMore (new, after openBeside); src/styles/panels.css :: @property --menu-more, .cv-menu:not([hidden]), .cv-menu-list, .cv-menu-more, .cv-menu.has-more, .cv-menu.no-fade (after .cv-menu::-webkit-scrollbar)
+- kind: removed-code
+- logged: v0.94.0 · 2026-11-30
+
+FORM-MENU-OVERLAP-FIX 1.2.0, rule 8 and section 3a. The menu card is glass, so a gradient over the rows would show as a band and a mask on the card would fade its border and shadow. The panel is now a card that does not scroll (`display: flex; overflow: hidden` while shown) holding `.cv-menu-list`, which scrolls and carries the mask, and `.cv-menu-more`, the 56 by 12 pill with the down chevron on `--glass-bg` and `--glass-border`. The inline `max-height` stays on the panel; rows, separators, `subTop` and every `scrollTop = 0` moved to the list. `showMore` sets `has-more` while the list has rows below; with `instant` it sets `no-fade` around the change and forces a style read, so a menu opens with the hint already in place. Fade out 160 ms (base rule), back in 490 ms (`has-more`), none under reduced motion. `--menu-more` is a registered property so the mask animates. The list hides its scrollbar as the panel did. `has-checks` stays on the panel; its rules are descendant selectors. Nothing outside menu.ts reads the panel's children or `scrollTop`. The hint shows only on a menu with a floor; right-click menus get one in the next entry.
+
+Removed from the constructor:
+
+```ts
+    this.panel = el('<div class="cv-menu" role="menu" hidden></div>');
+    this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.subTop) this.closeSub(); }, { passive: true });
+```
+
+Removed from setItems, showSub, openAt, openUnder and openBeside (each line replaced by the same line on `this.list`):
+
+```ts
+    this.panel.textContent = '';
+      if (item === '-') { const s = el('<div class="cv-menu-sep"></div>'); this.seps.push(s); this.panel.appendChild(s); continue; }
+        this.panel.appendChild(node);
+      this.panel.appendChild(node);
+    this.subTop = this.panel.scrollTop;
+    this.panel.scrollTop = 0;
+```
+
+---
+
 ## v0.94.0 · menu-bar menus open under the bar, at most three quarters of the window tall (2026-11-30)
 
 - refers-to: src/ui/menu.ts :: MENU_SHARE, MENU_PAD, menuCap (top of file); PopupMenu.floor; PopupMenu.openUnder (new, after openAt); PopupMenu.openBeside; MenuBar.open
