@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formdesign.formai.studio/"><b>Download FormDesign on formai.studio</b></a> ·
+  <a href="https://formdesign.formai.tools/"><b>Download FormDesign on formai.tools</b></a> ·
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
@@ -117,9 +117,9 @@ The window, the CLI and the MCP server drive the same engine, and the MCP server
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormDesign for macOS](https://formai.studio/get/formdesign/macos) | [FormDesign releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdesign-v&expanded=true) |
-| Windows | [Download FormDesign for Windows](https://formai.studio/get/formdesign/windows) | [FormDesign releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdesign-v&expanded=true) |
-| Linux | [Download FormDesign for Linux](https://formai.studio/get/formdesign/linux) | [FormDesign releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdesign-v&expanded=true) |
+| macOS | [Download FormDesign for macOS](https://formai.tools/get/formdesign/macos) | [FormDesign releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdesign-v&expanded=true) |
+| Windows | [Download FormDesign for Windows](https://formai.tools/get/formdesign/windows) | [FormDesign releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdesign-v&expanded=true) |
+| Linux | [Download FormDesign for Linux](https://formai.tools/get/formdesign/linux) | [FormDesign releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdesign-v&expanded=true) |
 
 All FormDesign builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
