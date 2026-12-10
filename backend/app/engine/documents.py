@@ -103,7 +103,8 @@ class Documents:
         p = Path(path).expanduser()
         if not p.is_file():
             raise CoreError(f"no file at {p}")
-        return await self.open_bytes(p.name, p.read_bytes(), path=str(p), source=source)
+        from app.services import agent_paths
+        return await self.open_bytes(p.name, agent_paths.read_bytes(p), path=str(p), source=source)
 
     async def open_bytes(self, name: str, data: bytes, *, path: str | None = None, source: str = "engine") -> dict:
         ext = Path(name).suffix.lower()

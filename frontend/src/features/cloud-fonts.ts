@@ -1,6 +1,7 @@
 import '../styles/cloud-fonts.css';
 import { editor, friendly } from '../editor/editor';
 import { api } from '../engine/client';
+import { signed } from '../engine/window-key';
 import { Dialog } from '../ui/dialogs';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import { toast } from '../ui/toast';
@@ -26,7 +27,7 @@ function loadFace(slug: string, name: string): Promise<string> {
   let p = faces.get(slug);
   if (!p) {
     const css = `fdcloud-${slug}`;
-    p = new FontFace(css, `url(/api/cloudfonts/preview/${encodeURIComponent(name)})`).load().then((f) => { document.fonts.add(f); return css; });
+    p = new FontFace(css, `url(${signed(`/api/cloudfonts/preview/${encodeURIComponent(name)}`)})`).load().then((f) => { document.fonts.add(f); return css; });
     p.catch(() => faces.delete(slug));
     faces.set(slug, p);
   }

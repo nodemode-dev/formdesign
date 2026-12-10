@@ -1,4 +1,5 @@
 import { api } from '../engine/client';
+import { signed } from '../engine/window-key';
 import { brandMark } from './brand';
 import { DEMOS, demoCover } from './demos';
 import { el, escapeHtml, isMac, patchList, setClass, setHidden, setStyleVar, setText, swapMedia } from './dom';
@@ -153,7 +154,7 @@ export class HomeScreen {
     const src = `/api/home/thumb?path=${encodeURIComponent(it.path)}&v=${it.modified ?? 0}`;
     if (img.dataset.src === src) return;
     img.dataset.src = src;
-    void swapMedia(img, src).then(() => { setHidden(img, false); setClass(n, 'has-thumb', true); }, () => undefined);
+    void swapMedia(img, signed(src)).then(() => { setHidden(img, false); setClass(n, 'has-thumb', true); }, () => undefined);
   }
 
   private templates(): void {

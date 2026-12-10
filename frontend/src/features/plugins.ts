@@ -1,6 +1,7 @@
 import '../styles/plugins.css';
 import { editor, friendly } from '../editor/editor';
 import { api } from '../engine/client';
+import { keyHeaders } from '../engine/window-key';
 import { Dialog } from '../ui/dialogs';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import type { SubMenu } from '../ui/menu';
@@ -130,7 +131,7 @@ class PluginHost {
 
   private async start(p: Installed): Promise<void> {
     let source: string;
-    try { const r = await fetch(`/api/plugins/${encodeURIComponent(p.id)}/entry`); if (!r.ok) throw new Error(r.statusText); source = await r.text(); } catch (err) { toast(`${p.name} could not start: ${friendly((err as Error).message)}`, 'error'); return; }
+    try { const r = await fetch(`/api/plugins/${encodeURIComponent(p.id)}/entry`, { headers: keyHeaders() }); if (!r.ok) throw new Error(r.statusText); source = await r.text(); } catch (err) { toast(`${p.name} could not start: ${friendly((err as Error).message)}`, 'error'); return; }
     const frame = el<HTMLIFrameElement>('<iframe class="fp-frame" title="" referrerpolicy="no-referrer"></iframe>');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.title = p.name;

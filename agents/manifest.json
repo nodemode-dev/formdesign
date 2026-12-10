@@ -62,12 +62,27 @@
       "list_commands"
     ],
     "approval_gated": [
+      "intake",
+      "make_layout",
+      "set_slots",
+      "switch_document",
+      "new_document",
+      "open_document",
       "save_document",
       "export_document",
       "publish_website",
       "review",
+      "place_word",
       "run_commands",
+      "undo",
+      "redo",
+      "save_brand",
+      "save_template",
       "book",
+      "find_change",
+      "library",
+      "use_tool",
+      "show",
       "run_command"
     ],
     "transports": [

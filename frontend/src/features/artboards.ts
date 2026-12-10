@@ -1,4 +1,5 @@
 import { editor } from '../editor/editor';
+import { keyHeaders } from '../engine/window-key';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import type { Workspace } from '../ui/workspace';
@@ -10,7 +11,7 @@ async function exportArtboards(): Promise<void> {
   const list = r?.artboards ?? [];
   if (!list.length) { toast(t('This document has no artboards: Object > Artboards > New Artboard makes one')); return; }
   for (const a of list) {
-    const res = await fetch(`/api/core/artboard.png?artboard=${a.index}&scale=2`);
+    const res = await fetch(`/api/core/artboard.png?artboard=${a.index}&scale=2`, { headers: keyHeaders() });
     if (!res.ok) { toast(`${a.name}: ${res.statusText}`, 'error'); continue; }
     const url = URL.createObjectURL(await res.blob());
     const link = document.createElement('a');

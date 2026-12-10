@@ -1,4 +1,4 @@
-import { keyHeaders, streamTicket } from './window-key';
+import { keyHeaders, loadSignKey, streamTicket } from './window-key';
 
 export interface CoreMeta {
   rev: number;
@@ -48,7 +48,7 @@ export class EngineClient {
   connect(): Promise<void> {
     if (this.connected) return Promise.resolve();
     if (this.opening) return this.opening;
-    this.opening = streamTicket().catch(() => '').then((ticket) => new Promise<void>((resolve) => {
+    this.opening = (this.retry > 0 ? loadSignKey() : Promise.resolve()).then(() => streamTicket()).catch(() => '').then((ticket) => new Promise<void>((resolve) => {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${location.host}/api/ws?ticket=${encodeURIComponent(ticket)}`);
       ws.binaryType = 'arraybuffer';

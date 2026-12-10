@@ -1,4 +1,5 @@
 import { api, engine } from '../engine/client';
+import { signed } from '../engine/window-key';
 import { editor } from '../editor/editor';
 import { Dialog } from '../ui/dialogs';
 import { el, q, setClass, setHidden, setText } from '../ui/dom';
@@ -244,7 +245,7 @@ class ClaudePanel implements ChatView {
     const row = el('<div class="fc-images"></div>');
     for (const name of names.slice(0, 6)) {
       const img = el<HTMLImageElement>('<img alt="What Claude looked at" decoding="async" draggable="false" width="160" height="120">');
-      img.src = `/api/claude/image/${encodeURIComponent(name)}`;
+      img.src = signed(`/api/claude/image/${encodeURIComponent(name)}`);
       row.appendChild(img);
     }
     after.after(row);

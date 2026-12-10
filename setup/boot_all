@@ -3,11 +3,22 @@ set -e
 source "$(dirname "$0")/lib.sh"
 cd "$FORMDESIGN_ROOT"
 fd_core >/dev/null || fd_die "the layout core is not built: run ./formdesign install-core"
+FORMDESIGN_WINDOW_URL="${FORMDESIGN_WINDOW_URL:-http://localhost:5196}"
+export FORMDESIGN_WINDOW_URL
+window="${FORMDESIGN_WINDOW_URL} (no terminal: open the FormDesign app instead)"
+code="${FORMDESIGN_WINDOW_CLAIM_CODE:-}"
+unset FORMDESIGN_WINDOW_CLAIM_CODE
+if [ -t 1 ] && [ -t 2 ]; then
+  code="${code:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')}"
+  window="${FORMDESIGN_WINDOW_URL}/#claim=${code}"
+else
+  code=""
+fi
 pids=()
-( cd backend && ./boot_backend ) &
+( cd backend && FORMDESIGN_WINDOW_CLAIM_CODE="$code" exec ./boot_backend ) &
 pids+=($!)
 ( cd frontend && ./boot_frontend ) &
 pids+=($!)
 trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
-fd_say "frontend http://localhost:5196 · engine http://127.0.0.1:${FORMDESIGN_PORT:-8196}"
+fd_say "window ${window} · engine http://127.0.0.1:${FORMDESIGN_PORT:-8196}"
 wait

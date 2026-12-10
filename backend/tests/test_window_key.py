@@ -53,10 +53,12 @@ def test_bootstrap_answers_once_then_refuses(bare, monkeypatch):
 
     monkeypatch.setitem(window_key.STATE, "claimed", False)
     monkeypatch.setitem(window_key.STATE, "secondClaim", False)
-    first = bare.post("/api/window/key")
+    monkeypatch.setenv(window_key.CLAIM_PRINT_ENV, "1")
+    monkeypatch.setitem(window_key._SESSION, "path", None)
+    first = bare.post("/api/window/key", json={"code": window_key.CLAIM_CODE})
     assert first.status_code == 200 and first.json()["key"] == window_key.KEY
-    assert bare.post("/api/window/key").status_code == 409
-    assert bare.get("/api/capabilities").json()["secondWindowClaim"] is True
+    assert bare.post("/api/window/key", json={"code": window_key.CLAIM_CODE}).status_code == 409
+    assert bare.get("/api/capabilities", headers=window_headers()).json()["secondWindowClaim"] is True
 
 
 def test_bootstrap_does_not_exist_when_the_shell_reads_the_key(bare, monkeypatch):
@@ -128,12 +130,13 @@ def test_inapp_token_lives_in_a_private_file_until_revoked():
     from app.services import claude_code
 
     token, path = claude_code.issue()
-    assert claude_code.is_inapp(token)
     if os.name != "nt":
         assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert json.loads(open(path, encoding="utf-8").read())["mcpServers"]["formdesign_tab"]["headers"]["x-formdesign-inapp"] == token
+    assert claude_code.is_inapp(token)
+    assert not os.path.exists(path), "the file goes once the tab has used its token"
+    assert claude_code.is_inapp(token)
     claude_code.revoke(token)
-    assert not os.path.exists(path)
     assert not claude_code.is_inapp(token)
 
 
@@ -212,14 +215,16 @@ def test_engine_prints_no_key_line_when_the_shell_did_not_ask(tmp_path):
 
 def run_cli(engine, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("FORMDESIGN_")}
-    env.update(FORMDESIGN_ENGINE_URL=engine["base"], HOME=str(engine["data"]))
+    env.update(FORMDESIGN_ENGINE_URL=engine["base"], FORMDESIGN_DATA_DIR=str(engine["data"]), HOME=str(engine["data"]))
     return subprocess.run([sys.executable, "-m", "app.cli", *args], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=120)
 
 
 def test_the_command_line_follows_the_stored_choice_and_cannot_change_it(engine):
     out = run_cli(engine, "cmd", "file.package")
     assert out.returncode == 1
-    assert "No FormDesign window is open to approve" in out.stdout + out.stderr
+    assert "read or write files by path" in out.stdout + out.stderr
+    asked = run_cli(engine, "cmd", "view.zoomIn")
+    assert asked.returncode == 1 and "No FormDesign window is open" in asked.stdout + asked.stderr
     assert not (engine["data"] / "agents.json").exists()
     assert run_cli(engine, "tool", "list_templates").returncode == 0
     assert not (engine["data"] / "agents.json").exists()

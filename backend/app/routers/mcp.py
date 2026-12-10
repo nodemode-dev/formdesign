@@ -3,6 +3,7 @@ import base64
 import difflib
 import json
 import logging
+import os
 import re
 import time
 import urllib.parse
@@ -22,7 +23,7 @@ from app.intake.store import packs
 from app.routers.agents import window_only
 from app.routers.templates import ID as TEMPLATE_ID
 from app.services import agents as A
-from app.services import books, libraries, pdfread, profiles, queries
+from app.services import agent_paths, books, libraries, pdfread, profiles, queries
 from app.templates import brands, registry, spec
 
 router = APIRouter()
@@ -32,8 +33,10 @@ INSTRUCTIONS = ("FormDesign (the formdesign server) is a professional page-layou
                 "documents open in its engine, and the FormDesign window shows every change live. The fast path: intake (files and a brief become a content pack), "
                 "make_layout (a template filled with that content, about 80 percent of the way there), preview to look, set_slots to fix what the report "
                 "lists, export_document. run_commands reaches every layout command for anything else; find_commands looks them up by word or domain and its "
-                "errors name the fix. show moves the person's view so they can follow. Every change is undoable (undo). The person may have to approve risky "
-                "steps (publishing, overwriting files, deleting pages) in Agent Connect; if a call says it was not approved, ask them. Paths are absolute. "
+                "errors name the fix. show moves the person's view so they can follow. Every change is undoable (undo). The person approves changes in "
+                "FormDesign's window (deny, once, or always for that tool); if a call says it was not approved, ask them rather than retrying. Paths are absolute. "
+                f"Files in FormDesign's Agent folder ({config.DATA_DIR / 'Agent'}), its Exports folder and the folders the person added under Agent Connect "
+                "are used without a question; any other file is asked about every time, and an existing file is replaced only with overwrite true. "
                 "For the decision tree, get the layout_strategy prompt.")
 STRATEGY = """How to make a layout in FormDesign with these tools.
 
@@ -66,80 +69,128 @@ PROMPTS = [
 ]
 
 
-def _tool(name: str, description: str, props: dict, required: list[str] | None = None, **hints: bool) -> dict:
-    title = name.replace("_", " ").capitalize()
-    return {"name": name, "title": title, "description": description, "inputSchema": {"type": "object", "properties": props, "required": required or [], "additionalProperties": False},
-            "annotations": {"title": title, "readOnlyHint": hints.get("read", False), "destructiveHint": hints.get("destructive", False), "idempotentHint": hints.get("idempotent", False), "openWorldHint": False}}
+HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+
+
+def _tool(name: str, title: str, description: str, props: dict, required: list[str] | None = None, *,
+          readOnlyHint: bool, destructiveHint: bool, idempotentHint: bool, openWorldHint: bool) -> dict:
+    hints = {"readOnlyHint": readOnlyHint, "destructiveHint": destructiveHint, "idempotentHint": idempotentHint, "openWorldHint": openWorldHint}
+    bad = [k for k, v in hints.items() if not isinstance(v, bool)]
+    if bad:
+        raise TypeError(f"tool {name}: {', '.join(bad)} must be true or false")
+    if readOnlyHint and destructiveHint:
+        raise ValueError(f"tool {name} cannot be both read-only and destructive")
+    if not isinstance(title, str) or not title.strip() or title == name:
+        raise ValueError(f"tool {name} needs a human title")
+    unknown = sorted(set(required or []) - set(props))
+    if unknown:
+        raise ValueError(f"tool {name} requires arguments it does not list: {', '.join(unknown)}")
+    return {"name": name, "title": title, "description": description,
+            "inputSchema": {"type": "object", "properties": props, "required": required or [], "additionalProperties": False},
+            "annotations": {"title": title, **hints}}
 
 
 _PATH = {"type": "string", "description": "Absolute path (~ is expanded)."}
 _OBJ = {"type": "object"}
+_OVERWRITE = {"type": "boolean", "default": False, "description": "Replace an existing file. Without it an existing name gets a free one (Name (2).ext). FormDesign asks the person every time."}
 TOOLS = [
-    _tool("intake", "Reads files (md, docx, pdf, txt, rtf, html, csv, xlsx, images, gifs, folders) and a brief into a content pack: articles as typed blocks, images with orientation, palette and focal point, brief fields. Returns a compact summary and the top templates for it.",
+    _tool("intake", "Read files into a content pack", "Reads files (md, docx, pdf, txt, rtf, html, csv, xlsx, images, gifs, folders) and a brief into a content pack: articles as typed blocks, images with orientation, palette and focal point, brief fields. Returns a compact summary and the top templates for it.",
           {"paths": {"type": "array", "items": {"type": "string"}, "description": "Absolute paths of files or folders."}, "brief": {"type": "string", "maxLength": 8000, "description": "What the person wants, in their words; key: value lines (headline, cta, date, venue, price, url) are read as fields."},
-           "kind": {"type": "string", "description": "Force the kind (magazine, ad-social, web-landing, flyer...)."}}, []),
-    _tool("list_templates", "Lists templates (built-in and the person's): id, category, size, pages, kinds. Filter by category (magazine, newsletter, book, report, print, stationery, ad, web, presentation), kind or a query.",
-          {"category": {"type": "string"}, "kind": {"type": "string"}, "query": {"type": "string"}}, read=True, idempotent=True),
-    _tool("get_template", "One template's card and slots (what make_layout and set_slots can fill).", {"id": {"type": "string"}}, ["id"], read=True, idempotent=True),
-    _tool("make_layout", "Makes a new document from a template filled with a content pack: text into slots, the main article threaded through the body flow with continuation pages added as needed, images matched to frames by shape and role, copy fitted. Returns a short report of what is filled, kept as sample, placeholder, trimmed and unused. Without template, the best ranked one is used.",
+           "kind": {"type": "string", "description": "Force the kind (magazine, ad-social, web-landing, flyer...)."}}, [],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("list_templates", "List the templates", "Lists templates (built-in and the person's): id, category, size, pages, kinds. Filter by category (magazine, newsletter, book, report, print, stationery, ad, web, presentation), kind or a query.",
+          {"category": {"type": "string"}, "kind": {"type": "string"}, "query": {"type": "string"}},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("get_template", "Show a template and its slots", "One template's card and slots (what make_layout and set_slots can fill).", {"id": {"type": "string"}}, ["id"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("make_layout", "Make a layout from a template", "Makes a new document from a template filled with a content pack: text into slots, the main article threaded through the body flow with continuation pages added as needed, images matched to frames by shape and role, copy fitted. Returns a short report of what is filled, kept as sample, placeholder, trimmed and unused. Without template, the best ranked one is used.",
           {"pack": {"type": "string", "description": "Pack id from intake."}, "template": {"type": "string"}, "brand": {"description": "A saved brand name, or {name, palette: {accent, accent2, ink, paper, dark, light, muted, tint}, fonts: {display: [family, style], text, accent}, logo}."},
            "fills": {"type": "object", "description": "Slot values that win over the pack: {cta: 'Book now', title: '...'}."}, "title": {"type": "string"},
            "variations": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1, "description": "Also make alternatives in the next best templates."},
-           "placeholders": {"type": "boolean", "default": True, "description": "Fill image frames that have no picture with on-palette sample art."}}, ["pack"]),
-    _tool("preview", "The active document's page as a PNG image (pages count from 1).", {"page": {"type": "integer", "minimum": 1, "default": 1}, "max_size": {"type": "integer", "minimum": 128, "maximum": 2048, "default": 1100}}, read=True, idempotent=True),
-    _tool("get_slots", "The active document's named slots (frames labelled slot:NAME and flow:NAME): kind, page, the first words of their text or the placed image.", {}, read=True, idempotent=True),
-    _tool("set_slots", "Sets slots in the active document: text (a string, or a list for several paragraphs), an image (a pack image id like img2, or an absolute path), or markdown for flow:body. Reports slots that now overflow.",
-          {"values": {"type": "object", "description": "{slot: value}"}}, ["values"]),
-    _tool("get_document", "The active document: title, size, pages, every page's items (id, kind, slot, bounds in points, overflow), styles and swatches. detail items lists items; summary only counts.",
-          {"detail": {"type": "string", "enum": ["summary", "items"], "default": "items"}}, read=True, idempotent=True),
-    _tool("list_documents", "The open documents and which is active.", {}, read=True, idempotent=True),
-    _tool("switch_document", "Makes an open document active, by its index from list_documents.", {"index": {"type": "integer", "minimum": 0}}, ["index"], idempotent=True),
-    _tool("new_document", "Opens a new document: from a template (with its sample content, or empty slots with sample false) or blank with a size in points.",
+           "placeholders": {"type": "boolean", "default": True, "description": "Fill image frames that have no picture with on-palette sample art."}}, ["pack"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("preview", "Preview a page", "The active document's page as a PNG image (pages count from 1).", {"page": {"type": "integer", "minimum": 1, "default": 1}, "max_size": {"type": "integer", "minimum": 128, "maximum": 2048, "default": 1100}},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("get_slots", "List the document's slots", "The active document's named slots (frames labelled slot:NAME and flow:NAME): kind, page, the first words of their text or the placed image.", {},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("set_slots", "Fill slots with text or pictures", "Sets slots in the active document: text (a string, or a list for several paragraphs), an image (a pack image id like img2, or an absolute path), or markdown for flow:body. Reports slots that now overflow.",
+          {"values": {"type": "object", "description": "{slot: value}"}}, ["values"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
+    _tool("get_document", "Describe the active document", "The active document: title, size, pages, every page's items (id, kind, slot, bounds in points, overflow), styles and swatches. detail items lists items; summary only counts.",
+          {"detail": {"type": "string", "enum": ["summary", "items"], "default": "items"}},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("list_documents", "List the open documents", "The open documents and which is active.", {},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("switch_document", "Switch the active document", "Makes an open document active, by its index from list_documents.", {"index": {"type": "integer", "minimum": 0}}, ["index"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("new_document", "Open a new document", "Opens a new document: from a template (with its sample content, or empty slots with sample false) or blank with a size in points.",
           {"template": {"type": "string"}, "brand": {}, "sample": {"type": "boolean", "default": True}, "title": {"type": "string"},
-           "width": {"type": "number"}, "height": {"type": "number"}, "pages": {"type": "integer", "minimum": 1}, "facing": {"type": "boolean"}, "preset": {"type": "string", "description": "Letter, A4, A5, Tabloid..."}}),
-    _tool("open_document", "Opens a .fdes, .fdoc or .idml file. A .pdf, or a .pub, .qxd or .qxp (format versions 3.1 to 4.1), .pmd or .p65 file, is rebuilt as an editable layout (pages at the source size, text frames with fonts, sizes and colours, placed pictures, rectangles and lines; what cannot be converted stays as a locked backdrop layer) and a fidelity report comes back; backdrop: auto or never. A .dxf drawing (model space; ASCII or binary) becomes one page sized to its extents with lines, polylines, arcs, circles, ellipses, splines and solid hatches as shapes and text as text frames; skipped entities are counted in the report. .dwg cannot be read (no permissively licensed reader): export a DXF. .indd cannot be read: export an IDML package from the application that made it.", {"path": _PATH, "backdrop": {"type": "string", "enum": ["auto", "never"]}}, ["path"]),
-    _tool("save_document", "Saves the active document (.fdes by default, keeps slots and the content pack; .fdoc or .idml by extension).", {"path": _PATH}, destructive=True),
-    _tool("export_document", "Exports the active document: pdf, idml, html, epub, epub-fixed, txt, rtf, xml, png or jpg (one page: options.page counts from 1), a print booklet, "
+           "width": {"type": "number"}, "height": {"type": "number"}, "pages": {"type": "integer", "minimum": 1}, "facing": {"type": "boolean"}, "preset": {"type": "string", "description": "Letter, A4, A5, Tabloid..."}},
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("open_document", "Open a document file", "Opens a .fdes, .fdoc or .idml file. A .pdf, or a .pub, .qxd or .qxp (format versions 3.1 to 4.1), .pmd or .p65 file, is rebuilt as an editable layout (pages at the source size, text frames with fonts, sizes and colours, placed pictures, rectangles and lines; what cannot be converted stays as a locked backdrop layer) and a fidelity report comes back; backdrop: auto or never. A .dxf drawing (model space; ASCII or binary) becomes one page sized to its extents with lines, polylines, arcs, circles, ellipses, splines and solid hatches as shapes and text as text frames; skipped entities are counted in the report. .dwg cannot be read (no permissively licensed reader): export a DXF. .indd cannot be read: export an IDML package from the application that made it.", {"path": _PATH, "backdrop": {"type": "string", "enum": ["auto", "never"]}}, ["path"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("save_document", "Save the document to a file", "Saves the active document (.fdes by default, keeps slots and the content pack; .fdoc or .idml by extension). "
+          "Without path it saves to the document's own file, or a new file in FormDesign's Projects folder. An existing file other than the document's own is never replaced "
+          "unless overwrite is true, and saving over any existing file is asked in FormDesign's window each time; the reply names the file written.", {"path": _PATH, "overwrite": _OVERWRITE},
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("export_document", "Export the document", "Exports the active document: pdf, idml, html, epub, epub-fixed, txt, rtf, xml, png or jpg (one page: options.page counts from 1), a print booklet, "
           "or web: a responsive multi-page website (path is a folder, or a .zip). web options: split auto|articles|pages|single, layout article|landing|card|email|docs, "
           "edition (true adds the page-by-page edition), baseUrl (adds sitemap, feed and share links), title, description, language. Returns the pages made and warnings to fix.",
-          {"format": {"type": "string", "enum": ["pdf", "idml", "html", "web", "epub", "epub-fixed", "txt", "rtf", "xml", "png", "jpg", "booklet"]}, "path": _PATH, "options": {"type": "object", "description": "Passed to the exporter (pdf: pages, bleed, marks...; web: split, layout, edition, baseUrl, title, description, language)."}}, ["format", "path"], destructive=True),
-    _tool("publish_website", "Publish Online: the active document as a website that FormDesign serves on this computer at a link (127.0.0.1), kept up to date by publishing again. "
+          {"format": {"type": "string", "enum": ["pdf", "idml", "html", "web", "epub", "epub-fixed", "txt", "rtf", "xml", "png", "jpg", "booklet"]}, "path": _PATH, "options": {"type": "object", "description": "Passed to the exporter (pdf: pages, bleed, marks...; web: split, layout, edition, baseUrl, title, description, language)."},
+           "overwrite": _OVERWRITE}, ["format", "path"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("publish_website", "Publish the document as a local website", "Publish Online: the active document as a website that FormDesign serves on this computer at a link (127.0.0.1), kept up to date by publishing again. "
           "publish (options as export_document's web options; publishing the same document again updates its site). list: the published sites with their links. "
           "unpublish (slug). To put a site on the public web, export_document web to a folder or .zip and upload that to a static host.",
-          {"action": {"type": "string", "enum": ["publish", "list", "unpublish"]}, "slug": {"type": "string"}, "options": _OBJ}, ["action"], destructive=True),
-    _tool("review", "Review the active document. import_pdf_comments (path of a PDF this document exported, annotated in Acrobat or Preview): comments, highlights, strike-outs and insert-text marks become Notes at "
+          {"action": {"type": "string", "enum": ["publish", "list", "unpublish"]}, "slug": {"type": "string"}, "options": _OBJ}, ["action"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("review", "Review comments and share for review", "Review the active document. import_pdf_comments (path of a PDF this document exported, annotated in Acrobat or Preview): comments, highlights, strike-outs and insert-text marks become Notes at "
           "the text under them, returning what was imported and what could not be placed. share: publishes a review site (Share for Review) on this computer and returns its link; reviewers click a page to pin a comment, "
           "and each arrives as a Note at that position. comments: the shared review's comments with replies and state. reply (id, text, name) and resolve (id, resolved) answer them. stop: takes the review site down.",
           {"action": {"type": "string", "enum": ["import_pdf_comments", "share", "comments", "reply", "resolve", "stop"]}, "path": _PATH, "id": {"type": "integer", "minimum": 1},
-           "text": {"type": "string", "maxLength": 2000}, "name": {"type": "string", "maxLength": 60}, "resolved": {"type": "boolean", "default": True}}, ["action"], destructive=True),
-    _tool("place_word", "Places a .docx with Microsoft Word Import Options. scan (path): the Word paragraph and character styles in the file (with counts), the document's styles and the mapping used last time. "
+           "text": {"type": "string", "maxLength": 2000}, "name": {"type": "string", "maxLength": 60}, "resolved": {"type": "boolean", "default": True}}, ["action"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("place_word", "Place a Word document", "Places a .docx with Microsoft Word Import Options. scan (path): the Word paragraph and character styles in the file (with counts), the document's styles and the mapping used last time. "
           "place (path): styleMap {paragraph: {'Heading 1': {mode: existing|new|word, name}}, character: {...}} maps each Word style to a document style, a new style or keeps Word's (use word); "
           "options removeStyles, preserveOverrides, footnotes, quotes (booleans). Places into frame (or the selected frame), otherwise loads the Place cursor. The mapping is remembered per document.",
-          {"action": {"type": "string", "enum": ["scan", "place"]}, "path": _PATH, "styleMap": _OBJ, "options": _OBJ, "frame": {"type": "integer"}}, ["action", "path"], destructive=True),
-    _tool("run_commands", "Runs layout commands on the active document as one undoable batch (all or nothing): [{command, params}]. Later steps can use earlier results as $N.id. find_commands lists commands and their parameters.",
-          {"commands": {"type": "array", "items": _OBJ, "minItems": 1, "maxItems": 400}}, ["commands"]),
-    _tool("find_commands", "Searches the layout commands by id, label or menu, or lists a domain (type, layout, object, table, swatch, style, file...): one line each with its parameters, and how many match. With no match it suggests close ids and lists the domains.",
-          {"query": {"type": "string"}, "domain": {"type": "string", "description": "Command id prefix, e.g. table or swatch."}, "limit": {"type": "integer", "minimum": 1, "maximum": 120, "default": 20}}, [], read=True, idempotent=True),
-    _tool("undo", "Steps back through the active document's history.", {"steps": {"type": "integer", "minimum": 1, "maximum": 100, "default": 1}}),
-    _tool("redo", "Steps forward through the active document's history.", {"steps": {"type": "integer", "minimum": 1, "maximum": 100, "default": 1}}),
-    _tool("preflight", "Checks the active document for output problems: overset text, missing fonts or links, low resolution images, RGB in print. profile names a preflight profile "
+          {"action": {"type": "string", "enum": ["scan", "place"]}, "path": _PATH, "styleMap": _OBJ, "options": _OBJ, "frame": {"type": "integer"}}, ["action", "path"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("run_commands", "Run layout commands", "Runs layout commands on the active document as one undoable batch (all or nothing): [{command, params}]. Later steps can use earlier results as $N.id. find_commands lists commands and their parameters.",
+          {"commands": {"type": "array", "items": _OBJ, "minItems": 1, "maxItems": 400}}, ["commands"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("find_commands", "Find layout commands", "Searches the layout commands by id, label or menu, or lists a domain (type, layout, object, table, swatch, style, file...): one line each with its parameters, and how many match. With no match it suggests close ids and lists the domains.",
+          {"query": {"type": "string"}, "domain": {"type": "string", "description": "Command id prefix, e.g. table or swatch."}, "limit": {"type": "integer", "minimum": 1, "maximum": 120, "default": 20}}, [],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("undo", "Undo", "Steps back through the active document's history.", {"steps": {"type": "integer", "minimum": 1, "maximum": 100, "default": 1}},
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("redo", "Redo", "Steps forward through the active document's history.", {"steps": {"type": "integer", "minimum": 1, "maximum": 100, "default": 1}},
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("preflight", "Preflight the document", "Checks the active document for output problems: overset text, missing fonts or links, low resolution images, RGB in print. profile names a preflight profile "
           "([Basic], Commercial print, PDF/X-1a no transparency, Saddle-stitched booklet, Digital and screen, or one the person saved) that adds bleed, trim safety, minimum type size, "
-          "maximum resolution, spot ink count, transparency and page count checks.", {"min_ppi": {"type": "integer"}, "profile": {"type": "string"}}, read=True, idempotent=True),
-    _tool("read_pdf", "Reads a PDF: info (pages, metadata), structure (headings, paragraphs, lists as markdown-like blocks, columns joined, headers removed), text of pages, or search.",
+          "maximum resolution, spot ink count, transparency and page count checks.", {"min_ppi": {"type": "integer"}, "profile": {"type": "string"}},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("read_pdf", "Read a PDF's text", "Reads a PDF: info (pages, metadata), structure (headings, paragraphs, lists as markdown-like blocks, columns joined, headers removed), text of pages, or search.",
           {"path": _PATH, "mode": {"type": "string", "enum": ["info", "structure", "text", "search"], "default": "structure"}, "pages": {"type": "array", "items": {"type": "integer"}, "description": "1-based pages for text."},
-           "query": {"type": "string"}}, ["path"], read=True, idempotent=True),
-    _tool("pdf_page_image", "A PDF page as a PNG image (pages count from 1).", {"path": _PATH, "page": {"type": "integer", "minimum": 1, "default": 1}, "max_size": {"type": "integer", "minimum": 128, "maximum": 2048, "default": 1100}}, ["path"], read=True, idempotent=True),
-    _tool("list_brands", "The saved brand kits: palette, fonts and logo that re-skin any template.", {}, read=True, idempotent=True),
-    _tool("save_brand", "Saves a brand kit: name, palette roles (#rrggbb for ink, paper, accent, accent2, muted, tint, dark, light), font roles ([family, style] for display, text, accent, mono), logo (absolute path).",
-          {"name": {"type": "string"}, "palette": _OBJ, "fonts": _OBJ, "logo": {"type": "string"}}, ["name"]),
-    _tool("validate_template", "Checks a template JSON spec (docs/TEMPLATES.md): structural problems, then compiles it with sample content and returns pages, slots, overflow, preflight and page images.",
-          {"spec": _OBJ, "render": {"type": "boolean", "default": True}}, ["spec"], read=True),
-    _tool("save_template", "Saves a template JSON spec to the person's template library after it compiles; it appears in list_templates and the gallery.", {"spec": _OBJ}, ["spec"]),
-    _tool("book", "Books collect saved .fdes documents as chapters. list: the books and the saved documents that can be added. create (name). info, add (doc path, at), remove (index), move (index, to), source (index: the style source chapter), paginate (number pages across chapters), sync (copy the source's styles and swatches to every chapter), export (one PDF of every chapter, written to path or the Exports folder). Chapters open with unsaved changes stop paginate and sync.",
+           "query": {"type": "string"}}, ["path"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("pdf_page_image", "Render a PDF page", "A PDF page as a PNG image (pages count from 1).", {"path": _PATH, "page": {"type": "integer", "minimum": 1, "default": 1}, "max_size": {"type": "integer", "minimum": 128, "maximum": 2048, "default": 1100}}, ["path"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("list_brands", "List the brand kits", "The saved brand kits: palette, fonts and logo that re-skin any template.", {},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("save_brand", "Save a brand kit", "Saves a brand kit: name, palette roles (#rrggbb for ink, paper, accent, accent2, muted, tint, dark, light), font roles ([family, style] for display, text, accent, mono), logo (absolute path).",
+          {"name": {"type": "string"}, "palette": _OBJ, "fonts": _OBJ, "logo": {"type": "string"}}, ["name"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
+    _tool("validate_template", "Check a template spec", "Checks a template JSON spec (docs/TEMPLATES.md): structural problems, then compiles it with sample content and returns pages, slots, overflow, preflight and page images.",
+          {"spec": _OBJ, "render": {"type": "boolean", "default": True}}, ["spec"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("save_template", "Save a template", "Saves a template JSON spec to the person's template library after it compiles; it appears in list_templates and the gallery.", {"spec": _OBJ}, ["spec"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
+    _tool("book", "Manage books of documents", "Books collect saved .fdes documents as chapters. list: the books and the saved documents that can be added. create (name). info, add (doc path, at), remove (index), move (index, to), source (index: the style source chapter), paginate (number pages across chapters), sync (copy the source's styles and swatches to every chapter), export (one PDF of every chapter, written to path or the Exports folder). Chapters open with unsaved changes stop paginate and sync.",
           {"action": {"type": "string", "enum": ["list", "create", "info", "add", "remove", "move", "source", "paginate", "sync", "export"]}, "book": {"type": "string", "description": "The .fdbook path (from list or create)."},
-           "name": {"type": "string"}, "doc": _PATH, "at": {"type": "integer", "minimum": 0}, "index": {"type": "integer", "minimum": 0}, "to": {"type": "integer", "minimum": 0}, "path": _PATH},
-          ["action"], destructive=True),
-    _tool("find_change", "Find/Change across the active document. mode text (plain words; ^p return, ^t tab, ^n line break, ^9 digit, ^$ letter, ^? any character), grep "
+           "name": {"type": "string"}, "doc": _PATH, "at": {"type": "integer", "minimum": 0}, "index": {"type": "integer", "minimum": 0}, "to": {"type": "integer", "minimum": 0}, "path": _PATH,
+           "overwrite": _OVERWRITE},
+          ["action"], readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("find_change", "Find and change text or objects", "Find/Change across the active document. mode text (plain words; ^p return, ^t tab, ^n line break, ^9 digit, ^$ letter, ^? any character), grep "
           "(regular expressions with \\r return, \\n line break, ~= en dash, ~_ em dash, ~e ellipsis, ~{ ~} curly quotes, lookahead and lookbehind; $1 in change), glyph "
           "(glyph {char: a character or U+2014, fontFamily, fontStyle} to toGlyph) or object (object {kind: text|graphic|shape|line|group, fill, stroke, strokeWeight, opacity 0 to 1, layer, "
           "objectStyle} to objectChange). findFormat and changeFormat take paragraphStyle, characterStyle and character attributes (fontFamily, fontStyle, size, fill). op count, all (matches "
@@ -149,32 +200,42 @@ TOOLS = [
            "find": {"type": "string"}, "change": {"type": "string"}, "query": {"type": "string"}, "save_as": {"type": "string"},
            "caseSensitive": {"type": "boolean"}, "wholeWord": {"type": "boolean"}, "scope": {"type": "string", "enum": ["document", "story", "selection"], "default": "document"},
            "include": {"type": "object", "description": "locked, hidden, parents: booleans (default false)"}, "findFormat": _OBJ, "changeFormat": _OBJ,
-           "glyph": _OBJ, "toGlyph": _OBJ, "object": _OBJ, "objectChange": _OBJ}, ["op"], destructive=True),
-    _tool("library", "Object libraries: reusable objects (a logo lockup, a footer, a pull-quote box) saved with their styles, swatches and images. list: the libraries. create (name). items (name): "
+           "glyph": _OBJ, "toGlyph": _OBJ, "object": _OBJ, "objectChange": _OBJ}, ["op"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("library", "Use object libraries", "Object libraries: reusable objects (a logo lockup, a footer, a pull-quote box) saved with their styles, swatches and images. list: the libraries. create (name). items (name): "
           "each item's index, name and description. add (name, ids or the selection, title, description). place (name, index, x and y in points on the spread, spread): a copy in the active "
           "document, bringing missing styles and swatches. rename (name, index, title, description). remove (name, index).",
           {"action": {"type": "string", "enum": ["list", "create", "items", "add", "place", "rename", "remove"]}, "name": {"type": "string"}, "index": {"type": "integer", "minimum": 0},
            "ids": {"type": "array", "items": {"type": "integer"}}, "title": {"type": "string"}, "description": {"type": "string"},
-           "x": {"type": "number"}, "y": {"type": "number"}, "spread": {"type": "integer", "minimum": 0}}, ["action"], destructive=True),
-    _tool("outline", "A compact outline of the active document: each spread with its pages and parent, and every item on it in one line (id, kind, slot, story, bounds in points, overset, the first words of its text), plus styles in use. Cheaper than get_document when you need to find things; page limits it to one page (from 1).",
-          {"page": {"type": "integer", "minimum": 1}, "max_items": {"type": "integer", "minimum": 5, "maximum": 400, "default": 120}}, [], read=True, idempotent=True),
-    _tool("inspect", "Properties of objects by id: kind, bounds, fill, stroke, object style, layer, story, columns, overset, locked and hidden. fields keeps only the keys you name, so replies stay short.",
-          {"ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 100}, "fields": {"type": "array", "items": {"type": "string"}}}, ["ids"], read=True, idempotent=True),
-    _tool("look", "Looks at a page: a PNG (a region of it when region is given, in page points [x0, y0, x1, y1]) plus a short list of visible problems on that page: overset text, empty graphic frames, objects off the page.",
-          {"page": {"type": "integer", "minimum": 1, "default": 1}, "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "max_size": {"type": "integer", "minimum": 128, "maximum": 2048, "default": 900}}, [], read=True, idempotent=True),
-    _tool("use_tool", "Uses one of the 41 layout tools the way a person would, for what only a tool does (drawing a path with the pen, a polygon, a gradient drag): tool id (selection, type, pen, rectangleFrame, ellipse, polygon, gradientSwatch...), then a click [x, y] or a drag [x0, y0, x1, y1] in the same spread points outline and inspect use, optionally text to type afterwards. One undo step per gesture.",
-          {"tool": {"type": "string"}, "spread": {"type": "integer", "minimum": 0, "default": 0}, "click": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "drag": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "text": {"type": "string"}}, ["tool"]),
-    _tool("show", "Moves the person's FormDesign window so they can follow what you did: go to a page, zoom (fit page, fit spread or a percentage), open a panel, pick a tool, or select objects by id. Changes nothing in the document.",
+           "x": {"type": "number"}, "y": {"type": "number"}, "spread": {"type": "integer", "minimum": 0}}, ["action"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("outline", "Outline the document", "A compact outline of the active document: each spread with its pages and parent, and every item on it in one line (id, kind, slot, story, bounds in points, overset, the first words of its text), plus styles in use. Cheaper than get_document when you need to find things; page limits it to one page (from 1).",
+          {"page": {"type": "integer", "minimum": 1}, "max_items": {"type": "integer", "minimum": 5, "maximum": 400, "default": 120}}, [],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("inspect", "Inspect objects by id", "Properties of objects by id: kind, bounds, fill, stroke, object style, layer, story, columns, overset, locked and hidden. fields keeps only the keys you name, so replies stay short.",
+          {"ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 100}, "fields": {"type": "array", "items": {"type": "string"}}}, ["ids"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("look", "Look at a page and its problems", "Looks at a page: a PNG (a region of it when region is given, in page points [x0, y0, x1, y1]) plus a short list of visible problems on that page: overset text, empty graphic frames, objects off the page.",
+          {"page": {"type": "integer", "minimum": 1, "default": 1}, "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "max_size": {"type": "integer", "minimum": 128, "maximum": 2048, "default": 900}}, [],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("use_tool", "Use a layout tool", "Uses one of the 41 layout tools the way a person would, for what only a tool does (drawing a path with the pen, a polygon, a gradient drag): tool id (selection, type, pen, rectangleFrame, ellipse, polygon, gradientSwatch...), then a click [x, y] or a drag [x0, y0, x1, y1] in the same spread points outline and inspect use, optionally text to type afterwards. One undo step per gesture.",
+          {"tool": {"type": "string"}, "spread": {"type": "integer", "minimum": 0, "default": 0}, "click": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "drag": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "text": {"type": "string"}}, ["tool"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("show", "Show something in the window", "Moves the person's FormDesign window so they can follow what you did: go to a page, zoom (fit page, fit spread or a percentage), open a panel, pick a tool, or select objects by id. Changes nothing in the document.",
           {"page": {"type": "integer", "minimum": 1, "description": "Page to show, counting from 1."}, "zoom": {"type": "string", "description": "fit-page, fit-spread, or a percentage such as 150."},
            "panel": {"type": "string", "description": "Panel id: pages, layers, links, properties, character, paragraph, swatches, styles, preflight, make, slots, terminal, connect, find..."},
            "tool": {"type": "string", "description": "Tool id from the engine's tool list, e.g. selection, type, rectangle-frame."},
-           "select": {"type": "array", "items": {"type": "integer"}, "description": "Object ids to select (get_document lists them)."}}, [], idempotent=True),
-    _tool("list_commands", "The one command catalogue the menus, the search box, the CLI and agents share: engine commands and the window's own commands, each with id, label, menu, group, what it does, when to use it, its parameters, whether it changes the document and whether Undo can reverse it. q filters by word; group filters by group (file, edit, layout, type, object, path, table, style, swatch, window...).",
-          {"q": {"type": "string"}, "group": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 60}}, [], read=True, idempotent=True),
-    _tool("run_command", "Runs one command from list_commands by id, including the window's own commands (panels, view, workspaces), with its parameters. Commands Undo cannot reverse wait for the person's approval. For several layout steps as one undo step, run_commands is cheaper.",
-          {"id": {"type": "string"}, "params": {"type": "object"}}, ["id"]),
+           "select": {"type": "array", "items": {"type": "integer"}, "description": "Object ids to select (get_document lists them)."}}, [],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("list_commands", "List every command", "The one command catalogue the menus, the search box, the CLI and agents share: engine commands and the window's own commands, each with id, label, menu, group, what it does, when to use it, its parameters, whether it changes the document and whether Undo can reverse it. q filters by word; group filters by group (file, edit, layout, type, object, path, table, style, swatch, window...).",
+          {"q": {"type": "string"}, "group": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 60}}, [],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("run_command", "Run one command", "Runs one command from list_commands by id, including the window's own commands (panels, view, workspaces), with its parameters. FormDesign asks the person before every call. For several layout steps as one undo step, run_commands is cheaper.",
+          {"id": {"type": "string"}, "params": {"type": "object"}}, ["id"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
 ]
 NAMES = {t["name"] for t in TOOLS}
+READ_ONLY = {t["name"]: t["annotations"]["readOnlyHint"] for t in TOOLS}
 _status = {"calls": 0, "last": None, "at": 0.0}
 
 
@@ -217,6 +278,22 @@ def _abs(raw) -> Path:
     if not p.is_absolute():
         raise ValueError(f"{raw} is not an absolute path")
     return p
+
+
+def _kept_logo(brand, folder: Path):
+    if not isinstance(brand, dict) or not isinstance(brand.get("logo"), str) or not brand["logo"].strip() or not agent_paths.active():
+        return brand
+    return {**brand, "logo": str(agent_paths.copy_into(_abs(brand["logo"]), folder))}
+
+
+def _write_file(path: Path, data: bytes, overwrite: bool) -> None:
+    if overwrite:
+        from app.core.files import write_atomic
+        write_atomic(path, data)
+        return
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
 
 
 def _card_line(c: dict) -> str:
@@ -462,7 +539,7 @@ async def _run(name: str, a: dict) -> dict:
         pack = packs.get(a.get("pack"))
         if pack is None:
             return _fail(f"no content pack {a.get('pack')}: run intake first")
-        b = brands.resolve(a.get("brand"))
+        b = brands.resolve(_kept_logo(a.get("brand"), config.CACHE_DIR / "agent-logos"))
         n = int(a.get("variations") or 1)
         picks = [a["template"]] if a.get("template") else []
         if n > 1 or not picks:
@@ -494,7 +571,7 @@ async def _run(name: str, a: dict) -> dict:
         return _text(await documents.overview())
     if name == "new_document":
         if a.get("template"):
-            b = brands.resolve(a.get("brand"))
+            b = brands.resolve(_kept_logo(a.get("brand"), config.CACHE_DIR / "agent-logos"))
             built = await registry.build(core, a["template"], brand=b, sample=a.get("sample", True), title=a.get("title"), source="mcp")
             await documents.adopt(template={"id": a["template"], "name": built["rt"]["name"]}, brand=b)
             return _text({"template": a["template"], "pages": len(built["rt"]["pages"]), "slots": sorted({s.get("slot") for s in built["slots"] if s.get("slot")})})
@@ -504,13 +581,16 @@ async def _run(name: str, a: dict) -> dict:
     if name == "open_document":
         from app.services import layoutimport
         if str(a["path"]).lower().endswith(tuple(layoutimport.OPEN_EXTS | layoutimport.INDD_EXTS | layoutimport.DWG_EXTS)):
-            return _text(await layoutimport.open_layout(str(_abs(a["path"])), {"backdrop": a.get("backdrop", "auto")}))
+            return _text(await layoutimport.open_layout(str(agent_paths.private_copy(_abs(a["path"]))), {"backdrop": a.get("backdrop", "auto")}))
         return _text(await documents.open_path(str(_abs(a["path"])), source="mcp"))
     if name == "save_document":
+        if a.get("path"):
+            agent_paths.check_write(_abs(a["path"]), a.get("overwrite") is True)
         return _text(await documents.save(str(_abs(a["path"])) if a.get("path") else None, source="mcp"))
     if name == "export_document":
         p = _abs(a["path"])
         p.parent.mkdir(parents=True, exist_ok=True)
+        agent_paths.check_write(p, a.get("overwrite") is True)
         res, _, _ = await documents.export(a["format"], str(p), a.get("options") or {})
         return _text({"path": str(p), **({k: v for k, v in res.items() if k != "path"} if isinstance(res, dict) else {})})
     if name == "run_commands":
@@ -566,7 +646,7 @@ async def _run(name: str, a: dict) -> dict:
         issues = pf if isinstance(pf, list) else (pf or {}).get("issues", [])
         return _text({"issues": [{k: i.get(k) for k in ("severity", "message", "page", "item") if i.get(k) is not None} for i in issues[:40]], "total": len(issues)})
     if name == "read_pdf":
-        p = str(_abs(a["path"]))
+        p = str(agent_paths.private_copy(_abs(a["path"])))
         mode = a.get("mode", "structure")
         if mode == "info":
             return _text(await asyncio.to_thread(pdfread.info, p))
@@ -578,12 +658,12 @@ async def _run(name: str, a: dict) -> dict:
         st = await asyncio.to_thread(pdfread.structure, p)
         return _text({k: v for k, v in st.items() if k != "spans"})
     if name == "pdf_page_image":
-        png = await asyncio.to_thread(pdfread.render, str(_abs(a["path"])), max(0, int(a.get("page", 1)) - 1), max_side=float(a.get("max_size", 1100)))
+        png = await asyncio.to_thread(pdfread.render, str(agent_paths.private_copy(_abs(a["path"]))),max(0, int(a.get("page", 1)) - 1), max_side=float(a.get("max_size", 1100)))
         return _image(png)
     if name == "list_brands":
         return _text(brands.listing())
     if name == "save_brand":
-        return _text(brands.save(a))
+        return _text(brands.save(_kept_logo(a, config.BRANDS_DIR / "Logos")))
     if name == "validate_template":
         t = a.get("spec") or {}
         probs = spec.problems(t)
@@ -623,9 +703,10 @@ async def _run(name: str, a: dict) -> dict:
         return await _review(a)
     if name == "place_word":
         from app.services import wordimport
+        src = str(agent_paths.private_copy(_abs(a["path"])))
         if a.get("action") == "scan":
-            return _text({**wordimport.scan(str(a["path"])), "document": {k: sorted(v) for k, v in (await wordimport.known_styles()).items()}, "remembered": await wordimport.recall()})
-        return _text(await wordimport.place(str(a["path"]), a.get("styleMap") or {}, a.get("options") or {}, a.get("frame")))
+            return _text({**wordimport.scan(src), "document": {k: sorted(v) for k, v in (await wordimport.known_styles()).items()}, "remembered": await wordimport.recall()})
+        return _text(await wordimport.place(src, a.get("styleMap") or {}, a.get("options") or {}, a.get("frame")))
     return _fail(f"no tool {name}")
 
 
@@ -635,7 +716,7 @@ async def _review(a: dict) -> dict:
     base = f"http://127.0.0.1:{config.PORT}"
     act = a.get("action")
     if act == "import_pdf_comments":
-        return _text(await pdfcomments.import_comments(str(a.get("path") or "")))
+        return _text(await pdfcomments.import_comments(str(agent_paths.private_copy(_abs(a.get("path"))))))
     if act == "share":
         rec = await reviews.share()
         return _text({"url": reviews.url(base, rec), "pages": rec.get("pages"), "comments": len(rec["comments"]), "note": "loopback only: reviewers must be on this computer"})
@@ -757,7 +838,8 @@ async def _book(a: dict) -> dict:
             if a.get("path"):
                 dest = _abs(a["path"])
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(out.read_bytes())
+                agent_paths.check_write(dest, a.get("overwrite") is True)
+                _write_file(dest, out.read_bytes(), a.get("overwrite") is True)
                 out = dest
             return _text({"path": str(out), "bytes": out.stat().st_size, "chapters": len(r["chapters"])})
         else:
@@ -767,38 +849,216 @@ async def _book(a: dict) -> dict:
         return _fail(str(exc))
 
 
-async def call_tool(name: str, args: dict, client: str = "Unknown client", session: str | None = None, gone=None) -> dict:
+_JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
+NO_ALWAYS = frozenset({"run_command"})
+PATH_ARGS = {"intake": ("paths",), "open_document": ("path",), "save_document": ("path",), "export_document": ("path",), "review": ("path",),
+             "place_word": ("path",), "read_pdf": ("path",), "pdf_page_image": ("path",), "save_brand": ("logo",), "book": ("book", "doc", "path")}
+NESTED_PATHS = {"set_slots": "values", "run_commands": "commands", "run_command": "params", "make_layout": "brand", "new_document": "brand",
+                "validate_template": "spec", "save_template": "spec", "export_document": "options"}
+FILE_COMMANDS = frozenset({
+    "artboard.exportPdf", "book.add", "book.exportPdf", "book.new", "color.loadProfile", "data.load", "data.merge", "file.exportEpub",
+    "file.exportFixedEpub", "file.exportHtml", "file.exportIdml", "file.exportPdf", "file.exportSeparations", "file.exportSvg", "file.exportText",
+    "file.exportXml", "file.importXml", "file.open", "file.openIdml", "file.package", "file.place", "file.recovery.open", "file.recovery.save",
+    "file.save", "file.saveAs", "links.relink", "script.run", "style.load", "table.placeInCell",
+})
+IMAGE_VALUE = re.compile(r"(?i).+\.(png|jpe?g|gif|webp|tiff?|bmp|svg|pdf|heic|avif|psd|eps|ai)$")
+FILE_NAME = re.compile(r"\.[A-Za-z0-9]{1,5}$")
+PATH_KEY = re.compile(r"(?i)(path|file|folder|dir|directory|out|dest|destination|target|src|source|logo|image|link)s?")
+ABSOLUTE = re.compile(r"^(~|/|[A-Za-z]:[\\/]|\\\\)")
+DECLINE_COOLDOWN = 120.0
+_declined: dict[str, float] = {}
+
+
+def _type_ok(value, wanted) -> bool:
+    for t in wanted if isinstance(wanted, list) else [wanted]:
+        if t in ("integer", "number") and isinstance(value, bool):
+            continue
+        if isinstance(value, _JSON_TYPES.get(t, object)):
+            return True
+    return False
+
+
+def _bad_args(name: str, args: dict) -> str | None:
+    schema = next(t["inputSchema"] for t in TOOLS if t["name"] == name)
+    props, required = schema["properties"], schema.get("required") or []
+    takes = ", ".join(props) or "no arguments"
+    unknown = sorted(k for k in args if k not in props)
+    if unknown:
+        return f"{name} does not take {', '.join(unknown)}. It takes: {takes}."
+    missing = [k for k in required if args.get(k) is None]
+    if missing:
+        return f"{name} needs {', '.join(missing)}. It takes: {takes}."
+    for key, value in args.items():
+        spec = props[key]
+        if value is None:
+            continue
+        if "type" in spec and not _type_ok(value, spec["type"]):
+            wanted = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
+            return f"{name}: {key} must be {' or '.join(wanted)}."
+        if "enum" in spec and value not in spec["enum"]:
+            return f"{name}: {key} is one of {', '.join(str(x) for x in spec['enum'])}."
+    return None
+
+
+def _nested(value, key: str = "") -> list[Path]:
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in _nested(v, str(k))]
+    if isinstance(value, list):
+        return [p for v in value for p in _nested(v, key)]
+    if not isinstance(value, str) or "\n" in value or len(value) > 4096:
+        return []
+    keyed = bool(PATH_KEY.fullmatch(key))
+    if ABSOLUTE.match(value):
+        p = Path(value).expanduser()
+        return [p] if keyed or p.exists() else []
+    if keyed and not value.startswith(("http://", "https://", "data:")) and ("/" in value or "\\" in value or FILE_NAME.search(value)):
+        raise ValueError(f"{key}={value} is not an absolute path; give the full path")
+    return []
+
+
+def _file_command(name: str, args: dict) -> str | None:
+    if name == "run_command":
+        ids = [args.get("id")]
+    elif name == "run_commands":
+        ids = [c.get("command") if isinstance(c, dict) else None for c in args.get("commands") or []]
+    else:
+        return None
+    found = sorted({str(i) for i in ids if i in FILE_COMMANDS})
+    if not found:
+        return None
+    return (f"{', '.join(found)} read or write files by path, which an outside agent does not do through commands. "
+            "Use open_document, save_document, export_document, intake, set_slots or book instead.")
+
+
+def _relative_pictures(values) -> None:
+    for v in (values.values() if isinstance(values, dict) else []):
+        for s in (v if isinstance(v, list) else [v]):
+            if isinstance(s, str) and "\n" not in s and not ABSOLUTE.match(s) and IMAGE_VALUE.fullmatch(s.strip()) and not s.startswith(("http://", "https://")):
+                raise ValueError(f"{s} is not an absolute path; give the full path to the picture")
+
+
+def _touched(name: str, args: dict) -> list[Path]:
+    out: list[Path] = []
+    for key in PATH_ARGS.get(name, ()):
+        if key not in args or args[key] is None:
+            continue
+        raw = args[key]
+        for item in raw if isinstance(raw, list) else [raw]:
+            out.append(_abs(item))
+    nested = NESTED_PATHS.get(name)
+    if name == "set_slots":
+        _relative_pictures(args.get("values"))
+    if nested and args.get(nested) is not None:
+        out.extend(_nested(args[nested], nested if name != "run_command" else ""))
+    return [agent_paths.real(p) for p in dict.fromkeys(out)]
+
+
+def _free(p: Path) -> Path:
+    if not p.exists() and not p.is_symlink():
+        return p
+    stem, suffix = (p.name, "") if p.is_dir() else (p.stem, p.suffix)
+    for n in range(2, 10_000):
+        cand = p.with_name(f"{stem} ({n}){suffix}")
+        if not cand.exists() and not cand.is_symlink():
+            return cand
+    raise ValueError(f"no free name next to {p}")
+
+
+async def _write_plan(name: str, args: dict) -> tuple[dict, list[Path], list[Path]]:
+    over = args.get("overwrite") is True
+    if name == "save_document":
+        m = await documents.meta_for_active()
+        if m is None:
+            return args, [], []
+        final = await documents.save_target(str(_abs(args["path"])) if args.get("path") else None)
+        if final is None:
+            return args, [], []
+        own = bool(m.path) and agent_paths.real(final) == agent_paths.real(m.path)
+        if (final.exists() or final.is_symlink()) and not own:
+            if not over:
+                final = _free(final)
+            else:
+                return {**args, "path": str(final)}, [final], [final]
+        return {**args, "path": str(final)}, [final], [final] if own and final.exists() else []
+    if name == "export_document" or (name == "book" and args.get("action") == "export" and args.get("path")):
+        final = _abs(args["path"])
+        if final.exists() or final.is_symlink():
+            if over:
+                return args, [final], [final]
+            final = _free(final)
+        return {**args, "path": str(final)}, [final], []
+    return args, [], []
+
+
+async def _decide(name: str, args: dict, client: str, own: bool, away: list[Path], reason: str | None, gone) -> str | None:
+    mutating = not READ_ONLY.get(name, False)
+    if not (away or (reason and not own) or (mutating and not own and name not in A.ALWAYS_TOOLS)):
+        return None
+    if not core.listeners:
+        what = "use files outside the folders agents may use" if away else (reason or f"use {name}")
+        return f"No FormDesign window is open to ask the person whether you may {what}. Ask them to open FormDesign, then retry."
+    key = f"{name} outside" if away else name
+    if time.monotonic() < _declined.get(key, 0.0):
+        return f"The person did not allow {name} in FormDesign just now. Do not retry unless they ask you to."
+    if A.full():
+        return "FormDesign already has questions waiting for the person. Wait for them to answer, then retry."
+    label = A.ask_name(client, own)
+    what = A.question(name, args, reason, away)
+    if A.too_long(what, label):
+        return f"The arguments to {name} are too long to show the person in full in one question ({len(what):,} characters, at most {A.ASK_ARGS_MAX:,}). Split the work into smaller calls, then retry."
+    answers = A.ONCE_ONLY if (away or reason or name in NO_ALWAYS or A.has_secret(args) or not _always_offered(name, args)) else A.ANSWERS
+    if await A.ask(client, name, args, reason or "changes the document", gone, answers=answers, label=label, what=what):
+        return None
+    _declined[key] = time.monotonic() + DECLINE_COOLDOWN
+    return f"The person did not approve {name} in FormDesign's window (declined, or no answer within {int(A.APPROVAL_WAIT)} seconds). Do not retry unless they ask you to."
+
+
+def _always_offered(name: str, args: dict) -> bool:
+    if name in NO_ALWAYS:
+        return False
+    if name == "run_commands":
+        from app.services import commands as C
+        for c in args.get("commands") or []:
+            cid = c.get("command") if isinstance(c, dict) else None
+            if not isinstance(cid, str) or cid in A.GATED_COMMANDS or C.risky(cid) or (C.meta().get(cid) or {}).get("risky"):
+                return False
+    return True
+
+
+async def call_tool(name: str, args: dict, client: str = "Unknown client", session: str | None = None, gone=None, own: bool = False) -> dict:
     if not agents_enabled():
         return _fail("Agent access to FormDesign is turned off. Turn it on in FormDesign under Window > Agent Connect (or Preferences > Agents).")
     pol = A.policy(client)
     if pol == "deny":
         A.record(client, name, args, False, 0, "refused: this client is set to Deny in Agent Connect", core.rev)
         return _fail(f"{client} is set to Deny in FormDesign's Agent Connect panel; the person can change that there.")
-    gate_args = args
-    if name == "save_document":
-        try:
-            m = await documents.meta_for_active()
-            if args.get("path") or (m is not None and not m.path):
-                target = await documents.save_target(str(_abs(args["path"])) if args.get("path") else None)
-                gate_args = {**args, "path": str(target)} if target is not None else args
-        except (CoreError, ValueError, OSError):
-            gate_args = args
-    reason = A.gate_reason(name, gate_args)
-    if reason and pol == "ask":
-        if not core.listeners:
-            A.record(client, name, args, False, 0, f"refused: {reason}, and no window is open to ask", core.rev)
-            return _fail(f"No FormDesign window is open to approve this ({reason}). Open FormDesign and retry, or set {client} to Allow in Agent Connect.")
-        if not await A.ask(client, name, args, reason, gone):
-            A.record(client, name, args, False, 0, f"not approved: {reason}", core.rev)
-            return _fail(f"The person did not approve this ({reason}) in FormDesign's Agent Connect panel within {int(A.APPROVAL_WAIT)} seconds, or declined it. Ask them, then retry.")
+    bad = _bad_args(name, args) or (None if own else _file_command(name, args))
+    if bad:
+        return _fail(bad)
+    try:
+        args, writes, replacing = await _write_plan(name, args)
+        touched = list(dict.fromkeys([*_touched(name, args), *(agent_paths.real(p) for p in writes)]))
+    except (ValueError, OSError, CoreError) as exc:
+        return _fail(str(exc))
+    away = list(dict.fromkeys([*agent_paths.outside(touched), *(agent_paths.real(p) for p in replacing)]))
+    reason = A.gate_reason(name, args)
+    approved = agent_paths.approve(away)
+    refused = await _decide(name, args, client, own, away, reason, gone)
+    if refused:
+        A.record(client, name, args, False, 0, f"refused: {refused}", core.rev)
+        return _fail(refused)
     _status["calls"] += 1
     _status["last"] = name
     _status["at"] = time.time()
     t0, rev0 = time.perf_counter(), core.rev
     # Every change this call makes joins the agent's current turn, so Undo takes back a turn at once.
     token = turn_var.set(A.turn_key(session or client))
+    gated = agent_paths.gate(agent_paths.granted(), approved)
+    copies = agent_paths.hold_copies()
     try:
         out = await _run(name, args)
+    except agent_paths.OutsideAgentFolders as exc:
+        out = _fail(str(exc))
     except CoreError as exc:
         out = _fail(f"{exc}")
     except (ValueError, KeyError, TypeError, OSError) as exc:
@@ -807,6 +1067,8 @@ async def call_tool(name: str, args: dict, client: str = "Unknown client", sessi
         log.exception("tool %s failed", name)
         out = _fail(f"{exc.__class__.__name__}: {exc}")
     finally:
+        agent_paths.drop_copies(copies)
+        agent_paths.ungate(gated)
         turn_var.reset(token)
     first = next((c.get("text", "") for c in out.get("content", []) if c.get("type") == "text"), "image")
     A.record(client, name, args, not out.get("isError"), (time.perf_counter() - t0) * 1000, first, rev0)
@@ -856,7 +1118,7 @@ async def mcp(request: Request) -> Response:
         elif not isinstance(args, dict):
             out = _err(req_id, -32602, f"`arguments` for {name} must be an object")
         else:
-            out = _ok(req_id, await call_tool(name, args, client, request.headers.get("mcp-session-id"), request.is_disconnected), modern)
+            out = _ok(req_id, await call_tool(name, args, client, request.headers.get("mcp-session-id"), request.is_disconnected, own=A.own_tab(request.headers) is not None), modern)
     else:
         out = _err(req_id, -32601, f"Method not found: {method}")
     if new_sid:

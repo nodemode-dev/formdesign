@@ -45,9 +45,14 @@ def test_a_refused_policy_change_leaves_the_policy_alone(client):
 
 @pytest.mark.parametrize("origin", [WINDOW_ORIGINS[0], WINDOW_ORIGINS[-1], own_origin()])
 def test_the_window_changes_a_clients_policy(client, origin):
-    r = client.post("/api/agents/policy", json={"client": "family-test-agent", "policy": "allow"}, headers={"origin": origin})
+    r = client.post("/api/agents/policy", json={"client": "family-test-agent", "policy": "deny"}, headers={"origin": origin})
     assert r.status_code == 200
-    assert "No FormDesign window" not in text_of(call(client, *CHANGING_TOOL))
+    assert "set to Deny" in text_of(call(client, *CHANGING_TOOL))
+
+
+def test_an_allow_policy_does_not_skip_the_question(client):
+    assert client.post("/api/agents/policy", json={"client": "family-test-agent", "policy": "allow"}, headers=WINDOW).status_code == 200
+    assert "No FormDesign window is open" in text_of(call(client, *CHANGING_TOOL))
 
 
 def test_the_prompt_hook_still_splits_undo_steps_without_an_origin(client):

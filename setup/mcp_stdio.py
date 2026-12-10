@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("FORMDESIGN_MCP_URL", "http://127.0.0.1:8196/mcp")
+AGENT_KEY_FILE = "mcp-agent.key"
 _started = False
 _session = ""
 ATTACH = os.environ.get("FORMDESIGN_MCP_ATTACH", "0") == "1"
@@ -32,6 +33,24 @@ PING_ONLY = [{"name": "ping", "description": "Reports whether FormDesign is runn
               "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}}]
 
 
+def data_dir() -> str:
+    raw = os.environ.get("FORMDESIGN_DATA_DIR", "").strip()
+    return os.path.expanduser(raw) if raw else os.path.join(os.path.expanduser("~"), "FormDesign")
+
+
+def agent_key() -> str:
+    try:
+        with open(os.path.join(data_dir(), AGENT_KEY_FILE), encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def agent_headers() -> dict:
+    token = agent_key()
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def forward(line: str) -> str | None:
     try:
         msg = json.loads(line)
@@ -40,7 +59,7 @@ def forward(line: str) -> str | None:
     params = msg.get("params") or {}
     version = (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion") or params.get("protocolVersion") or "2025-11-25"
     global _session, _down, _changed
-    headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": version, "X-FormDesign-Transport": "stdio"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": version, "X-FormDesign-Transport": "stdio", **agent_headers()}
     if _session:
         headers["Mcp-Session-Id"] = _session
     req = urllib.request.Request(URL, data=line.encode(), method="POST", headers=headers)
@@ -116,6 +135,9 @@ def start_engine() -> bool:
 
 def main() -> None:
     global ATTACH, _changed
+    if "--headers" in sys.argv[1:]:
+        print(json.dumps(agent_headers()))
+        return
     for flag in sys.argv[1:]:
         if flag != "--attach":
             print(f"{flag}: not an option. ./formdesign mcp takes --attach.", file=sys.stderr)

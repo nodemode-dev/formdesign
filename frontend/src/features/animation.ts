@@ -8,6 +8,7 @@ import { el, patchList, q, setChecked, setClass, setDisabled, setHidden, setText
 import { toast } from '../ui/toast';
 import type { Workspace } from '../ui/workspace';
 import { LivePanel } from './review';
+import { signed } from '../engine/window-key';
 
 type Rect4 = [number, number, number, number];
 interface Anim {
@@ -103,7 +104,7 @@ class MotionPreview {
     }
     g.box = a.bounds; g.spread = a.spread;
     if (g.rev !== docRev()) {
-      await swapMedia(g.img, `/api/motion/snapshot/${id}?rev=${docRev()}&t=${Date.now()}`).catch(() => undefined);
+      await swapMedia(g.img, signed(`/api/motion/snapshot/${id}?rev=${docRev()}&t=${Date.now()}`)).catch(() => undefined);
       g.rev = docRev();
     }
     return g;

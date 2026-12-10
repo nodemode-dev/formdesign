@@ -12,13 +12,28 @@ NOTICES_CAP = 16 * 1024 * 1024
 
 
 @router.post("/window/key")
-async def claim_window_key():
+async def claim_window_key(request: Request):
     if window_key.stdout_mode():
         raise HTTPException(404, "Not Found")
-    key = window_key.claim()
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    code = body.get("code") if isinstance(body, dict) else None
+    if not window_key.STATE["claimed"] and not window_key.claim_printable():
+        raise HTTPException(404, window_key.CLAIM_CLOSED)
+    key = window_key.claim(code)
     if key is None:
-        raise HTTPException(409, "Another window already holds this engine's window key; use that window, or restart formdesign")
+        if window_key.STATE["claimed"] and window_key.code_matches(code):
+            raise HTTPException(409, "Another window already holds this engine's window key; use that window, or restart formdesign")
+        raise HTTPException(403, window_key.CLAIM_CLOSED)
     return {"key": key}
+
+
+@router.post("/window/sign")
+async def window_sign(request: Request):
+    window_key.require(request)
+    return window_key.sign_grant()
 
 
 @router.post("/window/ticket")

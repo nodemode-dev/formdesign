@@ -1,4 +1,5 @@
 import { editor } from '../editor/editor';
+import { keyHeaders } from '../engine/window-key';
 import { Dialog } from '../ui/dialogs';
 import { el, q, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
@@ -132,7 +133,7 @@ class EditImage {
     if (!it?.asset) { toast(t('Select a frame with a placed picture.'), 'error'); return; }
     let bmp: ImageBitmap;
     try {
-      const r = await fetch(`/api/core/asset?asset=${it.asset}`);
+      const r = await fetch(`/api/core/asset?asset=${it.asset}`, { headers: keyHeaders() });
       if (!r.ok) throw new Error(await r.text());
       bmp = await createImageBitmap(await r.blob());
     } catch { toast(t('This picture cannot be edited here: use Edit Original.'), 'error'); return; }

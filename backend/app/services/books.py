@@ -10,6 +10,7 @@ from app.core import config
 from app.core.files import write_atomic
 from app.engine.core import CoreError, core
 from app.engine.documents import INNER, documents
+from app.services import agent_paths
 
 BOOK_EXT = ".fdbook"
 BOOKS_DIR = config.PROJECTS_DIR / "Books"
@@ -171,7 +172,7 @@ async def run(path: str, steps: list[tuple[str, dict]], write_back: bool) -> dic
 
 async def _run(path: str, steps: list[tuple[str, dict]], write_back: bool) -> dict:
     b = load(path)
-    docs = [Path(d) for d in b["documents"]]
+    docs = [agent_paths.check_write(d, True) if write_back else agent_paths.check(d) for d in map(Path, b["documents"])]
     missing = [d.name for d in docs if not d.is_file()]
     if missing:
         raise BookError("missing chapters: " + ", ".join(missing))
