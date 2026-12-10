@@ -919,14 +919,24 @@ def _nested(value, key: str = "") -> list[Path]:
     return []
 
 
+def _path_like(value) -> list[str]:
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _path_like(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _path_like(v)]
+    if not isinstance(value, str) or "\n" in value or value.startswith(("http://", "https://", "data:")):
+        return []
+    text = value.strip()
+    if ABSOLUTE.match(text) or text.startswith("~") or "/" in text or "\\" in text or FILE_NAME.search(text):
+        return [value]
+    return []
+
+
 def _file_command(name: str, args: dict) -> str | None:
-    try:
-        stored = name == "save_template" and args.get("spec") is not None and bool(_nested(args["spec"], "spec"))
-    except ValueError as exc:
-        return str(exc)
-    if stored:
-        return ("save_template does not keep file paths from an outside agent: a saved template would use them later without asking. "
-                "Bring pictures in with intake and use their ids, or leave them out.")
+    found_paths = _path_like(args.get("spec")) if name == "save_template" else []
+    if found_paths:
+        return (f"save_template does not keep file paths from an outside agent ({', '.join(A.shown(p) for p in found_paths[:3])}): "
+                "a saved template would use them later without asking. Bring pictures in with intake and use their ids, or leave them out.")
     if name == "run_command":
         ids = [args.get("id")]
     elif name == "run_commands":

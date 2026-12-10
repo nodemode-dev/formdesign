@@ -22,6 +22,7 @@ NAME_MAX = 60
 HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"})
 SECRET_WORDS = frozenset({"token", "secret", "password", "passwd", "credential", "credentials", "auth", "bearer", "cookie", "apikey"})
 KEY_PREFIXES = frozenset({"api", "access", "secret", "private", "signing"})
+SECRET_PARTS = tuple(sorted((SECRET_WORDS - {"auth"}) | {f"{p}key" for p in KEY_PREFIXES}))
 FOLDERS_MAX = 50
 ALWAYS_TOOLS: set[str] = set()
 KNOWN = {"claude-code": "Claude Code", "claude": "Claude Code", "codex": "Codex", "codex-mcp-client": "Codex", "cursor": "Cursor", "cursor-vscode": "Cursor"}
@@ -302,6 +303,9 @@ def secret_name(key, log: bool = False) -> bool:
     if any(w in SECRET_WORDS for w in words):
         return True
     if any(a in KEY_PREFIXES and b == "key" for a, b in zip(words, words[1:])):
+        return True
+    joined = "".join(words)
+    if any(s in joined for s in SECRET_PARTS):
         return True
     return log and "key" in words
 

@@ -578,7 +578,7 @@ def test_a_slot_picture_outside_the_folders_is_refused_and_one_inside_is_copied(
 
 @pytest.mark.parametrize("name,secret", [
     ("apiKey", True), ("api_key", True), ("accessKey", True), ("signing-key", True), ("authHeader", True), ("bearerValue", True),
-    ("sessionCookie", True), ("dbPassword", True), ("key", False), ("keyword", False), ("monkey", False), ("path", False),
+    ("sessionCookie", True), ("dbPassword", True), ("accesstoken", True), ("APIToken", True), ("clientsecret", True), ("key", False), ("keyword", False), ("monkey", False), ("path", False),
 ])
 def test_secret_names_follow_the_word_rule(name, secret):
     from app.services import agents
@@ -603,6 +603,19 @@ def test_a_path_is_checked_exactly_as_given(client, path):
 def test_a_template_never_keeps_an_agent_path(client, outside):
     result = call(client, "save_template", {"spec": {"id": "standard", "image": str(outside / "x.png")}})
     assert result.get("isError") and "does not keep file paths" in text_of(result)
+
+
+@pytest.mark.parametrize("value", ["/nowhere/never.png", "~/never.png", "pictures/never.png", "never.png", "C:\\never.png"])
+def test_a_template_refuses_any_path_like_string_whatever_its_key(client, value):
+    spec = {"id": "standard", "frames": [{"slot": "hero", "fill": {"source": value}}]}
+    result = call(client, "save_template", {"spec": spec})
+    assert result.get("isError") and "does not keep file paths" in text_of(result)
+
+
+def test_a_template_with_ids_only_is_not_refused_as_a_path():
+    from app.routers import mcp
+
+    assert mcp._path_like({"id": "standard", "frames": [{"slot": "hero", "image": "a1"}], "title": "Spring issue"}) == []
 
 
 # Folders
