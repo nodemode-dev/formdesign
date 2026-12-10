@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -315,6 +316,51 @@ def test_a_reload_keeps_the_claim_closed(tmp_path, unclaimed, monkeypatch):
 # The tool contract
 
 
+def planted(path, record, mode=0o600):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as handle:
+        json.dump(record, handle)
+    os.chmod(path, mode)
+
+
+def test_a_planted_session_record_does_not_set_the_key(tmp_path, unclaimed, monkeypatch):
+    import hashlib
+
+    monkeypatch.setattr(unclaimed, "_CLAIM_GIVEN", unclaimed.CLAIM_CODE)
+    monkeypatch.setitem(unclaimed._DIGESTS, "key", unclaimed._DIGESTS["key"])
+    theirs = hashlib.sha256(b"planted-key").digest()
+    record = tmp_path / unclaimed.SESSION_FILE
+    planted(record, {"code": hashlib.sha256(unclaimed.CLAIM_CODE.encode()).hexdigest(), "key": theirs.hex(), "mac": "0" * 64})
+    assert not unclaimed.restore(tmp_path)
+    assert not unclaimed.valid("planted-key") and not unclaimed.STATE["claimed"]
+    assert unclaimed.CLAIM_CODE not in record.read_text() if record.exists() else True
+
+
+def test_a_session_record_others_can_write_or_a_link_is_not_read(tmp_path, unclaimed, monkeypatch):
+    monkeypatch.setattr(unclaimed, "_CLAIM_GIVEN", unclaimed.CLAIM_CODE)
+    monkeypatch.setitem(unclaimed._DIGESTS, "key", unclaimed._DIGESTS["key"])
+    monkeypatch.setitem(unclaimed._SESSION, "path", tmp_path / unclaimed.SESSION_FILE)
+    key = unclaimed.claim(unclaimed.CLAIM_CODE)
+    record = tmp_path / unclaimed.SESSION_FILE
+    assert "code" not in json.loads(record.read_text())
+    monkeypatch.setitem(unclaimed.STATE, "claimed", False)
+    if os.name != "nt":
+        os.chmod(record, 0o666)
+        assert not unclaimed.restore(tmp_path) and not unclaimed.STATE["claimed"]
+        real = tmp_path / "elsewhere.json"
+        planted(real, {"key": "00", "mac": "00"})
+        record.unlink(missing_ok=True)
+        record.symlink_to(real)
+        assert not unclaimed.restore(tmp_path)
+    assert key is not None
+
+
+def test_no_restore_without_a_launcher_code(tmp_path, unclaimed, monkeypatch):
+    monkeypatch.setattr(unclaimed, "_CLAIM_GIVEN", "")
+    planted(tmp_path / unclaimed.SESSION_FILE, {"key": "00" * 32, "mac": "00"})
+    assert not unclaimed.restore(tmp_path)
+
+
 def test_every_tool_has_a_title_and_four_hints():
     from app.routers import mcp
 
@@ -454,7 +500,7 @@ def test_a_keyed_relative_file_name_is_refused(client):
 
 def test_secrets_are_hidden_by_name_and_never_get_always(client):
     out = asked(client, None, "set_slots", {"values": {"apiKey": "sk-not-shown"}}, {"approve": False})
-    assert "sk-not-shown" not in out["event"]["asked"] and "hidden, 12 characters" in out["event"]["asked"]
+    assert "sk-not-shown" not in out["event"]["asked"] and "(hidden, fingerprint " in out["event"]["asked"]
     assert out["event"]["answers"] == ["deny", "once"]
 
 
@@ -467,12 +513,96 @@ def test_book_chapters_outside_the_folders_are_refused(agent_dir, outside):
     book.write_text(json.dumps({"format": books.BOOK_FORMAT, "documents": [str(chapter)]}))
     token = agent_paths.gate(agent_paths.granted())
     try:
-        with pytest.raises((agent_paths.OutsideAgentFolders, books.BookError)) as refused:
+        with pytest.raises(Exception) as refused:
             asyncio.run(books.run(str(book), [], True))
-        assert isinstance(refused.value, agent_paths.OutsideAgentFolders) or "not a FormDesign book" in str(refused.value)
+        assert isinstance(refused.value, agent_paths.OutsideAgentFolders), refused.value
     finally:
         agent_paths.ungate(token)
         book.unlink()
+
+
+def test_a_hard_linked_book_chapter_is_not_read(agent_dir, outside):
+    from app.services import agent_paths, books
+
+    secret = outside / "secret.fdoc"
+    secret.write_bytes(b"not for agents")
+    chapter = agent_dir / "standard-chapter.fdoc"
+    chapter.unlink(missing_ok=True)
+    os.link(secret, chapter)
+    token = agent_paths.gate(agent_paths.granted())
+    try:
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            books._inner(chapter)
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            books._write_back(chapter, b"new")
+        assert secret.read_bytes() == b"not for agents"
+    finally:
+        agent_paths.ungate(token)
+        chapter.unlink()
+
+
+@pytest.mark.parametrize("value", ["~/standard.png", "standard.png", "./standard.png"])
+def test_a_slot_picture_must_be_a_full_path_at_the_sink(value, outside, monkeypatch):
+    from app.autolayout import slots
+    from app.services import agent_paths
+
+    (outside / "standard.png").write_bytes(b"x")
+    monkeypatch.chdir(outside)
+    monkeypatch.setenv("HOME", str(outside))
+    token = agent_paths.gate(agent_paths.granted())
+    try:
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            slots.image_path(value, None)
+    finally:
+        agent_paths.ungate(token)
+
+
+def test_a_slot_picture_outside_the_folders_is_refused_and_one_inside_is_copied(agent_dir, outside):
+    from app.autolayout import slots
+    from app.core import config
+    from app.services import agent_paths
+
+    (outside / "far.png").write_bytes(b"x")
+    near = agent_dir / "standard-near.png"
+    near.write_bytes(b"y")
+    token = agent_paths.gate(agent_paths.granted())
+    try:
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            slots.image_path(str(outside / "far.png"), None)
+        kept = Path(slots.image_path(str(near), None))
+        assert kept.read_bytes() == b"y" and kept.parent == config.CACHE_DIR / "agent-pictures"
+    finally:
+        agent_paths.ungate(token)
+        near.unlink()
+
+
+@pytest.mark.parametrize("name,secret", [
+    ("apiKey", True), ("api_key", True), ("accessKey", True), ("signing-key", True), ("authHeader", True), ("bearerValue", True),
+    ("sessionCookie", True), ("dbPassword", True), ("key", False), ("keyword", False), ("monkey", False), ("path", False),
+])
+def test_secret_names_follow_the_word_rule(name, secret):
+    from app.services import agents
+
+    assert agents.secret_name(name) is secret
+    assert agents.secret_name("key", log=True)
+
+
+def test_a_secret_value_is_fingerprinted_whole():
+    from app.services import agents
+
+    shown = agents.masked({"token": {"a": ["deep-secret"]}, "text": "visible"})
+    assert "deep-secret" not in json.dumps(shown) and shown["token"].startswith("(hidden, fingerprint ") and shown["text"] == "visible"
+
+
+@pytest.mark.parametrize("path", [" /tmp/x.pdf", "/tmp/x.pdf ", "/tmp/../tmp/x.pdf", "~/x.pdf"])
+def test_a_path_is_checked_exactly_as_given(client, path):
+    result = call(client, "read_pdf", {"path": path})
+    assert result.get("isError") and "not a full path" in text_of(result)
+
+
+def test_a_template_never_keeps_an_agent_path(client, outside):
+    result = call(client, "save_template", {"spec": {"id": "standard", "image": str(outside / "x.png")}})
+    assert result.get("isError") and "does not keep file paths" in text_of(result)
 
 
 # Folders

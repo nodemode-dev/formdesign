@@ -118,7 +118,7 @@ def set_source(path: str, index: int) -> None:
 
 
 def _inner(p: Path) -> bytes:
-    data = p.read_bytes()
+    data = agent_paths.read_bytes(p)
     if p.suffix.lower() == config.FDES_EXT:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             return z.read(INNER)
@@ -126,7 +126,7 @@ def _inner(p: Path) -> bytes:
 
 
 def _write_back(p: Path, inner: bytes) -> bool:
-    data = p.read_bytes()
+    data = agent_paths.read_bytes(p)
     if p.suffix.lower() != config.FDES_EXT:
         if data == inner:
             return False

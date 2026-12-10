@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import re
 import secrets
@@ -19,7 +20,8 @@ MAX_WAITING = 4
 ASK_ARGS_MAX = 20_000
 NAME_MAX = 60
 HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"})
-SECRET_KEY = re.compile(r"(?i).*(api[_-]?key|token|secret|password|passwd|credential).*")
+SECRET_WORDS = frozenset({"token", "secret", "password", "passwd", "credential", "credentials", "auth", "bearer", "cookie", "apikey"})
+KEY_PREFIXES = frozenset({"api", "access", "secret", "private", "signing"})
 FOLDERS_MAX = 50
 ALWAYS_TOOLS: set[str] = set()
 KNOWN = {"claude-code": "Claude Code", "claude": "Claude Code", "codex": "Codex", "codex-mcp-client": "Codex", "cursor": "Cursor", "cursor-vscode": "Cursor"}
@@ -288,22 +290,39 @@ def ask_name(client: str, own: bool) -> str:
     return f"Outside agent: {shown(unicodedata.normalize('NFKC', str(client or 'agent')))[:NAME_MAX]}"
 
 
-def _secret(key) -> bool:
-    return isinstance(key, str) and bool(SECRET_KEY.fullmatch(key))
+def _words(key: str) -> list[str]:
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key)
+    return [w for w in re.split(r"[\s_\-.]+", spaced.lower()) if w]
 
 
-def masked(value, key: str = ""):
-    if _secret(key) and value not in (None, "", [], {}):
-        return f"(hidden, {len(value) if isinstance(value, str) else len(json.dumps(value, default=str))} characters)"
+def secret_name(key, log: bool = False) -> bool:
+    if not isinstance(key, str):
+        return False
+    words = _words(key)
+    if any(w in SECRET_WORDS for w in words):
+        return True
+    if any(a in KEY_PREFIXES and b == "key" for a, b in zip(words, words[1:])):
+        return True
+    return log and "key" in words
+
+
+def fingerprint(value) -> str:
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+    return f"(hidden, fingerprint {hashlib.sha256(text.encode('utf-8', 'surrogatepass')).hexdigest()[:8]})"
+
+
+def masked(value, key: str = "", log: bool = False):
+    if secret_name(key, log) and value not in (None, "", [], {}):
+        return fingerprint(value)
     if isinstance(value, dict):
-        return {k: masked(v, str(k)) for k, v in value.items()}
+        return {k: masked(v, str(k), log) for k, v in value.items()}
     if isinstance(value, list):
-        return [masked(v, key) for v in value]
+        return [masked(v, key, log) for v in value]
     return value
 
 
 def has_secret(value, key: str = "") -> bool:
-    if _secret(key) and value not in (None, "", [], {}):
+    if secret_name(key) and value not in (None, "", [], {}):
         return True
     if isinstance(value, dict):
         return any(has_secret(v, str(k)) for k, v in value.items())
@@ -381,7 +400,7 @@ def record(client: str, name: str, args: dict, ok: bool, ms: float, text: str, r
     global _seq
     _seq += 1
     clients.get(client, {})["calls"] = clients.get(client, {}).get("calls", 0) + 1
-    activity.appendleft({"id": _seq, "at": time.time(), "client": client, "tool": name, "args": short(masked(args)), "ok": ok, "ms": round(ms),
+    activity.appendleft({"id": _seq, "at": time.time(), "client": client, "tool": name, "args": short(masked(args, log=True)), "ok": ok, "ms": round(ms),
                          "note": text[:200], "changed": core.rev != rev0})
     push("activity", id=_seq)
 

@@ -274,9 +274,10 @@ def _fail(text: str) -> dict:
 
 
 def _abs(raw) -> Path:
-    p = Path(str(raw or "")).expanduser()
-    if not p.is_absolute():
-        raise ValueError(f"{raw} is not an absolute path")
+    text = raw if isinstance(raw, str) else ""
+    p = Path(text)
+    if not text or text != text.strip() or not p.is_absolute() or ".." in p.parts:
+        raise ValueError(f"{raw} is not a full path: give the absolute path exactly, with no ~, no .. and no spaces around it")
     return p
 
 
@@ -909,7 +910,9 @@ def _nested(value, key: str = "") -> list[Path]:
         return []
     keyed = bool(PATH_KEY.fullmatch(key))
     if ABSOLUTE.match(value):
-        p = Path(value).expanduser()
+        if keyed and (value.startswith("~") or value != value.strip() or ".." in Path(value).parts):
+            raise ValueError(f"{key}={value} is not a full path: give the absolute path exactly, with no ~, no .. and no spaces around it")
+        p = Path(value)
         return [p] if keyed or p.exists() else []
     if keyed and not value.startswith(("http://", "https://", "data:")) and ("/" in value or "\\" in value or FILE_NAME.search(value)):
         raise ValueError(f"{key}={value} is not an absolute path; give the full path")
@@ -917,6 +920,13 @@ def _nested(value, key: str = "") -> list[Path]:
 
 
 def _file_command(name: str, args: dict) -> str | None:
+    try:
+        stored = name == "save_template" and args.get("spec") is not None and bool(_nested(args["spec"], "spec"))
+    except ValueError as exc:
+        return str(exc)
+    if stored:
+        return ("save_template does not keep file paths from an outside agent: a saved template would use them later without asking. "
+                "Bring pictures in with intake and use their ids, or leave them out.")
     if name == "run_command":
         ids = [args.get("id")]
     elif name == "run_commands":
