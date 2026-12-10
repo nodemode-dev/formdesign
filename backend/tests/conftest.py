@@ -70,8 +70,9 @@ def window_headers():
 _SANDBOX = Path(tempfile.mkdtemp(prefix=f"{APP_ID}-tests-"))
 for _name in ("data", "home"):
     (_SANDBOX / _name).mkdir()
-(_SANDBOX / "exists.txt").write_text("kept", encoding="utf-8")
-CHANGING_TOOL = (CHANGING_TOOL[0], {**CHANGING_TOOL[1], "path": str(_SANDBOX / "exists.txt")})
+(_SANDBOX / "data" / "Agent").mkdir(mode=0o700)
+(_SANDBOX / "data" / "Agent" / "exists.txt").write_text("kept", encoding="utf-8")
+CHANGING_TOOL = (CHANGING_TOOL[0], {**CHANGING_TOOL[1], "path": str(_SANDBOX / "data" / "Agent" / "exists.txt")})
 os.environ[DATA_ENV] = str(_SANDBOX / "data")
 os.environ[PORT_ENV] = str(ENGINE_PORT)
 os.environ["HOME"] = str(_SANDBOX / "home")
@@ -109,6 +110,17 @@ sys.path.insert(0, str(BACKEND))
 def only_stand_in_agent_programs(monkeypatch):
     agent_lookup = importlib.import_module("app.services.agent_lookup")
     monkeypatch.setattr(agent_lookup, "system_folders", lambda platform=None: [])
+
+
+@pytest.fixture(autouse=True)
+def fresh_consent_memory():
+    agents = importlib.import_module("app.services.agents")
+    mcp = importlib.import_module("app.routers.mcp")
+    agents.ALWAYS_TOOLS.clear()
+    mcp._declined.clear()
+    yield
+    agents.ALWAYS_TOOLS.clear()
+    mcp._declined.clear()
 
 
 def pytest_sessionfinish(session, exitstatus):

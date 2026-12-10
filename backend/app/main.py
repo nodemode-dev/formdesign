@@ -1,5 +1,6 @@
 import logging
 import mimetypes
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -8,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
-from app.core import config
+from app.core import agent_key, config, window_key
 from app.core.local_guard import LocalGuard
 from app.core.window_key import WindowKeyGuard
 from app.engine.core import CoreError, core
@@ -42,6 +43,9 @@ log = logging.getLogger("formdesign")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     config.ensure_dirs()
+    agent_key.issue(config.DATA_DIR)
+    window_key.restore(config.DATA_DIR)
+    window_key.announce(os.environ.get("FORMDESIGN_WINDOW_URL", "").strip().rstrip("/") or f"http://127.0.0.1:{config.PORT}")
     claude_code.sweep()
     try:
         await core.start()
@@ -54,10 +58,11 @@ async def lifespan(_: FastAPI):
     yield
     terminals.close_all()
     await core.stop()
+    agent_key.withdraw()
 
 
 app = FastAPI(title="FormDesign engine", version=__version__, lifespan=lifespan)
-app.add_middleware(WindowKeyGuard)
+app.add_middleware(WindowKeyGuard, tab_token=lambda headers: claude_code.is_inapp(headers.get(claude_code.agents.INAPP_HEADER)))
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(LocalGuard, origins=config.window_origins())
 app.include_router(system.router, prefix="/api")

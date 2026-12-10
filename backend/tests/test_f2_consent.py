@@ -66,10 +66,10 @@ def test_blocked_policy_still_refuses_with_the_inapp_token_missing(client):
     assert call(client, CHANGING_TOOL, {INAPP_HEADER: "wrong-token"})["result"].get("isError")
 
 
-def test_allowed_policy_lets_a_changing_tool_through(client):
+def test_allowed_policy_still_asks_for_a_changing_tool(client):
     set_policy("allowed")
     reply = call(client, CHANGING_TOOL)
-    assert not refused(reply, "no_window")
+    assert refused(reply, "no_window")
     assert not refused(reply, "blocked")
 
 

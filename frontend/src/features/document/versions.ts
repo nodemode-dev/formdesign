@@ -1,6 +1,7 @@
 import '../../styles/versions.css';
 import { editor, friendly } from '../../editor/editor';
 import { api } from '../../engine/client';
+import { signed } from '../../engine/window-key';
 import { Dialog } from '../../ui/dialogs';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText, swapMedia } from '../../ui/dom';
 import { toast } from '../../ui/toast';
@@ -114,7 +115,7 @@ export class VersionsDialog {
     setClass(this.prev, 'is-empty', !v);
     setText(q(this.detail, '.fd-vh-dname'), v ? (v.comment || (v.kind === 'named' ? 'Saved version' : 'Saved')) : '');
     setText(q(this.detail, '.fd-vh-dsub'), v ? `${day(v.time)} · ${formatBytes(v.bytes)}` : '');
-    if (v) void swapMedia(q<HTMLImageElement>(this.prev, 'img'), `/api/documents/versions/${v.id}/thumb`).catch(() => undefined);
+    if (v) void swapMedia(q<HTMLImageElement>(this.prev, 'img'), signed(`/api/documents/versions/${v.id}/thumb`)).catch(() => undefined);
   }
 
   private async run(label: string, job: () => Promise<void>): Promise<void> {

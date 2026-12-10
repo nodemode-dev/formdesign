@@ -1,6 +1,7 @@
 import '../styles/book.css';
 import { editor } from '../editor/editor';
 import { api } from '../engine/client';
+import { keyHeaders } from '../engine/window-key';
 import { Dialog, promptName } from '../ui/dialogs';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import { toast } from '../ui/toast';
@@ -148,7 +149,7 @@ class BookDialog {
     try {
       if (kind === 'export') {
         this.status('Exporting every chapter as one PDF…');
-        const r = await fetch(`/api/books/export.pdf?path=${encodeURIComponent(this.book.path)}`);
+        const r = await fetch(`/api/books/export.pdf?path=${encodeURIComponent(this.book.path)}`, { headers: keyHeaders() });
         if (!r.ok) throw new Error((await r.json().catch(() => ({ detail: r.statusText }))).detail);
         const url = URL.createObjectURL(await r.blob());
         const a = el<HTMLAnchorElement>('<a hidden></a>');

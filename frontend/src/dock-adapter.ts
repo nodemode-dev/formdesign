@@ -6,7 +6,9 @@ export const DOCK_KEY = 'formdesign.agentDock';
 export const DOCK_OLD_HEIGHT = 'formdesign.dock.height';
 export const DOCK_RIGHT_MIN = 1200;
 export const DOCK_SIZES = { minHeight: 140, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.3, defaultWidth: 380 };
-export const RISKY_NOTE = 'FormDesign asks about steps like this one only. Other edits by this agent run without a question.';
+export const RISKY_NOTE = 'FormDesign asks before every change an outside agent makes, and before it reads or writes files outside the folders agents may use.';
+export const ANSWER_GUARD_MS = 1000;
+let questionsChangedAt = 0;
 
 export interface ChatView {
   readonly root: HTMLElement;
@@ -57,7 +59,9 @@ export function consentRequest(a: Asked): ConsentRequest | null {
   };
 }
 
-function subscribe(add: (request: ConsentRequest) => void, withdraw: (id: string) => void): void {
+function subscribe(addRequest: (request: ConsentRequest) => void, withdrawRequest: (id: string) => void): void {
+  const add = (request: ConsentRequest): void => { questionsChangedAt = Date.now(); addRequest(request); };
+  const withdraw = (id: string): void => { questionsChangedAt = Date.now(); withdrawRequest(id); };
   const known = new Set<string>();
   const list = async (): Promise<void> => {
     let rows: Asked[];
@@ -85,6 +89,7 @@ function subscribe(add: (request: ConsentRequest) => void, withdraw: (id: string
 }
 
 async function answer(id: string, choice: ConsentChoice): Promise<void> {
+  if (Date.now() - questionsChangedAt < ANSWER_GUARD_MS) throw new DockError('The questions just changed. Read the question again, then answer.', 409);
   await call('POST', `/api/agents/approvals/${encodeURIComponent(id)}`, choice === 'deny' ? { approve: false } : choice === 'always' ? { approve: true, always: true } : { approve: true });
 }
 
@@ -165,10 +170,11 @@ export function formdesignDock(deps: DockDeps): DockAdapter<'antigravity'> {
       chatPlaceholder: 'Ask Claude about your document',
       empty: 'No terminal is open. Start a shell with the plus button, Claude Code with the robot button, or Chat with the speech bubble.',
       outsideAgents: 'Agent Connect',
-      consentTitle: 'Allow an agent calling itself {agent} to run this step in {app}?',
+      consentTitle: 'Allow this step in {app}? Asked by {agent} (the name the agent gave).',
       consentTitleUnnamed: 'Allow an outside agent to run this step in {app}?',
       consentChanged: 'The saved agent permission was changed outside FormDesign, so it is back to Ask.',
-      tourAskBody: 'If another AI program on this computer wants to run a step that cannot be undone or that reaches outside your document, such as printing, publishing or overwriting a file, FormDesign asks you first in a box in the middle of the window. Choose Deny, Allow once or Always allow. Its other edits are not asked about. You can change what each agent may do under Agent Connect in the menu here.',
+      consentAlwaysAll: 'Always allow this tool, for any outside agent, until FormDesign restarts',
+      tourAskBody: 'If another AI program on this computer wants to change your document, or use files outside the folders agents may use, FormDesign asks you first in a box in the middle of the window, with everything the program sent. Choose Deny, Allow once or Always allow (that tool, until FormDesign restarts). Overwriting files, publishing and commands that cannot be undone are asked every time. You can block an agent under Agent Connect in the menu here.',
     },
     placement: {
       mode: 'own',

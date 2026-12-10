@@ -8,9 +8,15 @@ import urllib.request
 ENGINE = os.environ.get("FORMDESIGN_ENGINE_URL", "http://127.0.0.1:8196").rstrip("/")
 
 
+def _auth() -> dict:
+    from app.core import agent_key, config
+    token = agent_key.read(config.DATA_DIR)
+    return {"authorization": f"Bearer {token}"} if token else {}
+
+
 def _post(path: str, body: dict) -> dict:
     req = urllib.request.Request(ENGINE + path, data=json.dumps(body).encode(), method="POST",
-                                 headers={"content-type": "application/json", "accept": "application/json, text/event-stream", "user-agent": "formdesign-cli/1"})
+                                 headers={"content-type": "application/json", "accept": "application/json, text/event-stream", "user-agent": "formdesign-cli/1", **_auth()})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
             return json.loads(r.read() or b"{}")
@@ -77,7 +83,7 @@ def cmd_commands(a) -> int:
 def cmd_actions(a) -> int:
     q = urllib.parse.quote(a.q or "")
     try:
-        with urllib.request.urlopen(f"{ENGINE}/api/actions?q={q}", timeout=60) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"{ENGINE}/api/actions?q={q}", headers=_auth()), timeout=60) as r:
             data = json.loads(r.read())
     except urllib.error.URLError:
         raise SystemExit(f"formdesign: no engine at {ENGINE}. Start one with ./formdesign or ./formdesign backend.")
@@ -120,7 +126,7 @@ def cmd_tool(a) -> int:
 
 def _get(path: str) -> dict:
     try:
-        with urllib.request.urlopen(ENGINE + path, timeout=60) as r:
+        with urllib.request.urlopen(urllib.request.Request(ENGINE + path, headers=_auth()), timeout=60) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")

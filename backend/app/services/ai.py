@@ -437,7 +437,7 @@ async def _loop(uid: int, text: str, page: int | None, emit) -> None:
                 if c["name"] not in mcp.NAMES:
                     out = mcp._fail(f"No tool named {c['name']}. The tools are: {', '.join(sorted(mcp.NAMES))}")
                 else:
-                    out = await mcp.call_tool(c["name"], c["args"], CLIENT, turn)
+                    out = await mcp.call_tool(c["name"], c["args"] if isinstance(c["args"], dict) else {}, CLIENT, turn, own=True)
                 blocks = _blocks(out)
                 note = next((b["text"] for b in blocks if b["type"] == "text"), "image")[:240]
                 conv.append({"role": "tool", "id": c["id"], "name": c["name"], "content": blocks, "error": bool(out.get("isError"))})

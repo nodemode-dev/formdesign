@@ -1,6 +1,7 @@
 import '../styles/glyphs.css';
 import { editor } from '../editor/editor';
 import { engine } from '../engine/client';
+import { signed } from '../engine/window-key';
 import { el, q, setHidden, setText, setValue } from '../ui/dom';
 import { toast } from '../ui/toast';
 import type { Workspace } from '../ui/workspace';
@@ -104,7 +105,7 @@ export class GlyphsPanel {
     if (!name) {
       name = `fd-glyph-${++this.seq}`;
       try {
-        const face = new FontFace(name, `url(/api/core/font?family=${encodeURIComponent(family)}&style=${encodeURIComponent(style)})`);
+        const face = new FontFace(name, `url(${signed(`/api/core/font?family=${encodeURIComponent(family)}&style=${encodeURIComponent(style)}`)})`);
         document.fonts.add(await face.load());
         this.loaded.set(key, name);
       } catch {

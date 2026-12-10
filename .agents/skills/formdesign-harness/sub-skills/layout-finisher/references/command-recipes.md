@@ -53,14 +53,14 @@ Selecting a text frame and applying a paragraph style styles its whole story. Ed
 
 ```json
 [{"command": "frame.create", "params": {"spread": 0, "rect": [700, 80, 1000, 280], "content": "graphic"}},
- {"command": "file.place", "params": {"path": "/abs/photo.jpg", "frame": "$0.id"}},
+ {"command": "object.label", "params": {"label": "slot:photo", "ids": ["$0.id"]}},
  {"command": "object.fit", "params": {"mode": "fillProportionally", "ids": ["$0.id"]}}]
 [{"command": "frame.create", "params": {"spread": 0, "rect": [72, 300, 600, 380], "content": "text", "text": "New line of copy"}},
  {"command": "style.paragraph.apply", "params": {"name": "Body"}},
  {"command": "object.label", "params": {"label": "slot:note", "ids": ["$0.id"]}}]
 ```
 
-Labelling a new frame `slot:NAME` makes it addressable by `set_slots` afterwards. Fitting modes: fillProportionally, fitProportionally, fitContentToFrame, centerContent, fitFrameToContent.
+Labelling a new frame `slot:NAME` makes it addressable by `set_slots` afterwards; put the picture in with `set_slots {"values": {"photo": "/abs/photo.jpg"}}`. Commands that read or write files by path (file.place, the exports, data.load, script.run and the like) are refused to outside agents: use set_slots, intake, open_document, save_document and export_document. Fitting modes: fillProportionally, fitProportionally, fitContentToFrame, centerContent, fitFrameToContent.
 
 ## Pages, guides, margins
 

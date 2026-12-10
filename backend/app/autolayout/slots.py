@@ -2,7 +2,9 @@ from pathlib import Path
 
 from app.autolayout.content import Content
 from app.autolayout.fill import image_fill, text_fill
+from app.core import config
 from app.engine.core import Core, CoreError
+from app.services import agent_paths
 from app.intake import blocks as B
 from app.intake import markdown as MD
 
@@ -45,6 +47,13 @@ def image_path(value: str, pack: dict | None) -> str | None:
         for img in pack.get("images") or []:
             if value in (img["id"], img.get("name")):
                 return img["path"]
+    if agent_paths.active():
+        p = Path(value)
+        if not p.is_absolute():
+            raise agent_paths.OutsideAgentFolders(f"{value} is not an absolute path; give the full path to the picture")
+        if not p.is_file():
+            return None
+        return str(agent_paths.copy_into(p, config.CACHE_DIR / "agent-pictures"))
     p = Path(value).expanduser()
     return str(p) if p.is_file() else None
 

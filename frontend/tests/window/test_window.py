@@ -1,5 +1,6 @@
 import base64
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -17,7 +18,9 @@ REPO = WINDOW_DIR.parents[2]
 APP_ID = "formdesign"
 ENGINE_DIR = REPO / "backend"
 ENGINE_CMD = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "{port}"]
-ENGINE_ENV = {"FORMDESIGN_DATA_DIR": "{data}", "FORMDESIGN_PORT": "{port}", "FORMDESIGN_DIST": "{dist}", "FORMDESIGN_CORE": "{core}"}
+CLAIM = secrets.token_urlsafe(18)
+ENGINE_ENV = {"FORMDESIGN_DATA_DIR": "{data}", "FORMDESIGN_PORT": "{port}", "FORMDESIGN_DIST": "{dist}", "FORMDESIGN_CORE": "{core}",
+              "FORMDESIGN_WINDOW_CLAIM_CODE": CLAIM, "FORMDESIGN_WINDOW_CLAIM_PRINT": "1"}
 CLEAR_ENV_PREFIX = "FORMDESIGN_"
 CORE = os.environ.get("FORMDESIGN_CORE", "")
 DIST = REPO / "frontend" / "dist"
@@ -105,9 +108,10 @@ def test_window_loads_throttled_without_shift_errors_or_refusals(engine, path):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("requestfailed", lambda r: failed.append(f"{r.url} {r.failure}") if not ignored(r.url) else None)
         page.on("response", lambda r: failed.append(f"{r.url} {r.status}") if r.status >= 400 and not ignored(r.url) else None)
-        page.goto(engine + path, wait_until="load", timeout=120_000)
+        page.goto(f"{engine}{path}#claim={CLAIM}", wait_until="load", timeout=120_000)
         page.wait_for_load_state("networkidle", timeout=120_000)
         page.wait_for_timeout(SETTLE_MS)
+        assert path != "/" or "claim=" not in page.url, "the launcher code leaves the address bar"
         cls = page.evaluate("window.__cls")
         shifts = page.evaluate("window.__shifts")
         title = page.title()
@@ -127,7 +131,7 @@ def test_a_core_toast_request_reaches_the_screen(engine):
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         with page.expect_response(lambda r: r.url.endswith("/api/window/key"), timeout=120_000) as claimed:
-            page.goto(engine + "/", wait_until="load", timeout=120_000)
+            page.goto(f"{engine}/#claim={CLAIM}", wait_until="load", timeout=120_000)
         key = claimed.value.json()["key"]
         page.wait_for_load_state("networkidle", timeout=120_000)
         page.evaluate("""async ([b64, key]) => {

@@ -1,6 +1,7 @@
 import '../styles/find.css';
 import { editor } from '../editor/editor';
 import { api, engine } from '../engine/client';
+import { signed } from '../engine/window-key';
 import { confirmAction, promptName } from '../ui/dialogs';
 import { enhanceSelect } from '../ui/dropdown';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
@@ -230,7 +231,7 @@ class GlyphPick {
     if (!name) {
       name = `fd-ff-${++GlyphPick.seq}`;
       try {
-        const f = new FontFace(name, `url(/api/core/font?family=${encodeURIComponent(fam)}&style=${encodeURIComponent(sty)})`);
+        const f = new FontFace(name, `url(${signed(`/api/core/font?family=${encodeURIComponent(fam)}&style=${encodeURIComponent(sty)}`)})`);
         document.fonts.add(await f.load());
         GlyphPick.faces.set(key, name);
       } catch { name = ''; }

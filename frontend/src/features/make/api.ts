@@ -1,4 +1,5 @@
 import { api } from '../../engine/client';
+import { signed } from '../../engine/window-key';
 
 export interface PackImage { id: string; name: string; size?: string; orientation?: string; role?: string; caption?: string; colors?: string[] }
 export interface PackArticle { id: string; title: string; deck?: string; byline?: string; words?: number }
@@ -60,11 +61,11 @@ export function thumbUrl(id: string, size: number, opts: { page?: number; brand?
   if (opts.page) q.set('page', String(opts.page));
   if (opts.brand) q.set('brand', opts.brand);
   if (opts.v) q.set('v', String(Math.round(opts.v)));
-  return `/api/templates/${encodeURIComponent(id)}/thumb.png?${q.toString()}`;
+  return signed(`/api/templates/${encodeURIComponent(id)}/thumb.png?${q.toString()}`);
 }
 
 export function packImageUrl(pack: string, ref: string): string {
-  return `/api/intake/${encodeURIComponent(pack)}/image/${encodeURIComponent(ref)}`;
+  return signed(`/api/intake/${encodeURIComponent(pack)}/image/${encodeURIComponent(ref)}`);
 }
 
 export function sizeLabel(size: [number, number], unit: string): string {

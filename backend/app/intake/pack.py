@@ -11,7 +11,7 @@ from app.intake import images as I
 from app.intake import markdown as md
 from app.intake import office
 from app.intake.store import new_pack_id, packs
-from app.services import pdfread
+from app.services import agent_paths, pdfread
 
 TEXT_EXTS = {".md", ".markdown", ".mdx", ".txt", ".text", ".rtf", ".docx", ".html", ".htm", ".pdf"}
 SHEET_EXTS = {".csv", ".tsv", ".xlsx", ".xlsm"}
@@ -37,9 +37,21 @@ class Intake:
         self.warnings: list[str] = []
         self.brief_parts: list[str] = []
         self.meta_seen: dict = {}
+        self.origins: dict[str, Path] = {}
+
+    def take(self, path: Path) -> Path:
+        if not agent_paths.active() or agent_paths.inside(path, [self.root]):
+            return path
+        copy = agent_paths.copy_into(path, self.files_dir / "agent" / str(len(self.origins) + 1))
+        self.origins[str(copy)] = Path(path).parent
+        return copy
+
+    def base(self, path: Path) -> Path:
+        return self.origins.get(str(path), path.parent)
 
     def add_image_file(self, path: Path, source: str, caption: str = "") -> str | None:
         try:
+            path = self.take(path)
             norm = I.normalize(path, self.img_dir)
             ref = f"img{len(self.images) + 1}"
             d = I.describe(norm, ref, source)
@@ -115,7 +127,7 @@ class Intake:
             self.brief_parts.append(path.read_text(encoding="utf-8", errors="replace"))
             return
         if ext in (".md", ".markdown", ".mdx"):
-            meta, blocks = md.read(path, path.name, self.resolver(path.parent))
+            meta, blocks = md.read(path, path.name, self.resolver(self.base(path)))
         elif ext in (".txt", ".text"):
             meta, blocks = office.read_text(path)
         elif ext == ".rtf":
@@ -123,7 +135,7 @@ class Intake:
         elif ext == ".docx":
             meta, blocks = office.read_docx(path, self.img_dir, self.add_image_bytes)
         elif ext in (".html", ".htm"):
-            meta, blocks = office.read_html(path, self.resolver(path.parent))
+            meta, blocks = office.read_html(path, self.resolver(self.base(path)))
         elif ext == ".pdf":
             info = pdfread.info(str(path))
             rec["pages"] = info["pages"]
@@ -155,12 +167,15 @@ class Intake:
         for p in paths:
             if SKIP.search(p.name):
                 continue
+            if agent_paths.active() and not agent_paths.inside(p, [self.root]) and (p.is_symlink() or not agent_paths.allowed(p)):
+                self.warnings.append(f"{p.name}: skipped, it is a link or outside the folders agents may use")
+                continue
             if p.is_dir():
                 out.extend(self.expand(sorted(p.iterdir())))
             elif p.suffix.lower() == ".zip":
                 dest = self.files_dir / p.stem
                 try:
-                    with zipfile.ZipFile(p) as z:
+                    with zipfile.ZipFile(self.take(p)) as z:
                         for member in z.infolist():
                             target = (dest / member.filename).resolve()
                             if member.is_dir() or dest.resolve() not in target.parents or member.file_size > 400_000_000:
@@ -173,7 +188,10 @@ class Intake:
                 if dest.is_dir():
                     out.extend(self.expand(sorted(dest.iterdir())))
             elif p.is_file():
-                out.append(p)
+                try:
+                    out.append(self.take(p))
+                except agent_paths.OutsideAgentFolders as exc:
+                    self.warnings.append(str(exc))
         return out
 
 

@@ -38,6 +38,10 @@ class Enabled(BaseModel):
     enabled: bool
 
 
+class Folders(BaseModel):
+    folders: list
+
+
 class WindowActions(BaseModel):
     actions: list[dict]
 
@@ -73,6 +77,15 @@ async def agents_decide(aid: str, body: Decision, request: Request):
     if not A.decide(aid, body.approve, body.always):
         raise HTTPException(404, "that request is no longer waiting")
     return {"ok": True, "always": body.always}
+
+
+@router.post("/agents/folders")
+async def agents_folders(body: Folders, request: Request):
+    window_only(request)
+    try:
+        return {"folders": A.set_folders(body.folders)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @router.get("/agents/programs")

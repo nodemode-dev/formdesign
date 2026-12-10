@@ -81,12 +81,13 @@ def stand_ins(tmp_path, monkeypatch):
 def test_the_question_says_who_asks_what_and_which_answers_it_takes(client):
     out = ask(client, [{"approve": True}])
     event = out["event"]
-    assert event["client"] == AGENT and event["tool"] == CHANGING_TOOL[0] and event["reason"].startswith("overwrites ")
-    assert event["agent"] == AGENT
-    assert event["asked"] == f"run {CHANGING_TOOL[0]}: it {event['reason']}"
-    assert json.loads(event["detail"]) == CHANGING_TOOL[1]
-    assert event["answers"] == ["deny", "once", "always"] and event["alwaysScope"] == "agent"
-    assert event["expiresAt"] == pytest.approx(event["at"] + event["wait"]) and event["wait"] == 300.0
+    assert event["client"] == AGENT and event["tool"] == CHANGING_TOOL[0]
+    assert event["agent"] == f"Outside agent: {AGENT}"
+    free = CHANGING_TOOL[1]["path"].replace("exists.txt", "exists (2).txt")
+    assert event["asked"].startswith("use export document (tool export_document: ") and free in event["asked"]
+    assert "format=txt" in event["detail"] and free in event["detail"]
+    assert event["answers"] == ["deny", "once", "always"] and event["alwaysScope"] == "all"
+    assert event["expiresAt"] == pytest.approx(event["at"] + event["wait"]) and event["wait"] == 90.0
     listed = out["listed"][0]
     assert {k: listed[k] for k in ("id", "agent", "asked", "detail", "answers", "alwaysScope", "expiresAt")} == {k: event[k] for k in ("id", "agent", "asked", "detail", "answers", "alwaysScope", "expiresAt")}
 
@@ -106,12 +107,15 @@ def test_a_declined_question_is_withdrawn_as_declined(client):
     assert out["gone"]["id"] == out["event"]["id"] and out["gone"]["outcome"] == "declined"
 
 
-def test_always_allows_this_agent_and_no_other(client):
+def test_always_allows_this_tool_and_no_other(client):
+    from app.services import agents
+
     out = ask(client, [{"approve": True, "always": True}])
     assert out["answers"][0].json() == {"ok": True, "always": True}
-    assert policy_of(client, AGENT) == "allow"
+    assert policy_of(client, AGENT) == "ask" and CHANGING_TOOL[0] in agents.ALWAYS_TOOLS
     assert "No FormDesign window is open" not in text_of(call(client, *CHANGING_TOOL))
-    assert "No FormDesign window is open" in text_of(call(client, *CHANGING_TOOL, agent="another-agent"))
+    assert "No FormDesign window is open" not in text_of(call(client, *CHANGING_TOOL, agent="another-agent"))
+    assert "No FormDesign window is open" in text_of(call(client, "undo", {}))
 
 
 def test_always_cannot_go_with_a_refusal(client):

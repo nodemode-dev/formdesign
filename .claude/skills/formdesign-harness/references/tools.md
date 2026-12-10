@@ -73,6 +73,8 @@ Sets slots in the active document: text (a string, or a list for several paragra
 
 - `values`: object; required; {slot: value}
 
+Note: writes or replaces files.
+
 ## get_document
 
 The active document: title, size, pages, every page's items (id, kind, slot, bounds in points, overflow), styles and swatches. detail items lists items; summary only counts.
@@ -118,9 +120,10 @@ Opens a .fdes, .fdoc or .idml file. A .pdf, or a .pub, .qxd or .qxp (format vers
 
 ## save_document
 
-Saves the active document (.fdes by default, keeps slots and the content pack; .fdoc or .idml by extension).
+Saves the active document (.fdes by default, keeps slots and the content pack; .fdoc or .idml by extension). Without path it saves to the document's own file, or a new file in FormDesign's Projects folder. An existing file other than the document's own is never replaced unless overwrite is true, and saving over any existing file is asked in FormDesign's window each time; the reply names the file written.
 
 - `path`: string; Absolute path (~ is expanded).
+- `overwrite`: boolean; default false; Replace an existing file. Without it an existing name gets a free one (Name (2).ext). FormDesign asks the person every time.
 
 Note: writes or replaces files.
 
@@ -131,6 +134,7 @@ Exports the active document: pdf, idml, html, epub, epub-fixed, txt, rtf, xml, p
 - `format`: string (pdf | idml | html | web | epub | epub-fixed | txt | rtf | xml | png | jpg | booklet); required
 - `path`: string; required; Absolute path (~ is expanded).
 - `options`: object; Passed to the exporter (pdf: pages, bleed, marks...; web: split, layout, edition, baseUrl, title, description, language).
+- `overwrite`: boolean; default false; Replace an existing file. Without it an existing name gets a free one (Name (2).ext). FormDesign asks the person every time.
 
 Note: writes or replaces files.
 
@@ -174,6 +178,8 @@ Note: writes or replaces files.
 Runs layout commands on the active document as one undoable batch (all or nothing): [{command, params}]. Later steps can use earlier results as $N.id. find_commands lists commands and their parameters.
 
 - `commands`: array; required
+
+Note: writes or replaces files.
 
 ## find_commands
 
@@ -244,6 +250,8 @@ Saves a brand kit: name, palette roles (#rrggbb for ink, paper, accent, accent2,
 - `fonts`: object
 - `logo`: string
 
+Note: writes or replaces files.
+
 ## validate_template
 
 Checks a template JSON spec (docs/TEMPLATES.md): structural problems, then compiles it with sample content and returns pages, slots, overflow, preflight and page images.
@@ -259,6 +267,8 @@ Saves a template JSON spec to the person's template library after it compiles; i
 
 - `spec`: object; required
 
+Note: writes or replaces files.
+
 ## book
 
 Books collect saved .fdes documents as chapters. list: the books and the saved documents that can be added. create (name). info, add (doc path, at), remove (index), move (index, to), source (index: the style source chapter), paginate (number pages across chapters), sync (copy the source's styles and swatches to every chapter), export (one PDF of every chapter, written to path or the Exports folder). Chapters open with unsaved changes stop paginate and sync.
@@ -271,6 +281,7 @@ Books collect saved .fdes documents as chapters. list: the books and the saved d
 - `index`: integer
 - `to`: integer
 - `path`: string; Absolute path (~ is expanded).
+- `overwrite`: boolean; default false; Replace an existing file. Without it an existing name gets a free one (Name (2).ext). FormDesign asks the person every time.
 
 Note: writes or replaces files.
 
@@ -373,7 +384,9 @@ Note: read-only.
 
 ## run_command
 
-Runs one command from list_commands by id, including the window's own commands (panels, view, workspaces), with its parameters. Commands Undo cannot reverse wait for the person's approval. For several layout steps as one undo step, run_commands is cheaper.
+Runs one command from list_commands by id, including the window's own commands (panels, view, workspaces), with its parameters. FormDesign asks the person before every call. For several layout steps as one undo step, run_commands is cheaper.
 
 - `id`: string; required
 - `params`: object
+
+Note: writes or replaces files.

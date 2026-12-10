@@ -1,4 +1,5 @@
 import { api, engine, type ChangeEvent, type UiRequest } from '../engine/client';
+import { signed } from '../engine/window-key';
 import { toast } from '../ui/toast';
 
 export type Rect4 = [number, number, number, number];
@@ -215,7 +216,7 @@ export class Editor {
   }
 
   pageUrl(page: number, maxSide: number): string {
-    return `/api/core/page.png?page=${page}&maxSide=${Math.round(maxSide)}&r=${engine.rev}`;
+    return signed(`/api/core/page.png?page=${page}&maxSide=${Math.round(maxSide)}&r=${engine.rev}`);
   }
 }
 

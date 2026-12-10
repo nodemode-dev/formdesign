@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.engine.core import core
-from conftest import INAPP_HEADER, MCP_PATH, inapp_token, own_origin, set_policy
+from conftest import INAPP_HEADER, MCP_PATH, inapp_token, own_origin
 
 
 def docs_and_pages(client):
@@ -38,11 +38,7 @@ def test_rest_command_runs_in_the_active_document(client):
 
 def test_mcp_run_command_runs_in_the_active_document(client):
     docs, pages = new_document(client)
-    set_policy("allowed")
-    try:
-        reply = mcp_call(client, "run_command", {"id": "layout.pages.insert", "params": {"count": 2}})
-    finally:
-        set_policy("ask")
+    reply = mcp_call(client, "run_command", {"id": "layout.pages.insert", "params": {"count": 2}}, {INAPP_HEADER: inapp_token()})
     assert not reply["result"].get("isError"), reply
     assert docs_and_pages(client) == (docs, pages + 2)
 

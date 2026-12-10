@@ -137,7 +137,7 @@ def manifest() -> str:
     transports = [t for t, there in (("stdio", (ROOT / "setup" / "mcp_stdio.py").is_file()), ("http", any(getattr(r, "path", "") == "/mcp" for r in server.router.routes))) if there]
     skills = [{"name": d.name, "sub_skills": sorted(s.name for s in (d / "sub-skills").iterdir() if s.is_dir()) if (d / "sub-skills").is_dir() else []} for d in sorted(SRC.iterdir()) if d.is_dir()]
     doc = {"format": "form-agent-manifest", "version": 1, "app": APP,
-           "mcp": {"tools": names, "read_only": [t["name"] for t in server.TOOLS if t["annotations"]["readOnlyHint"]], "approval_gated": [n for n in names if n in gate.GATED_TOOLS], "transports": transports},
+           "mcp": {"tools": names, "read_only": [t["name"] for t in server.TOOLS if t["annotations"]["readOnlyHint"]], "approval_gated": [t["name"] for t in server.TOOLS if not t["annotations"]["readOnlyHint"]], "transports": transports},
            "skills": skills, "dock": DOCK, "extensions": None}
     return json.dumps(doc, indent=2) + "\n"
 
