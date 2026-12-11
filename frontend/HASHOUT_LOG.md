@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · small fixes: AMOLED Black translated, an unused import (2026-12-11)
+
+- refers-to: src/ui/i18n/keys.json and every table ("AMOLED Black"); ../setup/claude_launch.py (imports)
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+The AMOLED Black theme's name was never in keys.json, so no table translated it and the swatch's title stayed English in every language; it now has a row in all 23 tables. `setup/claude_launch.py` imported `shutil` without using it. keys.json has drifted from what `./formdesign i18n keys` collects (it misses group notes and drops strings it cannot see); that is in the sprint's bug log rather than fixed here.
+
+---
+
 ## v0.95.0 · the version in Preferences, About FormDesign (2026-12-11)
 
 - refers-to: src/features/document/prefs.ts :: aboutGroup; src/styles/document.css (.fd-pr-version)
