@@ -4,7 +4,7 @@ import { thirdPartyNotices } from '../notices';
 import { confirmAction, Dialog } from '../../ui/dialogs';
 import { el, q, setChecked, setClass, setHidden, setText, setTitle, setValue } from '../../ui/dom';
 import { icon } from '../../ui/icons';
-import { readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
+import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
 import { entryStatus, setEntry } from '../../ui/desktop-entry';
 import { toast } from '../../ui/toast';
 import { readScale, setScale, syncScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from '../../ui/ui-scale';
@@ -28,7 +28,7 @@ const KEY_PREFIX = 'formdesign.';
 const THEME_KEY = 'nodemode_ui_settings';
 
 const ACCENTS: Array<{ hex: string; name: string }> = [
-  { hex: '#f97316', name: 'Orange' }, { hex: '#aba0d3', name: 'Lavender' }, { hex: '#3b82f6', name: 'Blue' },
+  { hex: DEFAULT_ACCENT, name: 'FormDesign' }, { hex: '#f97316', name: 'Orange' }, { hex: '#aba0d3', name: 'Lavender' }, { hex: '#3b82f6', name: 'Blue' },
   { hex: '#06b6d4', name: 'Cyan' }, { hex: '#10b981', name: 'Green' }, { hex: '#eab308', name: 'Gold' },
   { hex: '#ef4444', name: 'Red' }, { hex: '#ec4899', name: 'Pink' }, { hex: '#a855f7', name: 'Purple' },
 ];
@@ -282,7 +282,7 @@ export class PreferencesDialog {
     this.accents.append(customWrap, this.accentHex);
     this.custom.addEventListener('input', () => setAccent(this.custom.value));
     this.intensity.addEventListener('input', () => { setIntensity(Number(this.intensity.value) / 100); setText(this.intensityOut, `${this.intensity.value}%`); });
-    const theme = this.group('Theme', 'The colours of every surface. Studio Dark is the form family’s own.');
+    const theme = this.group('Theme', 'The colours of every surface. FORM-DARK is the form family’s own.');
     theme.appendChild(this.themes);
     const accent = this.group('Accent', 'Marks the active tool, the selection and the chosen items.');
     accent.appendChild(this.accents);
@@ -461,7 +461,7 @@ export class PreferencesDialog {
       setClass(b, 'is-on', on);
     }
     setClass(this.custom.parentElement as HTMLElement, 'is-on', !preset);
-    setValue(this.custom, /^#[0-9a-f]{6}$/i.test(c.accentColor) ? c.accentColor : '#f97316');
+    setValue(this.custom, /^#[0-9a-f]{6}$/i.test(c.accentColor) ? c.accentColor : DEFAULT_ACCENT);
     setText(this.accentHex, c.accentColor.toUpperCase());
     const pct = Math.round((c.intensity ?? 1) * 100);
     setValue(this.intensity, String(pct));

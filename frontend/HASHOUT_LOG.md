@@ -7,6 +7,20 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · 26 themes with FORM-DARK, a true black AMOLED, readable text on the accent (2026-12-11)
+
+- refers-to: src/ui/themes.ts :: ThemeProfile.retired, THEMES (form-dark, amoled, paper, mist, sage, blossom; eight retired), DEFAULT_THEME, DEFAULT_ACCENT, PREVIOUS_THEME, PREVIOUS_ACCENT, accentInk, readChoice, applyTheme, themeSwatchesHtml; index.html (the boot script); src/styles/tokens.css (--text-on-accent); src/styles/panels.css (.cv-dock-marker::after, the tab-target label); src/styles/shell.css (.cv-vtl-clip); src/styles/formdesign.css (.cv-caption-btn.is-close:hover); src/features/document/prefs.ts :: ACCENTS, interfaceGroups, sync; src/ui/i18n/keys.json and every table (five rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+**The set.** The picker offers exactly 26 themes, 13 of them light. FormDesign's own 13 (90s, Duck, the four Pro greys, Classic, Solarized Dark, Adwaita Light and Dark, Breeze Dark, Soft Light and Dark) stay; the family set fills the rest with FORM-DARK first, Studio Dark, NodeMode Dark, Light, GitHub Dark, Midnight Blue, Forest, Sand, AMOLED Black and the new Paper, Mist, Sage and Blossom (all light). The family dark themes past those (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast) are marked `retired`: the picker leaves them out, but they still apply, in the bundle and in the boot script, for anyone who has one saved. Graphite, Dusk, Fjord, Aurora and Cocoa were not added. FORM-DARK carries the greys AMOLED Black had until now (raised panels #141414); AMOLED Black is now #000000 for every background, panel and field (`--bg-tertiary` too), with #1f1f1f and #333333 lines.
+
+**Defaults.** A person with no saved appearance gets FORM-DARK and `#ff6fae`, FormDesign's hue, which is also the first accent swatch. A saved record keeps exactly what it showed: generation 3 and 2 records fall back to the defaults before 0.95.0 (Studio Dark and `#f97316`, `PREVIOUS_THEME` and `PREVIOUS_ACCENT`) for any value they lack, and a generation 2 lavender still becomes orange. No storage key or generation changed. The inline boot script follows the same rules before the first paint. The Theme note names FORM-DARK as the family's own.
+
+**Text on the accent.** `accentInk()` picks black or white by contrast for the accent, written as `--accent-contrast` by `applyTheme` and by the boot script (FormDesign already used `--accent-ink` for accent-tinted text). `--text-on-accent` now reads it, so primary buttons, highlighted menu rows, the Preferences rail tab, the timeline clip and the dock's drop labels are readable on a light accent such as the new pink (black text) and keep white on a dark one. The window close button's red hover keeps white, since it is not the accent.
+
+---
+
 ## v0.95.0 · Interface Size in Preferences and under View (2026-12-11)
 
 - refers-to: src/features/document/prefs.ts :: scaleSeg, scaleCustom, scaleGroup, showScale, sync, open; src/ui/shell.ts :: ui.scale.in, ui.scale.out, ui.scale.reset, uiMenu (View); src/styles/document.css (.fd-pr-scale); src/ui/i18n/keys.json and every table (three rows)
