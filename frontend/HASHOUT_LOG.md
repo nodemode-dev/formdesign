@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · Interface Size in Preferences and under View (2026-12-11)
+
+- refers-to: src/features/document/prefs.ts :: scaleSeg, scaleCustom, scaleGroup, showScale, sync, open; src/ui/shell.ts :: ui.scale.in, ui.scale.out, ui.scale.reset, uiMenu (View); src/styles/document.css (.fd-pr-scale); src/ui/i18n/keys.json and every table (three rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Preferences > Interface has Interface Size: the presets 75, 90, 100, 110, 125 and 150% as a segmented control and a Custom percentage (50 to 200; out-of-range values are clamped by `setScale`, anything else puts the shown value back). Opening Preferences asks the shell for the kept value (`syncScale`), and the group follows `formai:ui-scale` from wherever the size changes. View > Interface Size holds Zoom In, Zoom Out (10% steps, greyed at the ends) and Actual Size (ticked at 100%); the palette finds them under that path. Ctrl or Cmd with `=`, `-` and `0` (and `1`) already zoom the page on the canvas, so `scaleChord` is not bound and the interface size items carry no keys. The new sentences are translated in the 23 tables; Zoom In, Zoom Out, Actual Size and Custom already were.
+
+---
+
 ## v0.95.0 · the family's interface scale, booted before the first frame (2026-12-11)
 
 - refers-to: src/ui/ui-scale.ts (new, the family's copy); src/main.ts (bootScale first)

@@ -19,6 +19,7 @@ import { PanelGroup, type GroupTab } from './panel-group';
 import { toast } from './toast';
 import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign } from './open-layout';
 import { toolIcon } from './tool-icons';
+import { readScale, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
 import type { MenuAddition, MenuName, PanelSpec, Workspace } from './workspace';
 import { VERSION } from '../version';
 
@@ -227,6 +228,9 @@ export class Shell implements Workspace {
       { id: 'ui.fitSpread', label: 'Fit Spread in Window', keys: ['Alt+Mod+0'], enabled: has, run: () => vp.fitSpread() },
       { id: 'ui.actualSize', label: 'Actual Size', keys: ['Mod+1'], enabled: has, run: () => vp.zoomTo(1) },
       { id: 'ui.fitAll', label: 'Entire Pasteboard', keys: ['Alt+Shift+Mod+0'], enabled: has, run: () => vp.fitAll() },
+      { id: 'ui.scale.in', label: 'Zoom In', enabled: () => readScale() < UI_SCALE_MAX, run: () => void zoomIn() },
+      { id: 'ui.scale.out', label: 'Zoom Out', enabled: () => readScale() > UI_SCALE_MIN, run: () => void zoomOut() },
+      { id: 'ui.scale.reset', label: 'Actual Size', checked: () => readScale() === 1, run: () => void zoomReset() },
       { id: 'ui.guides', label: 'Guides and Margins', keys: ['Mod+;'], checked: () => vp.opts.guides, run: () => toggle('guides') },
       { id: 'ui.frames', label: 'Frame Edges', keys: ['Alt+Mod+H'], checked: () => vp.opts.frames, run: () => toggle('frames') },
       { id: 'ui.baseline', label: 'Baseline Grid', keys: ["Alt+Mod+'"], checked: () => vp.opts.baseline, run: () => toggle('baseline') },
@@ -315,7 +319,7 @@ export class Shell implements Workspace {
     switch (name) {
       case 'File': return { pre: ['ui.open', 'ui.close', 'ui.save', 'ui.saveAs', '-', 'ui.place'], post: [] };
       case 'Edit': return { pre: ['ui.undo', 'ui.redo'], post: ['ui.search', 'ui.shortcuts'] };
-      case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: ['ui.customTitleBar', 'ui.menusInWindow'] };
+      case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', { label: 'Interface Size', items: ['ui.scale.in', 'ui.scale.out', 'ui.scale.reset'] }, '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: ['ui.customTitleBar', 'ui.menusInWindow'] };
       case 'Window': return { pre: this.panels.map((p) => `ui.panel.${p.id}`), post: ['ui.collapseLeft', 'ui.collapseRight', 'ui.panels', 'ui.home'] };
       case 'Help': return { pre: ['ui.about'], post: [] };
       default: return { pre: [], post: [] };

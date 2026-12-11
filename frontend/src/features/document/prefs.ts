@@ -7,6 +7,7 @@ import { icon } from '../../ui/icons';
 import { readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
 import { entryStatus, setEntry } from '../../ui/desktop-entry';
 import { toast } from '../../ui/toast';
+import { readScale, setScale, syncScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from '../../ui/ui-scale';
 import { isLang, language, languages, setLanguage } from '../../ui/i18n';
 import { copyText, Seg } from './form';
 import { docIcon } from './icons';
@@ -54,6 +55,8 @@ export class PreferencesDialog {
   private readonly intensityOut = el('<span class="fd-pr-pct"></span>');
   private readonly units = new Seg<Unit>(UNITS.map((u) => ({ value: u, label: u, title: UNIT_NAMES[u] })), 'pt');
   private readonly unitName = el('<p class="cv-note"></p>');
+  private readonly scaleSeg = new Seg<string>(UI_SCALE_PRESETS.map((p) => ({ value: String(p), label: `${Math.round(p * 100)}%` })), '1');
+  private readonly scaleCustom = el<HTMLInputElement>('<input class="cv-input" type="number" min="50" max="200" step="5" aria-label="Custom interface size in percent">');
   private readonly endpoint = el('<code class="fd-pr-code"></code>');
   private readonly mcpState = el('<span class="fd-pr-state"></span>');
   private readonly agentsOn = el<HTMLInputElement>('<input type="checkbox" checked>');
@@ -113,6 +116,7 @@ export class PreferencesDialog {
     void this.loadAgents();
     void this.ai.load();
     void this.loadStorage();
+    void syncScale().then((s) => this.showScale(s));
   }
 
   private add(name: string, ...content: HTMLElement[]): void {
@@ -292,7 +296,29 @@ export class PreferencesDialog {
     pick.value = language();
     pick.addEventListener('change', () => { if (isLang(pick.value)) void setLanguage(pick.value); });
     lang.appendChild(pick);
-    return [theme, accent, inten, lang, this.menuEntryGroup()];
+    return [theme, accent, inten, this.scaleGroup(), lang, this.menuEntryGroup()];
+  }
+
+  private scaleGroup(): HTMLElement {
+    const g = this.group('Interface Size', 'How large menus, panels, dialogs and their text appear. The document’s own zoom is separate.');
+    const row = el('<div class="fd-pr-scale"></div>');
+    const custom = el('<label class="fd-pr-scale-custom"><span>Custom</span></label>');
+    const pct = el('<span class="fd-pr-pct">%</span>');
+    custom.append(this.scaleCustom, pct);
+    row.append(this.scaleSeg.root, custom);
+    g.appendChild(row);
+    this.scaleSeg.onChange = (v) => void setScale(Number(v));
+    this.scaleCustom.addEventListener('change', () => {
+      const n = Number(this.scaleCustom.value);
+      if (Number.isFinite(n) && n > 0) void setScale(n / 100); else this.showScale(readScale());
+    });
+    document.addEventListener(UI_SCALE_EVENT, (e) => this.showScale((e as CustomEvent<{ scale: number }>).detail.scale));
+    return g;
+  }
+
+  private showScale(scale: number): void {
+    this.scaleSeg.set(UI_SCALE_PRESETS.some((p) => p === scale) ? String(scale) : '');
+    setValue(this.scaleCustom, String(Math.round(scale * 100)));
   }
 
   private menuEntryGroup(): HTMLElement {
@@ -441,6 +467,7 @@ export class PreferencesDialog {
     setValue(this.intensity, String(pct));
     setText(this.intensityOut, `${pct}%`);
     this.syncUnits(readUnits());
+    this.showScale(readScale());
   }
 
   private async loadAgents(): Promise<void> {
