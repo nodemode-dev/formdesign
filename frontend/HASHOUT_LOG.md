@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · the family's interface scale, booted before the first frame (2026-12-11)
+
+- refers-to: src/ui/ui-scale.ts (new, the family's copy); src/main.ts (bootScale first)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+`ui-scale.ts` is the family's module unchanged: presets 75 to 150%, a custom 50 to 200%, saved as `formai.uiScale`. In the desktop app it calls the shell's `ui_scale_set` (page zoom, kept by the shell); in a browser tab it sets CSS `zoom` on the root. `main.ts` imports it first and calls `bootScale()` before anything else runs, in the same task as the window's modules, so a browser tab is zoomed before its first paint; the desktop shell has already applied its zoom as the page started. FormDesign had no interface scale of its own, so nothing is carried over.
+
+---
+
 ## v0.95.0 · the applications menu notice and switch (2026-12-11)
 
 - refers-to: src/ui/desktop-entry.ts (new: entryStatus, setEntry, announceEntry); src/ui/toast.ts :: toast (action); src/styles/panels.css (.cv-toast-act); src/app.ts :: startApp; src/features/document/prefs.ts :: menuEntryGroup; src/ui/i18n/keys.json and every table (six rows)
