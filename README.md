@@ -16,7 +16,7 @@
   <img alt="TypeScript and Python" src="https://img.shields.io/badge/typescript%20%2B%20python-engine%20and%20window-3178c6?style=flat-square">
   <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: released" src="https://img.shields.io/badge/status-released-d69e2e?style=flat-square">
+  <img alt="Status: Live - v0.95.0" src="https://img.shields.io/badge/status-Live%20--%20v0.95.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -99,11 +99,11 @@ The window, the CLI and the MCP server drive the same engine, and the MCP server
 ./formdesign templates                       # list the 71 templates
 ./formdesign tool preview '{"page": 1}'      # call any MCP tool from a shell
 ./formdesign cli list                        # the shared command catalogue; run any command by id
-./formdesign mcp                             # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
+./formdesign mcp                             # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
 ./formdesign mcpb build .                    # the same server as a Claude Desktop extension (.mcpb)
 ```
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. `./formdesign agents install` registers it for your account. See [`AGENTS.md`](AGENTS.md). In the window, the terminal dock (Window > Show Terminal) holds shell tabs, Claude Code tabs that run your own `claude` with FormDesign's tools attached, and Chat with Claude; Window > Agent Connect decides what outside agents may do.
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. `./formdesign agents install` registers it for your account. See [`AGENTS.md`](AGENTS.md). In the window, the terminal dock (Window > Show Terminal) holds shell tabs, Claude Code tabs that run your own `claude` with FormDesign's tools attached, tabs for Codex, Cursor, Antigravity and Grok, and Chat with Claude; a program that is not installed gets an Install button that runs its maker's installer in a dock tab. Window > Agent Connect decides what outside agents may do. Preferences > Interface has 26 themes (FORM-DARK first) and the interface size, 75 to 150% or any size from 50 to 200%.
 
 ## Under the hood
 
@@ -148,7 +148,7 @@ cd formdesign
 The first `install` compiles the layout core, which takes several minutes. `./formdesign doctor` checks the toolchain and ports. `./formdesign desktop dev` opens the desktop window instead; `./build_app` bundles it. Settings live in `backend/.env` (see `backend/.env.example`).
 
 > [!IMPORTANT]
-> **Status:** released. FormDesign is built and bundled for macOS, Windows and Linux and has been tested on all three. Opening .indd files, stock photo search, DWG drawings and .ai or PSD artwork are not supported; work on existing PDFs belongs to FormPDF.
+> **Status:** live. FormDesign is built and released for macOS, Windows and Linux. Opening .indd files, stock photo search, DWG drawings and .ai or PSD artwork are not supported; work on existing PDFs belongs to FormPDF.
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 

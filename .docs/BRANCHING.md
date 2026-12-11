@@ -42,7 +42,7 @@ Semver. Patch for fixes and docs, minor for new features or modules, major for m
 | `backend/app/__init__.py` | `__version__` |
 | `native/Cargo.toml` and `native/Cargo.lock` | `workspace.package.version`, the `formdesign-core` entry |
 | `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json` | the `formdesign` package, `version` |
-| `README.md` | the version badge and the Status heading |
+| `README.md` | the version badge and the status badge (`Status: Live - v<VERSION>`, in its alt text and its URL) |
 
 ## Releasing
 
