@@ -46,7 +46,7 @@ def test_the_check_names_the_shared_finder_edited_in_place_or_missing(tmp_path, 
 
 def test_the_shared_finder_imports_nothing_from_the_app():
     imports = set(re.findall(r"^\s*(?:from|import)\s+([\w.]+)", (REPO / LOOKUP).read_text(encoding="utf-8"), re.M))
-    assert imports == {"__future__", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
+    assert imports == {"__future__", "ctypes", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
 
 
 def test_the_shared_dock_files_match_their_manifest():

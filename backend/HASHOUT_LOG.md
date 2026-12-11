@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: /mcp needs the agent key; signed eleme
 
 ---
 
+## v0.95.0 · the shared finder is 1.2.0 (2026-12-11)
+
+- refers-to: app/services/agent_lookup.py (the family's 1.2.0, never edited here); ../setup/agents.py :: LOOKUP_HASHES
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+`agent_lookup.py` is the family's finder 1.2.0 byte for byte (sha256 `83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b`), recorded as `LOOKUP_HASHES["1.2.0"]` beside every older hash. It adds Grok (`grok`, `~/.grok/bin`, on Windows `%USERPROFILE%\.grok\bin` and `%LOCALAPPDATA%\Programs\grok`) with its install lines, Cursor's Windows install line (PowerShell), `install_argv` for the install tabs, and `short_name`: when a spaced program path and another spaced word would make cmd.exe refuse the words, `start_argv` tries the 8.3 short names first and refuses only when that is not enough. The Windows tests here name programs under folders that do not exist, so their refusals stand on Windows too.
+
+---
+
 ## after v0.94.0 · the family's MCP standard: agent key, signed element URLs, granted folders, per-call questions, tool hints (2026-12-09)
 
 - refers-to: app/core/window_key.py (whole file); app/core/agent_key.py (new); app/services/agent_paths.py (new); app/services/agents.py :: ALWAYS_TOOLS, folders, set_folders, shown, ask_name, describe_args, question, too_long, full, ask, decide, snapshot; app/routers/agents.py :: set_folders; app/routers/mcp.py :: HINTS, _tool, TOOLS, READ_ONLY, _bad_args, _nested, _touched, _write_plan, _decide, _always_offered, call_tool, _kept_logo, _write_file; app/routers/system.py :: claim, sign; app/intake/pack.py :: Intake.take, base, expand; app/engine/documents.py :: open_path; app/services/ai.py (own=True); app/services/books.py :: _run, _inner, _write_back; app/autolayout/slots.py :: image_path; app/services/claude_code.py :: is_inapp, _forget_file; app/main.py :: lifespan, WindowKeyGuard; app/live_cli.py :: _auth; ../setup/mcp_stdio.py :: agent_key, agent_headers, --headers; ../setup/agents.py (approval_gated); ../setup/boot_all, boot_all.bat; ../.github/workflows/ci.yml (keyed probes); tests/test_mcp_standard.py (new); tests/conftest.py :: fresh_consent_memory, CHANGING_TOOL; tests/test_window_key.py, test_window_key_default.py, test_dock_contract.py, test_consent_controls.py, test_f2_consent.py
