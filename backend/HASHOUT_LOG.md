@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: /mcp needs the agent key; signed eleme
 
 ---
 
+## v0.95.0 · Grok is the fifth agent program (2026-12-11)
+
+- refers-to: app/services/pty.py :: PRESETS, Terminals.create; app/services/agent_programs.py :: tab_file, write_tab_entry, remove_tab_entry, launch; app/services/agents.py :: OWN_TABS, PATHS, LATER; app/services/claude_code.py :: OVERRIDES, PATHS; tests/test_dock_manifest.py, tests/test_dock_contract.py (five programs)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+`grok` is a preset beside Codex, Cursor and Antigravity, so `GET /api/agents/programs` answers five programs and `POST /api/term {preset: "grok"}` opens its tab. It is found by the finder 1.2.0 (`FORMDESIGN_GROK_BIN` first, then the `grokBin` path, which joins `PATHS` and `LATER`: `LATER` keys count in the agents seal only when set, so seals written before stay valid). Grok Build reads a project's `.mcp.json` in Claude Code's format, so its tab works like Antigravity's: in `<data>/AgentTabs/grok`, where `write_tab_entry` puts `formdesign_tab` (`type: http`, the engine's `/mcp`, the tab token in `x-formdesign-inapp`) into `.mcp.json`, written 0600 through a renamed part file with other entries kept, and `remove_tab_entry` takes it out on close only while it still holds that tab's token. The tab's calls are named "Grok in FormDesign". `./formdesign agents install` stays with the four programs whose user-wide MCP files it knows.
+
+---
+
 ## v0.95.0 · the shared finder is 1.2.0 (2026-12-11)
 
 - refers-to: app/services/agent_lookup.py (the family's 1.2.0, never edited here); ../setup/agents.py :: LOOKUP_HASHES

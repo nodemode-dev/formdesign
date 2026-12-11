@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · Grok in the dock (2026-12-11)
+
+- refers-to: src/dock-adapter.ts :: OwnKind, KINDS, NAMES, record, formdesignDock (tabs, agentStatus); src/features/agent-dock.ts (Dock<OwnKind>); src/features/document/prefs.ts :: claudeSection (grokBin); src/ui/i18n/keys.json and every table ("Grok program")
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+The adapter's own kinds are `OwnKind = 'antigravity' | 'grok'`: `grok` is listed in `tabs().builtin`, named Grok in tab titles, and reported by `agentStatus()` from the engine's five programs. Preferences > Agents has a Grok program field beside the other four, translated in all 23 tables. Agent Connect's Set up buttons stay with the four programs `agents install` writes for.
+
+---
+
 ## v0.95.0 · the shared dock is module 2.3.1 (2026-12-11)
 
 - refers-to: src/dock/ (every file, from the family's reference copy); ../setup/agents.py :: DOCK; ../agents/manifest.json (dock.tabs)

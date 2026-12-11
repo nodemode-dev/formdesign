@@ -9,7 +9,7 @@ from app.core import config
 from app.services import agent_lookup, agents
 
 KEEP_ENV = agent_lookup.KEEP_ENV
-OVERRIDES = {"claude": ("FORMDESIGN_CLAUDE_BIN",), "codex": ("FORMDESIGN_CODEX_BIN",), "cursor": ("FORMDESIGN_CURSOR_BIN",), "antigravity": ("FORMDESIGN_ANTIGRAVITY_BIN",)}
+OVERRIDES = {"claude": ("FORMDESIGN_CLAUDE_BIN",), "codex": ("FORMDESIGN_CODEX_BIN",), "cursor": ("FORMDESIGN_CURSOR_BIN",), "antigravity": ("FORMDESIGN_ANTIGRAVITY_BIN",), "grok": ("FORMDESIGN_GROK_BIN",)}
 OTHERWISE = "give its path in Preferences"
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
@@ -19,7 +19,7 @@ TOKEN_DIR = config.DATA_DIR / "AgentTokens"
 TOKENS: dict[str, Path | None] = {}
 KINDS: dict[str, str] = {}
 TOKEN_VAR = "FORMDESIGN_INAPP_TOKEN"
-PATHS = ("claudeBin", "codexBin", "cursorBin", "antigravityBin")
+PATHS = ("claudeBin", "codexBin", "cursorBin", "antigravityBin", "grokBin")
 FIELDS = PATHS + ("claudeFolder", "claudeFirstMessage")
 INSTALL = ("Claude Code is not installed: install it with npm install -g @anthropic-ai/claude-code (or from https://claude.com/claude-code), "
            "run claude once in a terminal to sign in, then open it here again")

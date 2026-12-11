@@ -713,6 +713,7 @@
 "Graphics that cannot be converted",
 "Greek and Cyrillic",
 "Grids & Guides",
+"Grok program",
 "Group",
 "Groups the selected objects and clips them to the topmost object's shape, which stops drawing its own fill and stroke; release makes the mask an ordinary object again.",
 "Groups the selected objects and uses the topmost one's brightness as their opacity (white shows, black hides, greys fade); clip false keeps what lies outside the mask visible; release turns the mask back into a visible object in the group.",

@@ -132,11 +132,12 @@ async function channel(id: string): Promise<DockChannel> {
 }
 
 interface Session { id: string; preset: string; title?: string; alive?: boolean }
-const KINDS: Array<PtyKind | 'antigravity'> = ['shell', 'claude', 'codex', 'cursor', 'antigravity'];
-const NAMES: Record<string, string> = { shell: 'Terminal', claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
+export type OwnKind = 'antigravity' | 'grok';
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
+const NAMES: Record<string, string> = { shell: 'Terminal', claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity', grok: 'Grok' };
 const titles = new Map<string, { base: string; shown: string }>();
 
-function record(s: Session, alive: boolean): DockTerminal<'antigravity'> {
+function record(s: Session, alive: boolean): DockTerminal<OwnKind> {
   const kind = KINDS.find((k) => k === s.preset) ?? 'shell';
   const base = s.title || NAMES[kind] || 'Terminal';
   let have = titles.get(s.id);
@@ -160,7 +161,7 @@ export interface DockDeps {
   chordLabel(): string;
 }
 
-export function formdesignDock(deps: DockDeps): DockAdapter<'antigravity'> {
+export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
   return {
     words: {
       app: 'FormDesign', noun: 'document', example: 'Check every page for overset text and fix it', start: './formdesign boot',
@@ -185,7 +186,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<'antigravity'> {
     passKey: () => false,
     isDockChord: (e) => e.target instanceof Element && e.target.closest('.ft-dock') !== null && deps.isChord(e),
     chordLabel: deps.chordLabel,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -223,7 +224,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<'antigravity'> {
       channel,
       scrollback: 5000,
     },
-    agentStatus: () => call<DockAgentStatus>('GET', '/api/agents/programs'),
+    agentStatus: () => call<DockAgentStatus<OwnKind>>('GET', '/api/agents/programs'),
     chat: {
       pane: (host): DockOwnChat => {
         const chat = deps.chat();

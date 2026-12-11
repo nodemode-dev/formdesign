@@ -78,7 +78,7 @@ def test_sync_check_passes_on_the_committed_folder_and_the_manifest_names_the_do
     r = subprocess.run([sys.executable, str(REPO / "setup" / "agents.py"), "sync", "--check"], capture_output=True, text=True, cwd=str(REPO))
     assert r.returncode == 0, r.stdout + r.stderr
     doc = json.loads((REPO / "agents" / "manifest.json").read_text(encoding="utf-8"))
-    assert doc["dock"] == {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude", "codex", "cursor", "antigravity"]}
+    assert doc["dock"] == {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude", "codex", "cursor", "antigravity", "grok"]}
 
 
 def test_nothing_in_the_shared_folder_imports_from_the_app():

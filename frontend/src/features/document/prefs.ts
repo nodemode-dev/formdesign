@@ -360,6 +360,7 @@ export class PreferencesDialog {
       ['codexBin', 'Codex program', 'found automatically'],
       ['cursorBin', 'Cursor program', 'found automatically'],
       ['antigravityBin', 'Antigravity program', 'found automatically'],
+      ['grokBin', 'Grok program', 'found automatically'],
       ['claudeFirstMessage', 'Start with message', 'nothing; Claude Code waits for you'],
     ];
     const found = (r: { installed?: boolean; version?: string | null; folder?: string; install?: string; binNote?: string }): string => {

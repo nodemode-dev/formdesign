@@ -30,7 +30,7 @@ GATED_COMMANDS = {"file.package": "packages the document to disk", "file.print":
 GATED_TOOLS = ("publish_website", "review", "save_document", "export_document", "book", "run_command", "run_commands")
 INAPP_HEADER = "x-formdesign-inapp"
 INAPP_CLIENT = "Claude Code in FormDesign"
-OWN_TABS = {"claude": INAPP_CLIENT, "codex": "Codex in FormDesign", "cursor": "Cursor in FormDesign", "antigravity": "Antigravity in FormDesign"}
+OWN_TABS = {"claude": INAPP_CLIENT, "codex": "Codex in FormDesign", "cursor": "Cursor in FormDesign", "antigravity": "Antigravity in FormDesign", "grok": "Grok in FormDesign"}
 OWN_NAMES = frozenset(OWN_TABS.values())
 ANSWERS = ("deny", "once", "always")
 ONCE_ONLY = ("deny", "once")
@@ -82,8 +82,8 @@ def _write(d: dict) -> None:
     SETTINGS.write_text(json.dumps(d, indent=1))
 
 
-PATHS = ("claudeBin", "codexBin", "cursorBin", "antigravityBin")
-LATER = ("codexBin", "cursorBin", "antigravityBin", "folders")
+PATHS = ("claudeBin", "codexBin", "cursorBin", "antigravityBin", "grokBin")
+LATER = ("codexBin", "cursorBin", "antigravityBin", "grokBin", "folders")
 
 
 def _loosened(vals: dict) -> bool:
