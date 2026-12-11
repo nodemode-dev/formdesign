@@ -12,7 +12,7 @@ from app.services.pty import PRESETS
 TAB_ENTRY = "formdesign_tab"
 
 PROGRAMS = {p["id"]: p for p in PRESETS if p["cmd"]}
-REPORTED = {kind: {"label": p["label"], "install": p["install"]} for kind, p in PROGRAMS.items()} | {
+REPORTED = {kind: {"label": p["label"], "install": p["install"] if kind == "claude" else agent_lookup.install(kind)} for kind, p in PROGRAMS.items()} | {
     kind: {"label": agent_lookup.PROGRAMS[kind]["title"], "install": agent_lookup.install(kind)} for kind in agent_lookup.PROGRAMS if kind not in PROGRAMS}
 BLOCK = re.compile(r"(?ms)^\[mcp_servers\.formdesign_tab\]\n.*?(?=^\[|\Z)")
 _cache: dict = {"at": 0.0, "value": None}
@@ -108,15 +108,20 @@ def _replace(path: Path, data: dict) -> None:
     os.replace(part, path)
 
 
-def write_tab_entry(folder: Path, token: str) -> None:
-    path = folder / ".agents" / "mcp_config.json"
+def tab_file(folder: Path, kind: str = "antigravity") -> Path:
+    return folder / ".mcp.json" if kind == "grok" else folder / ".agents" / "mcp_config.json"
+
+
+def write_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = tab_file(folder, kind)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[TAB_ENTRY] = {"serverUrl": claude_code.engine_url() + "/mcp", "headers": {agents.INAPP_HEADER: token}}
+    url = claude_code.engine_url() + "/mcp"
+    data.setdefault("mcpServers", {})[TAB_ENTRY] = ({"type": "http", "url": url} if kind == "grok" else {"serverUrl": url}) | {"headers": {agents.INAPP_HEADER: token}}
     _replace(path, data)
 
 
-def remove_tab_entry(folder: Path, token: str) -> None:
-    path = folder / ".agents" / "mcp_config.json"
+def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = tab_file(folder, kind)
     try:
         data = _servers(path)
         entry = data.get("mcpServers", {}).get(TAB_ENTRY)
@@ -132,17 +137,17 @@ def launch(kind: str) -> tuple[list[str], dict[str, str], str, str]:
     spec = PROGRAMS[kind]
     found = claude_code.usable(kind)
     if found.state != "runs":
-        raise ProgramError(agent_lookup.sentence(found, spec["install"]))
+        raise ProgramError(agent_lookup.sentence(found, REPORTED[kind]["install"]))
     exe = found.path
     try:
         argv = claude_code.wrap([exe])
     except agent_lookup.CommandLineRefused as exc:
         raise ProgramError(f"{spec['label']} cannot start: {exc}") from None
-    if kind == "antigravity":
+    if kind in ("antigravity", "grok"):
         token = claude_code.issue_for(kind)
         try:
             folder = tab_folder(kind)
-            write_tab_entry(folder, token)
+            write_tab_entry(folder, token, kind)
         except (OSError, ValueError) as exc:
             claude_code.revoke(token)
             raise ProgramError(f"{spec['label']} cannot be connected to FormDesign: {exc}") from None

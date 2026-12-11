@@ -163,7 +163,7 @@ def test_agent_status_needs_the_window_key(bare):
 
 def test_agent_status_reports_each_program_in_one_answer(client, stand_ins):
     found = client.get("/api/agents/programs?fresh=true").json()
-    assert set(found) == {"claude", "codex", "cursor", "antigravity"}
+    assert set(found) == {"claude", "codex", "cursor", "antigravity", "grok"}
     assert all(found[kind]["finding"] == "runs" and found[kind]["how"] == "path" for kind in ("claude", "codex", "cursor"))
     assert found["claude"] == found["claude"] | {"installed": True, "path": str(stand_ins / "claude"), "version": "2.9.1", "signedIn": True, "install": "npm install -g @anthropic-ai/claude-code"}
     assert found["codex"] == found["codex"] | {"installed": True, "path": str(stand_ins / "codex"), "version": "0.77.0", "signedIn": None, "install": "npm install -g @openai/codex"}
@@ -177,7 +177,7 @@ def test_agent_status_gives_the_install_line_for_a_missing_program(client, monke
     monkeypatch.setattr(claude_code, "_cache", {"at": 0.0, "value": None})
     monkeypatch.setattr(agent_lookup, "find", lambda program, **more: agent_lookup.Found(program, agent_lookup.PROGRAMS[program]["title"], looked=["nowhere"]))
     found = client.get("/api/agents/programs").json()
-    for kind in ("codex", "cursor", "antigravity"):
+    for kind in ("codex", "cursor", "antigravity", "grok"):
         assert found[kind]["installed"] is False and found[kind]["path"] is None and found[kind]["version"] is None
         assert found[kind]["finding"] == "missing" and found[kind]["said"].endswith(f"Install it with: {found[kind]['install']}.")
         assert found[kind]["install"] and " is " not in found[kind]["install"]

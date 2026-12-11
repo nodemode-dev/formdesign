@@ -21,6 +21,7 @@ PRESETS = [
     {"id": "codex", "label": "Codex", "cmd": "codex", "install": "npm install -g @openai/codex"},
     {"id": "cursor", "label": "Cursor CLI", "cmd": "cursor-agent", "install": "curl https://cursor.com/install -fsS | bash"},
     {"id": "antigravity", "label": "Antigravity", "cmd": "agy", "install": "curl -fsSL https://antigravity.google/cli/install.sh | bash"},
+    {"id": "grok", "label": "Grok", "cmd": "grok", "install": "curl -fsSL https://x.ai/cli/install.sh | bash"},
 ]
 
 
@@ -34,7 +35,10 @@ def workdir() -> Path:
 
 def shell_argv() -> list[str]:
     if sys.platform == "win32":
-        return [os.environ.get("COMSPEC", "cmd.exe")]
+        comspec = os.environ.get("COMSPEC", "")
+        if comspec and os.path.isfile(comspec):
+            return [comspec]
+        return [shutil.which("powershell.exe") or shutil.which("pwsh.exe") or "cmd.exe"]
     sh = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
     return [sh, "-l"] if Path(sh).name in ("bash", "zsh") else [sh]
 
@@ -49,6 +53,13 @@ def presets() -> list[dict]:
             found = bool(agent_programs.status()[p["id"]]["installed"])
         out.append({"id": p["id"], "label": p["label"], "available": found, "install": None if found else p.get("install")})
     return out
+
+
+def found_again() -> None:
+    from app.services import agent_lookup, agent_programs, claude_code
+    agent_lookup.forget()
+    agent_programs._cache["value"] = None
+    claude_code._cache["value"] = None
 
 
 def environment() -> dict[str, str]:
@@ -82,6 +93,7 @@ class Session:
     rows: int = 30
     gen: int = 0
     on_close: list = field(default_factory=list)
+    on_exit: list = field(default_factory=list)
     typed: set = field(default_factory=set)
     notice: bytes = b""
 
@@ -162,9 +174,7 @@ class Terminals:
     async def reuse(self, preset: str, prompt: str | None) -> Session | None:
         s = self.live(preset)
         if s is not None and prompt:
-            s.write(prompt.encode("utf-8"))
-            await asyncio.sleep(0.05)
-            s.write(b"\r")
+            await self.paste(s, prompt)
         return s
 
     async def create(self, preset: str, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> Session:
@@ -175,13 +185,13 @@ class Terminals:
             raise ValueError(f"unknown preset `{preset}`")
         env, cwd = environment(), str(workdir())
         title = spec["label"]
-        token = ""
+        token, later = "", None
         if spec["cmd"] is None:
             argv = shell_argv()
             title = "Terminal"
         elif preset == "claude":
             title = "Claude Code (from Chat)" if resume else "Claude Code"
-            from app.services import agent_lookup, claude_code
+            from app.services import claude_code
             found = await asyncio.to_thread(claude_code.info, True)
             if not found["installed"]:
                 raise ValueError(found["said"])
@@ -194,8 +204,8 @@ class Terminals:
             except claude_code.ClaudeError as exc:
                 raise ValueError(str(exc)) from None
             try:
-                argv = claude_code.argv(found["path"], mcp_file, prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
-            except agent_lookup.CommandLineRefused as exc:
+                argv, later = claude_code.launch(found["path"], mcp_file, token, Path(cwd), prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
+            except OSError as exc:
                 claude_code.revoke(token)
                 raise ValueError(str(exc)) from None
             env = claude_code.child_env(found["path"])
@@ -210,8 +220,8 @@ class Terminals:
         if token:
             from app.services import claude_code
             s.on_close.append(lambda: claude_code.revoke(token))
-        if preset == "antigravity":
-            s.on_close.append(lambda: agent_programs.remove_tab_entry(Path(cwd), token))
+        if preset in ("antigravity", "grok"):
+            s.on_close.append(lambda: agent_programs.remove_tab_entry(Path(cwd), token, preset))
         try:
             self._start(s, asyncio.get_running_loop())
         except OSError as e:
@@ -219,7 +229,49 @@ class Terminals:
                 done()
             raise ValueError(f"{title} cannot start in {cwd}: {e.strerror or e}") from None
         self.sessions[sid] = s
+        if later:
+            asyncio.get_running_loop().create_task(self.type_when_ready(s, later))
         return s
+
+    async def install(self, kind: str, cols: int, rows: int) -> Session:
+        from app.services import agent_lookup
+        if kind not in agent_lookup.PROGRAMS:
+            raise KeyError(kind)
+        name = agent_lookup.PROGRAMS[kind]["title"]
+        env = environment()
+        argv = agent_lookup.install_argv(kind, env)
+        if not argv:
+            raise LookupError(f"FormDesign has no install command for {name} on this computer")
+        if len(self.sessions) >= MAX_SESSIONS:
+            raise ValueError(f"at most {MAX_SESSIONS} terminals can be open")
+        s = Session(secrets.token_hex(6), "shell", None, title=f"Install {name}", argv=argv, cwd=str(workdir()), env=env,
+                    cols=max(2, min(500, cols)), rows=max(1, min(300, rows)))
+        s.on_exit.append(found_again)
+        s.feed(f"{agent_lookup.install(kind)}\r\n".encode("utf-8"))
+        try:
+            self._start(s, asyncio.get_running_loop())
+        except OSError as e:
+            raise ValueError(f"{s.title} cannot start in {s.cwd}: {e.strerror or e}") from None
+        self.sessions[s.id] = s
+        return s
+
+    async def type_when_ready(self, s: Session, text: str, limit: float = 45.0) -> None:
+        gen, waited, still, seen = s.gen, 0.0, 0.0, b""
+        while s.alive and s.gen == gen and waited < limit:
+            await asyncio.sleep(0.3)
+            waited += 0.3
+            now = bytes(s.buffer[-2000:])
+            still = still + 0.3 if now and now == seen else 0.0
+            seen = now
+            if still >= 1.5:
+                await self.paste(s, text)
+                return
+
+    async def paste(self, s: Session, text: str) -> None:
+        from app.services import claude_code
+        s.write((claude_code.PASTE[0] + text + claude_code.PASTE[1]).encode("utf-8"))
+        await asyncio.sleep(0.05)
+        s.write(b"\r")
 
     def _start(self, s: Session, loop: asyncio.AbstractEventLoop) -> None:
         if sys.platform == "win32":
@@ -318,6 +370,8 @@ class Terminals:
         if s.exited is not None or (gen is not None and gen != s.gen):
             return
         s.exited = code
+        for done in s.on_exit:
+            done()
         line = "Claude Code exited" if s.preset == "claude" else f"Process exited with code {code}"
         s.notice = f"\r\n[{line} · Restart runs it again]\r\n".encode()
         for q in list(s.listeners):

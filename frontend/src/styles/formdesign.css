@@ -8,7 +8,7 @@
 .cv-caption[hidden] { display: none; }
 .cv-caption-btn { width: var(--cv-titlebar-h); height: 100%; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
 .cv-caption-btn:hover { background: var(--border-light); color: var(--text-primary); }
-.cv-caption-btn.is-close:hover { background: var(--danger); color: var(--text-on-accent); }
+.cv-caption-btn.is-close:hover { background: var(--danger); color: #fff; }
 .fd-app .cv-brand { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-2) 0 var(--space-1); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font: inherit; cursor: pointer; }
 .fd-app .cv-brand:hover { background: var(--surface-raised); }
 .fd-app .cv-layers > section.cv-group:not(.is-min):not(.is-sized) { flex: 1 1 0; min-height: 150px; overflow: hidden; }

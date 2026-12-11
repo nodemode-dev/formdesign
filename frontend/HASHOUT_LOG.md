@@ -2,8 +2,102 @@
 
 Living log for the window. Source files stay comment-free; what they would have said lives here, indexed. Read it before editing `frontend/`.
 
-Current build version: v0.94.0
-Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the launcher code from the address, signs image and font URLs, sends the key on its plain fetches and ignores an answer in the second after the questions change · 2026-11-30 · 0.94.0: menu-bar menus and their submenus open under the bar, at most three quarters of the window tall; a cut-off menu shows a fade and a small pill at its bottom; right-click menus keep under the bar with the same cap and hint; the three browser demos are rebuilt for 0.94.0 · 2026-11-29 · no window change in 0.93.2 (the version string only); the browser demo carries 0.93.2 · no window change in 0.93.1 (the version string only); the three browser demos are rebuilt for 0.93.1 · the token file defines the seven FormVis names it lacked · the three browser demos are rebuilt for 0.93.0 · the program fields for Codex, Cursor and Antigravity · the three browser demos are rebuilt for 0.92.0 · the shared dock is module 2.2.1 · the three browser demos are rebuilt; 2026-11-19 · no window change in 0.90.0 (the version string only) · the shared dock is module 2.2.0 with Antigravity as its fourth agent tab · the terminal panel is the family's shared dock · the window takes the engine's key once and sends it on every write · a reload in development tries the kept key before asking the engine again · Agent Connect says in its own line that the saved agent permission was reset to Ask · AMOLED Black, a true-black theme for OLED screens · 2026-11-13 · keys on Home stay on Home · the window is revealed once the first document state is known · Back in the narrow row, the drop card lights, real demo covers, translated Home · the demos as browser pages that replay the engine · the family Home with a side panel that resizes and collapses · three demos open as new documents · the title bar Claude Code and Terminal buttons light with the dock · the unused two-star make glyph is gone · 2026-11-11 · core toast requests reach the screen · PNG and JPEG export pages count from 1 · 2026-11-10 · Find/Change follows the caret into another story · Publish Online waits for the list · Generate Alt Text shows only the latest answer · the Plugins setup lines quote the folder · each glyph preview font gets its own name · the Adjustments curve keeps drawing when two points share an input · pica lengths with a minus sign or a lone point · z-index on the layer scale, colours on real tokens · ticked stories stay with their own document · Claude Code's context names the open document · the Editor role hides its menus in every language · an empty object style stroke weight keeps the default · Make never reuses a removed file's content · margins and columns come from the page in view · Ctrl+J only on Show Terminal · Play Action works before the Actions panel is shown · every pixel ratio change resizes the canvases · tiles load after a tab change mid-request · a slot preview is never saved over the full story · a closed dropdown leaves nothing behind · Document Setup keeps a per-side bleed · a new animation starts from the preset's defaults · the Story Editor sends whole characters · a dropped Library item lands under the cursor · a cancelled file picker leaves no listener · a Text Options paragraph border draws · the panels follow a new selection or caret · a plug-in's panel title is set as text · copied objects without text paste as themselves · Save As and Open as layout pass the answer on · the Missing Fonts note takes the title as text · copy, cut and paste reach the system clipboard
+Current build version: v0.95.0
+Last updated: 2026-12-11 · 0.95.0: the shared dock 2.3.1 with Grok and Install buttons; Install commands; the applications menu notice and switch; the interface size in Preferences and under View; 26 themes with FORM-DARK, a true black AMOLED and readable text on the accent; the version in About; AMOLED Black translated; the three browser demos are rebuilt for 0.95.0 · 2026-12-09 · after 0.94.0: the window claims its key with the launcher code from the address, signs image and font URLs, sends the key on its plain fetches and ignores an answer in the second after the questions change · 2026-11-30 · 0.94.0: menu-bar menus and their submenus open under the bar, at most three quarters of the window tall; a cut-off menu shows a fade and a small pill at its bottom; right-click menus keep under the bar with the same cap and hint; the three browser demos are rebuilt for 0.94.0 · 2026-11-29 · no window change in 0.93.2 (the version string only); the browser demo carries 0.93.2 · no window change in 0.93.1 (the version string only); the three browser demos are rebuilt for 0.93.1 · the token file defines the seven FormVis names it lacked · the three browser demos are rebuilt for 0.93.0 · the program fields for Codex, Cursor and Antigravity · the three browser demos are rebuilt for 0.92.0 · the shared dock is module 2.2.1 · the three browser demos are rebuilt; 2026-11-19 · no window change in 0.90.0 (the version string only) · the shared dock is module 2.2.0 with Antigravity as its fourth agent tab · the terminal panel is the family's shared dock · the window takes the engine's key once and sends it on every write · a reload in development tries the kept key before asking the engine again · Agent Connect says in its own line that the saved agent permission was reset to Ask · AMOLED Black, a true-black theme for OLED screens · 2026-11-13 · keys on Home stay on Home · the window is revealed once the first document state is known · Back in the narrow row, the drop card lights, real demo covers, translated Home · the demos as browser pages that replay the engine · the family Home with a side panel that resizes and collapses · three demos open as new documents · the title bar Claude Code and Terminal buttons light with the dock · the unused two-star make glyph is gone · 2026-11-11 · core toast requests reach the screen · PNG and JPEG export pages count from 1 · 2026-11-10 · Find/Change follows the caret into another story · Publish Online waits for the list · Generate Alt Text shows only the latest answer · the Plugins setup lines quote the folder · each glyph preview font gets its own name · the Adjustments curve keeps drawing when two points share an input · pica lengths with a minus sign or a lone point · z-index on the layer scale, colours on real tokens · ticked stories stay with their own document · Claude Code's context names the open document · the Editor role hides its menus in every language · an empty object style stroke weight keeps the default · Make never reuses a removed file's content · margins and columns come from the page in view · Ctrl+J only on Show Terminal · Play Action works before the Actions panel is shown · every pixel ratio change resizes the canvases · tiles load after a tab change mid-request · a slot preview is never saved over the full story · a closed dropdown leaves nothing behind · Document Setup keeps a per-side bleed · a new animation starts from the preset's defaults · the Story Editor sends whole characters · a dropped Library item lands under the cursor · a cancelled file picker leaves no listener · a Text Options paragraph border draws · the panels follow a new selection or caret · a plug-in's panel title is set as text · copied objects without text paste as themselves · Save As and Open as layout pass the answer on · the Missing Fonts note takes the title as text · copy, cut and paste reach the system clipboard
+
+---
+
+## v0.95.0 · small fixes: AMOLED Black translated, an unused import (2026-12-11)
+
+- refers-to: src/ui/i18n/keys.json and every table ("AMOLED Black"); ../setup/claude_launch.py (imports)
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+The AMOLED Black theme's name was never in keys.json, so no table translated it and the swatch's title stayed English in every language; it now has a row in all 23 tables. `setup/claude_launch.py` imported `shutil` without using it. keys.json has drifted from what `./formdesign i18n keys` collects (it misses group notes and drops strings it cannot see); that is in the sprint's bug log rather than fixed here.
+
+---
+
+## v0.95.0 · the version in Preferences, About FormDesign (2026-12-11)
+
+- refers-to: src/features/document/prefs.ts :: aboutGroup; src/styles/document.css (.fd-pr-version)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Help > About FormDesign already said the version in its notice; Preferences > General > About FormDesign now shows "FormDesign <VERSION>" (from `version.ts`, so every release bump moves it) under its heading, above the licence texts. Home's side panel already carried the family header FormDeck has (the FormDesign mark, its name and "by nodemode.ai"), so Home is unchanged.
+
+---
+
+## v0.95.0 · 26 themes with FORM-DARK, a true black AMOLED, readable text on the accent (2026-12-11)
+
+- refers-to: src/ui/themes.ts :: ThemeProfile.retired, THEMES (form-dark, amoled, paper, mist, sage, blossom; eight retired), DEFAULT_THEME, DEFAULT_ACCENT, PREVIOUS_THEME, PREVIOUS_ACCENT, accentInk, readChoice, applyTheme, themeSwatchesHtml; index.html (the boot script); src/styles/tokens.css (--text-on-accent); src/styles/panels.css (.cv-dock-marker::after, the tab-target label); src/styles/shell.css (.cv-vtl-clip); src/styles/formdesign.css (.cv-caption-btn.is-close:hover); src/features/document/prefs.ts :: ACCENTS, interfaceGroups, sync; src/ui/i18n/keys.json and every table (five rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+**The set.** The picker offers exactly 26 themes, 13 of them light. FormDesign's own 13 (90s, Duck, the four Pro greys, Classic, Solarized Dark, Adwaita Light and Dark, Breeze Dark, Soft Light and Dark) stay; the family set fills the rest with FORM-DARK first, Studio Dark, NodeMode Dark, Light, GitHub Dark, Midnight Blue, Forest, Sand, AMOLED Black and the new Paper, Mist, Sage and Blossom (all light). The family dark themes past those (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast) are marked `retired`: the picker leaves them out, but they still apply, in the bundle and in the boot script, for anyone who has one saved. Graphite, Dusk, Fjord, Aurora and Cocoa were not added. FORM-DARK carries the greys AMOLED Black had until now (raised panels #141414); AMOLED Black is now #000000 for every background, panel and field (`--bg-tertiary` too), with #1f1f1f and #333333 lines.
+
+**Defaults.** A person with no saved appearance gets FORM-DARK and `#ff6fae`, FormDesign's hue, which is also the first accent swatch. A saved record keeps exactly what it showed: generation 3 and 2 records fall back to the defaults before 0.95.0 (Studio Dark and `#f97316`, `PREVIOUS_THEME` and `PREVIOUS_ACCENT`) for any value they lack, and a generation 2 lavender still becomes orange. No storage key or generation changed. The inline boot script follows the same rules before the first paint. The Theme note names FORM-DARK as the family's own.
+
+**Text on the accent.** `accentInk()` picks black or white by contrast for the accent, written as `--accent-contrast` by `applyTheme` and by the boot script (FormDesign already used `--accent-ink` for accent-tinted text). `--text-on-accent` now reads it, so primary buttons, highlighted menu rows, the Preferences rail tab, the timeline clip and the dock's drop labels are readable on a light accent such as the new pink (black text) and keep white on a dark one. The window close button's red hover keeps white, since it is not the accent.
+
+---
+
+## v0.95.0 · Interface Size in Preferences and under View (2026-12-11)
+
+- refers-to: src/features/document/prefs.ts :: scaleSeg, scaleCustom, scaleGroup, showScale, sync, open; src/ui/shell.ts :: ui.scale.in, ui.scale.out, ui.scale.reset, uiMenu (View); src/styles/document.css (.fd-pr-scale); src/ui/i18n/keys.json and every table (three rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Preferences > Interface has Interface Size: the presets 75, 90, 100, 110, 125 and 150% as a segmented control and a Custom percentage (50 to 200; out-of-range values are clamped by `setScale`, anything else puts the shown value back). Opening Preferences asks the shell for the kept value (`syncScale`), and the group follows `formai:ui-scale` from wherever the size changes. View > Interface Size holds Zoom In, Zoom Out (10% steps, greyed at the ends) and Actual Size (ticked at 100%); the palette finds them under that path. Ctrl or Cmd with `=`, `-` and `0` (and `1`) already zoom the page on the canvas, so `scaleChord` is not bound and the interface size items carry no keys. The new sentences are translated in the 23 tables; Zoom In, Zoom Out, Actual Size and Custom already were.
+
+---
+
+## v0.95.0 · the family's interface scale, booted before the first frame (2026-12-11)
+
+- refers-to: src/ui/ui-scale.ts (new, the family's copy); src/main.ts (bootScale first)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+`ui-scale.ts` is the family's module unchanged: presets 75 to 150%, a custom 50 to 200%, saved as `formai.uiScale`. In the desktop app it calls the shell's `ui_scale_set` (page zoom, kept by the shell); in a browser tab it sets CSS `zoom` on the root. `main.ts` imports it first and calls `bootScale()` before anything else runs, in the same task as the window's modules, so a browser tab is zoomed before its first paint; the desktop shell has already applied its zoom as the page started. FormDesign had no interface scale of its own, so nothing is carried over.
+
+---
+
+## v0.95.0 · the applications menu notice and switch (2026-12-11)
+
+- refers-to: src/ui/desktop-entry.ts (new: entryStatus, setEntry, announceEntry); src/ui/toast.ts :: toast (action); src/styles/panels.css (.cv-toast-act); src/app.ts :: startApp; src/features/document/prefs.ts :: menuEntryGroup; src/ui/i18n/keys.json and every table (six rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Once the window is revealed, `announceEntry` asks the shell `desktop_entry_status` (only inside Tauri; in a browser it does nothing) and, when the outcome is `added`, shows one notice through the existing toast with a Remove button; `sessionStorage` keeps it to once per run of the window. `toast` takes an optional action: the notice then holds the text and a `cv-btn`, stays 15 s, and the button removes the notice and runs the action. Remove calls `desktop_entry_set(false)` and says whether it worked. Preferences > Interface has an Applications menu group with "Add to the applications menu (AppImage)", hidden unless the shell says it runs from an AppImage; its box reflects and changes the setting. The notice says "in Preferences", the dialog's name in FormDesign. All six new sentences are translated in the 23 tables.
+
+---
+
+## v0.95.0 · Install buttons and Install commands (2026-12-11)
+
+- refers-to: src/dock-adapter.ts :: formdesignDock (install); src/features/agent-dock.ts :: INSTALLS, installTerminal; src/ui/i18n/keys.json and every table (five "Install <Program>" rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+The adapter gives the dock 2.3 `install(kind, {cols, rows})`, which posts `/api/agents/programs/install` and returns the tab's record, so a missing program's More agents row and Claude Code's not-installed note show an Install button; one click runs the maker's installer in a dock tab with the command shown, and the dock opens the program when the tab ends and it is found. The command catalogue has Install Claude Code, Codex, Cursor, Antigravity and Grok (`ui.agents.install.<kind>`, marked risky), which open the dock and call `Dock.install`. The five labels are translated in all 23 tables.
+
+---
+
+## v0.95.0 · Grok in the dock (2026-12-11)
+
+- refers-to: src/dock-adapter.ts :: OwnKind, KINDS, NAMES, record, formdesignDock (tabs, agentStatus); src/features/agent-dock.ts (Dock<OwnKind>); src/features/document/prefs.ts :: claudeSection (grokBin); src/ui/i18n/keys.json and every table ("Grok program")
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+The adapter's own kinds are `OwnKind = 'antigravity' | 'grok'`: `grok` is listed in `tabs().builtin`, named Grok in tab titles, and reported by `agentStatus()` from the engine's five programs. Preferences > Agents has a Grok program field beside the other four, translated in all 23 tables. Agent Connect's Set up buttons stay with the four programs `agents install` writes for.
+
+---
+
+## v0.95.0 · the shared dock is module 2.3.1 (2026-12-11)
+
+- refers-to: src/dock/ (every file, from the family's reference copy); ../setup/agents.py :: DOCK; ../agents/manifest.json (dock.tabs)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Every file of `src/dock/`, `MANIFEST.json` and `CONTRACT.md` included, is the family's module 2.3.1 unchanged. 2.3.0 adds Grok as a further program the adapter may offer, an Install button in a missing program's More agents row and in Claude Code's not-installed note when the adapter gives `install`, and Claude Code as the tab the dock opens on when it has none and Chat was not the last tab shown. 2.3.1 gives both Install buttons the adapter's base button class too, so they draw as `cv-btn cv-btn-primary`. An adapter written for 2.2.x compiles unchanged. FormDesign does not translate the module's own sentences, so its language tables gain none. `DOCK.tabs` in `setup/agents.py`, and so `agents/manifest.json`, lists `grok`; the adapter and the engine offer it in the next entries.
 
 ---
 

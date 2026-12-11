@@ -406,7 +406,7 @@ html.is-native-canvas, .is-native-canvas .cv-stage-col { background: transparent
 .cv-vtl-lanes { position: relative; overflow: auto; }
 .cv-vtl-ruler { display: block; position: sticky; top: 0; z-index: var(--z-raised); background: var(--bg-secondary); cursor: ew-resize; touch-action: none; }
 .cv-vtl-rows { position: relative; }
-.cv-vtl-clip { position: absolute; left: 0; top: 0; height: 24px; display: flex; align-items: center; border-radius: 5px; background: var(--accent-color, #7c5cff); color: #fff; cursor: grab; touch-action: none; overflow: hidden; }
+.cv-vtl-clip { position: absolute; left: 0; top: 0; height: 24px; display: flex; align-items: center; border-radius: 5px; background: var(--accent-color, #7c5cff); color: var(--text-on-accent); cursor: grab; touch-action: none; overflow: hidden; }
 .cv-vtl-clip-name { flex: 1; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .cv-vtl-trim { width: 6px; align-self: stretch; cursor: ew-resize; background: rgba(0, 0, 0, 0.2); }
 .cv-vtl-playhead { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--accent-color, #7c5cff); pointer-events: none; z-index: var(--z-selected); }

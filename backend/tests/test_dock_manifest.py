@@ -46,7 +46,7 @@ def test_the_check_names_the_shared_finder_edited_in_place_or_missing(tmp_path, 
 
 def test_the_shared_finder_imports_nothing_from_the_app():
     imports = set(re.findall(r"^\s*(?:from|import)\s+([\w.]+)", (REPO / LOOKUP).read_text(encoding="utf-8"), re.M))
-    assert imports == {"__future__", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
+    assert imports == {"__future__", "ctypes", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
 
 
 def test_the_shared_dock_files_match_their_manifest():
@@ -78,7 +78,7 @@ def test_sync_check_passes_on_the_committed_folder_and_the_manifest_names_the_do
     r = subprocess.run([sys.executable, str(REPO / "setup" / "agents.py"), "sync", "--check"], capture_output=True, text=True, cwd=str(REPO))
     assert r.returncode == 0, r.stdout + r.stderr
     doc = json.loads((REPO / "agents" / "manifest.json").read_text(encoding="utf-8"))
-    assert doc["dock"] == {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude", "codex", "cursor", "antigravity"]}
+    assert doc["dock"] == {"present": True, "positions": ["bottom", "right"], "tabs": ["chat", "terminal", "claude", "codex", "cursor", "antigravity", "grok"]}
 
 
 def test_nothing_in_the_shared_folder_imports_from_the_app():

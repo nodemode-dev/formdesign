@@ -4,8 +4,11 @@ import { thirdPartyNotices } from '../notices';
 import { confirmAction, Dialog } from '../../ui/dialogs';
 import { el, q, setChecked, setClass, setHidden, setText, setTitle, setValue } from '../../ui/dom';
 import { icon } from '../../ui/icons';
-import { readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
+import { VERSION } from '../../version';
+import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
+import { entryStatus, setEntry } from '../../ui/desktop-entry';
 import { toast } from '../../ui/toast';
+import { readScale, setScale, syncScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from '../../ui/ui-scale';
 import { isLang, language, languages, setLanguage } from '../../ui/i18n';
 import { copyText, Seg } from './form';
 import { docIcon } from './icons';
@@ -26,7 +29,7 @@ const KEY_PREFIX = 'formdesign.';
 const THEME_KEY = 'nodemode_ui_settings';
 
 const ACCENTS: Array<{ hex: string; name: string }> = [
-  { hex: '#f97316', name: 'Orange' }, { hex: '#aba0d3', name: 'Lavender' }, { hex: '#3b82f6', name: 'Blue' },
+  { hex: DEFAULT_ACCENT, name: 'FormDesign' }, { hex: '#f97316', name: 'Orange' }, { hex: '#aba0d3', name: 'Lavender' }, { hex: '#3b82f6', name: 'Blue' },
   { hex: '#06b6d4', name: 'Cyan' }, { hex: '#10b981', name: 'Green' }, { hex: '#eab308', name: 'Gold' },
   { hex: '#ef4444', name: 'Red' }, { hex: '#ec4899', name: 'Pink' }, { hex: '#a855f7', name: 'Purple' },
 ];
@@ -53,6 +56,8 @@ export class PreferencesDialog {
   private readonly intensityOut = el('<span class="fd-pr-pct"></span>');
   private readonly units = new Seg<Unit>(UNITS.map((u) => ({ value: u, label: u, title: UNIT_NAMES[u] })), 'pt');
   private readonly unitName = el('<p class="cv-note"></p>');
+  private readonly scaleSeg = new Seg<string>(UI_SCALE_PRESETS.map((p) => ({ value: String(p), label: `${Math.round(p * 100)}%` })), '1');
+  private readonly scaleCustom = el<HTMLInputElement>('<input class="cv-input" type="number" min="50" max="200" step="5" aria-label="Custom interface size in percent">');
   private readonly endpoint = el('<code class="fd-pr-code"></code>');
   private readonly mcpState = el('<span class="fd-pr-state"></span>');
   private readonly agentsOn = el<HTMLInputElement>('<input type="checkbox" checked>');
@@ -112,6 +117,7 @@ export class PreferencesDialog {
     void this.loadAgents();
     void this.ai.load();
     void this.loadStorage();
+    void syncScale().then((s) => this.showScale(s));
   }
 
   private add(name: string, ...content: HTMLElement[]): void {
@@ -232,6 +238,9 @@ export class PreferencesDialog {
 
   private aboutGroup(): HTMLElement {
     const g = this.group('About FormDesign', 'FormDesign is Apache-2.0. The licence texts of the software, fonts and data it ships with are below.');
+    const version = el('<p class="fd-pr-version" translate="no"></p>');
+    setText(version, `FormDesign ${VERSION}`);
+    q(g, '.cv-prefs-label').after(version);
     g.append(thirdPartyNotices());
     return g;
   }
@@ -277,7 +286,7 @@ export class PreferencesDialog {
     this.accents.append(customWrap, this.accentHex);
     this.custom.addEventListener('input', () => setAccent(this.custom.value));
     this.intensity.addEventListener('input', () => { setIntensity(Number(this.intensity.value) / 100); setText(this.intensityOut, `${this.intensity.value}%`); });
-    const theme = this.group('Theme', 'The colours of every surface. Studio Dark is the form family’s own.');
+    const theme = this.group('Theme', 'The colours of every surface. FORM-DARK is the form family’s own.');
     theme.appendChild(this.themes);
     const accent = this.group('Accent', 'Marks the active tool, the selection and the chosen items.');
     accent.appendChild(this.accents);
@@ -291,7 +300,47 @@ export class PreferencesDialog {
     pick.value = language();
     pick.addEventListener('change', () => { if (isLang(pick.value)) void setLanguage(pick.value); });
     lang.appendChild(pick);
-    return [theme, accent, inten, lang];
+    return [theme, accent, inten, this.scaleGroup(), lang, this.menuEntryGroup()];
+  }
+
+  private scaleGroup(): HTMLElement {
+    const g = this.group('Interface Size', 'How large menus, panels, dialogs and their text appear. The document’s own zoom is separate.');
+    const row = el('<div class="fd-pr-scale"></div>');
+    const custom = el('<label class="fd-pr-scale-custom"><span>Custom</span></label>');
+    const pct = el('<span class="fd-pr-pct">%</span>');
+    custom.append(this.scaleCustom, pct);
+    row.append(this.scaleSeg.root, custom);
+    g.appendChild(row);
+    this.scaleSeg.onChange = (v) => void setScale(Number(v));
+    this.scaleCustom.addEventListener('change', () => {
+      const n = Number(this.scaleCustom.value);
+      if (Number.isFinite(n) && n > 0) void setScale(n / 100); else this.showScale(readScale());
+    });
+    document.addEventListener(UI_SCALE_EVENT, (e) => this.showScale((e as CustomEvent<{ scale: number }>).detail.scale));
+    return g;
+  }
+
+  private showScale(scale: number): void {
+    this.scaleSeg.set(UI_SCALE_PRESETS.some((p) => p === scale) ? String(scale) : '');
+    setValue(this.scaleCustom, String(Math.round(scale * 100)));
+  }
+
+  private menuEntryGroup(): HTMLElement {
+    const g = this.group('Applications menu', 'Linux only: the AppImage adds FormDesign, with its icon, to your desktop’s applications menu.');
+    const box = el<HTMLInputElement>('<input type="checkbox">');
+    const row = el('<label class="cv-opt"><span>Add to the applications menu (AppImage)</span></label>');
+    row.prepend(box);
+    g.appendChild(row);
+    g.hidden = true;
+    void entryStatus().then((s) => {
+      if (!s?.appimage) return;
+      setChecked(box, s.enabled);
+      setHidden(g, false);
+    });
+    box.addEventListener('change', () => void setEntry(box.checked).then((ok) => {
+      if (!ok) { toast('FormDesign could not change your applications menu.', 'error'); setChecked(box, !box.checked); }
+    }));
+    return g;
   }
 
   private unitsGroups(): HTMLElement[] {
@@ -360,6 +409,7 @@ export class PreferencesDialog {
       ['codexBin', 'Codex program', 'found automatically'],
       ['cursorBin', 'Cursor program', 'found automatically'],
       ['antigravityBin', 'Antigravity program', 'found automatically'],
+      ['grokBin', 'Grok program', 'found automatically'],
       ['claudeFirstMessage', 'Start with message', 'nothing; Claude Code waits for you'],
     ];
     const found = (r: { installed?: boolean; version?: string | null; folder?: string; install?: string; binNote?: string }): string => {
@@ -415,12 +465,13 @@ export class PreferencesDialog {
       setClass(b, 'is-on', on);
     }
     setClass(this.custom.parentElement as HTMLElement, 'is-on', !preset);
-    setValue(this.custom, /^#[0-9a-f]{6}$/i.test(c.accentColor) ? c.accentColor : '#f97316');
+    setValue(this.custom, /^#[0-9a-f]{6}$/i.test(c.accentColor) ? c.accentColor : DEFAULT_ACCENT);
     setText(this.accentHex, c.accentColor.toUpperCase());
     const pct = Math.round((c.intensity ?? 1) * 100);
     setValue(this.intensity, String(pct));
     setText(this.intensityOut, `${pct}%`);
     this.syncUnits(readUnits());
+    this.showScale(readScale());
   }
 
   private async loadAgents(): Promise<void> {
