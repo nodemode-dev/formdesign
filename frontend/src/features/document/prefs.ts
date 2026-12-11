@@ -5,6 +5,7 @@ import { confirmAction, Dialog } from '../../ui/dialogs';
 import { el, q, setChecked, setClass, setHidden, setText, setTitle, setValue } from '../../ui/dom';
 import { icon } from '../../ui/icons';
 import { readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
+import { entryStatus, setEntry } from '../../ui/desktop-entry';
 import { toast } from '../../ui/toast';
 import { isLang, language, languages, setLanguage } from '../../ui/i18n';
 import { copyText, Seg } from './form';
@@ -291,7 +292,25 @@ export class PreferencesDialog {
     pick.value = language();
     pick.addEventListener('change', () => { if (isLang(pick.value)) void setLanguage(pick.value); });
     lang.appendChild(pick);
-    return [theme, accent, inten, lang];
+    return [theme, accent, inten, lang, this.menuEntryGroup()];
+  }
+
+  private menuEntryGroup(): HTMLElement {
+    const g = this.group('Applications menu', 'Linux only: the AppImage adds FormDesign, with its icon, to your desktop’s applications menu.');
+    const box = el<HTMLInputElement>('<input type="checkbox">');
+    const row = el('<label class="cv-opt"><span>Add to the applications menu (AppImage)</span></label>');
+    row.prepend(box);
+    g.appendChild(row);
+    g.hidden = true;
+    void entryStatus().then((s) => {
+      if (!s?.appimage) return;
+      setChecked(box, s.enabled);
+      setHidden(g, false);
+    });
+    box.addEventListener('change', () => void setEntry(box.checked).then((ok) => {
+      if (!ok) { toast('FormDesign could not change your applications menu.', 'error'); setChecked(box, !box.checked); }
+    }));
+    return g;
   }
 
   private unitsGroups(): HTMLElement[] {

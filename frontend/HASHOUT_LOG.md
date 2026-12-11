@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · the applications menu notice and switch (2026-12-11)
+
+- refers-to: src/ui/desktop-entry.ts (new: entryStatus, setEntry, announceEntry); src/ui/toast.ts :: toast (action); src/styles/panels.css (.cv-toast-act); src/app.ts :: startApp; src/features/document/prefs.ts :: menuEntryGroup; src/ui/i18n/keys.json and every table (six rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Once the window is revealed, `announceEntry` asks the shell `desktop_entry_status` (only inside Tauri; in a browser it does nothing) and, when the outcome is `added`, shows one notice through the existing toast with a Remove button; `sessionStorage` keeps it to once per run of the window. `toast` takes an optional action: the notice then holds the text and a `cv-btn`, stays 15 s, and the button removes the notice and runs the action. Remove calls `desktop_entry_set(false)` and says whether it worked. Preferences > Interface has an Applications menu group with "Add to the applications menu (AppImage)", hidden unless the shell says it runs from an AppImage; its box reflects and changes the setting. The notice says "in Preferences", the dialog's name in FormDesign. All six new sentences are translated in the 23 tables.
+
+---
+
 ## v0.95.0 · Install buttons and Install commands (2026-12-11)
 
 - refers-to: src/dock-adapter.ts :: formdesignDock (install); src/features/agent-dock.ts :: INSTALLS, installTerminal; src/ui/i18n/keys.json and every table (five "Install <Program>" rows)

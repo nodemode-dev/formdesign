@@ -4,9 +4,20 @@ const timers = new WeakMap<Element, number>();
 
 /** A notice. The same text already showing is kept where it is and shown for its full time again, rather than stacked
  *  a second time, which would push the others up the screen. */
-export function toast(text: string, kind: 'info' | 'error' = 'info'): void {
+export function toast(text: string, kind: 'info' | 'error' = 'info', action?: { label: string; run: () => void }): void {
   const root = document.getElementById('toast-root');
   if (!root) return;
+  if (action) {
+    const node = el('<div class="cv-toast cv-toast-act" role="status"><span></span><button class="cv-btn" type="button"></button></div>');
+    const button = node.querySelector('button') as HTMLButtonElement;
+    (node.firstElementChild as HTMLElement).textContent = text;
+    button.textContent = action.label;
+    button.addEventListener('click', () => { node.remove(); action.run(); });
+    root.appendChild(node);
+    while (root.children.length > 4) root.firstElementChild?.remove();
+    window.setTimeout(() => node.remove(), 15000);
+    return;
+  }
   const ms = kind === 'error' ? 6000 : 3600, cls = `cv-toast${kind === 'error' ? ' is-error' : ''}`;
   const same = Array.from(root.children).find((n) => n.textContent === text && n.className === cls);
   if (same) {

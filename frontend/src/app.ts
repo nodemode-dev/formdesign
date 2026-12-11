@@ -2,6 +2,7 @@ import { editor } from './editor/editor';
 import { engine } from './engine/client';
 import { FEATURES } from './features';
 import { brandMark } from './ui/brand';
+import { announceEntry } from './ui/desktop-entry';
 import { isMac, mountOnce, q, revealApp } from './ui/dom';
 import { enhanceAllSelects } from './ui/dropdown';
 import { icon } from './ui/icons';
@@ -66,5 +67,5 @@ export function startApp(): void {
   shell.viewport.readBackground();
   void engine.connect();
   const first = new Promise((done) => { const off = editor.on('ready', () => { off(); done(null); }); });
-  void Promise.race([Promise.all([document.fonts.ready, first]), new Promise((done) => setTimeout(done, 2500))]).then(revealApp, revealApp);
+  void Promise.race([Promise.all([document.fonts.ready, first]), new Promise((done) => setTimeout(done, 2500))]).then(revealApp, revealApp).then(announceEntry);
 }
