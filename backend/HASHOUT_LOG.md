@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: /mcp needs the agent key; signed eleme
 
 ---
 
+## v0.95.0 · the Windows shell tab starts a shell that exists (2026-12-11)
+
+- refers-to: app/services/pty.py :: shell_argv
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+On Windows the shell tab runs `COMSPEC` when it names a file that exists, else PowerShell (`powershell.exe`, then `pwsh.exe` on PATH), else `cmd.exe`. It is started with no words of FormDesign's: the tab's folder (the repo, or the data folder when frozen, either of which may hold spaces) is the process's working folder handed to the pseudo console, never a `cd` line or an argument, so cmd.exe parses nothing the app made. Before, an empty or stale `COMSPEC` left the tab dead at once.
+
+---
+
 ## v0.95.0 · no Claude Code start fails on cmd.exe: a note file, short names, files beside the folder, a typed first message (2026-12-11)
 
 - refers-to: app/services/claude_code.py :: FILES, BESIDE, PASTE, revoke, _forget_file, sweep, argv, _private_file, note_file, spaced, beside, windows_words, launch; app/services/pty.py :: Terminals.reuse, create, type_when_ready, paste; app/services/claude_chat.py :: _argv, _launch; ../setup/claude_launch.py :: private_file, main

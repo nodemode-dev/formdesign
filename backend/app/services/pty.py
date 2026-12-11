@@ -35,7 +35,10 @@ def workdir() -> Path:
 
 def shell_argv() -> list[str]:
     if sys.platform == "win32":
-        return [os.environ.get("COMSPEC", "cmd.exe")]
+        comspec = os.environ.get("COMSPEC", "")
+        if comspec and os.path.isfile(comspec):
+            return [comspec]
+        return [shutil.which("powershell.exe") or shutil.which("pwsh.exe") or "cmd.exe"]
     sh = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
     return [sh, "-l"] if Path(sh).name in ("bash", "zsh") else [sh]
 
