@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · the shared dock is module 2.3.1 (2026-12-11)
+
+- refers-to: src/dock/ (every file, from the family's reference copy); ../setup/agents.py :: DOCK; ../agents/manifest.json (dock.tabs)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Every file of `src/dock/`, `MANIFEST.json` and `CONTRACT.md` included, is the family's module 2.3.1 unchanged. 2.3.0 adds Grok as a further program the adapter may offer, an Install button in a missing program's More agents row and in Claude Code's not-installed note when the adapter gives `install`, and Claude Code as the tab the dock opens on when it has none and Chat was not the last tab shown. 2.3.1 gives both Install buttons the adapter's base button class too, so they draw as `cv-btn cv-btn-primary`. An adapter written for 2.2.x compiles unchanged. FormDesign does not translate the module's own sentences, so its language tables gain none. `DOCK.tabs` in `setup/agents.py`, and so `agents/manifest.json`, lists `grok`; the adapter and the engine offer it in the next entries.
+
+---
+
 ## after v0.94.0 · the launcher claim code, signed element URLs and a guarded answer (2026-12-09)
 
 - refers-to: src/engine/window-key.ts (claimCode, loadWindowKey, loadSignKey, signed, canonicalQuery); src/engine/url-sign.ts (new: sha256, hmacSha256, fromBase64Url, hex); src/engine/client.ts :: connect; src/editor/editor.ts :: pageUrl; src/ui/home.ts :: thumb; src/features/glyphs.ts, find.ts, cloud-fonts.ts, claude.ts, animation.ts, document/versions.ts, make/api.ts :: thumbUrl, packImageUrl; src/features/artboards.ts, image-edit.ts, book.ts, plugins.ts; src/dock-adapter.ts :: RISKY_NOTE, ANSWER_GUARD_MS, subscribe, answer, consentAlwaysAll, tourAskBody; tests/window/test_window.py
