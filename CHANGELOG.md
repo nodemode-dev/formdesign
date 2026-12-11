@@ -2,6 +2,15 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.95.1 · 2026-12-11
+
+Fixed
+
+- In a browser tab at 125% or 150% interface size, menu-bar menus open right under their titles, submenus such as View > Interface Size open beside their row or flip to its left and stay inside the window, and right-click menus keep the pointer at their corner. The desktop app and 100% are unchanged.
+- In a browser tab at 125% or 150% interface size, the title bar folds its zoom buttons, the Make label and then undo and redo at the same widths as the desktop app, so the File to Help menu titles are no longer drawn under the title bar's tools.
+- `./formdesign i18n keys` collects every string the window shows that its tables translate (Preferences group notes, the applications menu sentences, the dock's labels and sentences, toast pairs, dialog titles), so regenerating keys.json no longer drops any. 82 strings that showed in English in every language (Agent access, Unsaved Changes, the dock's guide, permission questions and status words, and others) are now translated in all 23 languages, and `./formdesign i18n check` counts the strings the source really has.
+- The three browser demos are rebuilt with this version.
+
 ## 0.95.0 · 2026-12-11
 
 Added
