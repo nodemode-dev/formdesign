@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: /mcp needs the agent key; signed eleme
 
 ---
 
+## v0.95.0 · Chat hands the person's message to Claude Code on standard input (2026-12-11)
+
+- refers-to: app/services/claude_chat.py :: _argv, _launch, _hand, _run; tests/test_reported_fixes.py (the new _argv signature)
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+Chat's message (with the document context) was the last word of `claude -p ... -- <text>`, so on Windows any parenthesis, ampersand or percent sign in it made cmd.exe refuse the start of `claude.cmd`, and everywhere it was visible to any process that lists command lines. `claude -p` with no prompt word reads the prompt from standard input: the process now starts with `stdin=PIPE` and `_hand` writes the text (UTF-8) from a small thread and closes the pipe, so a long message cannot block the reader of the stream. The command line holds only FormDesign's own words, which take the note-file route of the entry above when refused.
+
+---
+
 ## v0.95.0 · the Windows shell tab starts a shell that exists (2026-12-11)
 
 - refers-to: app/services/pty.py :: shell_argv
