@@ -2,6 +2,31 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.95.0 · 2026-12-11
+
+Added
+
+- Grok is the fifth agent program: when xAI's `grok` (Grok Build) is on your computer it gets a tab in the terminal dock beside Claude Code, Codex, Cursor and Antigravity, connected to FormDesign's tools through its own `.mcp.json`, and Preferences > Agents has a Grok program field.
+- Install buttons: a program that is not on your computer gets an Install button in the dock's More agents menu (and Claude Code's not-installed note gets one too). One click runs its maker's official installer in a dock tab, with the command shown; when it finishes, FormDesign looks for the program again and opens it. The command palette has Install Claude Code, Codex, Cursor, Antigravity and Grok.
+- The dock opens on Claude Code when it has no tab and Claude Code is installed (the shared dock 2.3.1).
+- Interface size: Preferences > Interface has Interface Size with 75, 90, 100, 110, 125 and 150% and a custom size from 50 to 200%, and View > Interface Size has Zoom In, Zoom Out and Actual Size. The desktop app uses the window's page zoom, so text stays sharp, and applies the size before the window shows. Ctrl or Cmd with `+`, `-` and `0` keep zooming the page on the canvas.
+- 26 themes, 13 of them light: FORM-DARK (the form family's own) and the new Paper, Mist, Sage and Blossom join the set, beside FormDesign's own themes. New users start with FORM-DARK and FormDesign's pink accent (`#ff6fae`, also the first accent swatch). If you already chose a theme and an accent, they stay exactly as they are and you can switch at any time. Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green and High Contrast leave the picker but keep working for anyone who has one chosen.
+- Text on the accent colour (primary buttons, highlighted menu rows, selected tabs) turns black or white by contrast, so it stays readable with a light accent.
+- On Linux the AppImage adds FormDesign, with its icon, to your applications menu the first time it starts, and keeps the entry pointing at the file when you move it. A notice says so and offers Remove; Preferences > Interface has "Add to the applications menu (AppImage)" to turn it off at any time. deb, rpm and Flatpak installs are not affected.
+- Preferences > General > About FormDesign shows the version.
+
+Fixed
+
+- Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMDESIGN_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+- On Windows, a Claude Code tab, Chat and `./formdesign claude` no longer fail to start when Claude Code is installed through npm: FormDesign's note to Claude Code and the connection settings go in private files, spaced folders are given by their short names, and a first message the command line would refuse is typed into the tab once it is ready.
+- Chat sends your message to Claude Code on standard input, never on the command line, so no character in it can stop the start on Windows.
+- On Windows the terminal tab starts your shell (or PowerShell when COMSPEC names no program) in its folder, with no words for cmd.exe to read.
+- The Windows installer stops a running FormDesign engine and layout core before it replaces or removes files, so an update or uninstall no longer stops on a file in use.
+- AMOLED Black is true black on every surface; the greys it had are now FORM-DARK.
+- The AMOLED Black theme's name is translated.
+- The agent finder is version 1.2.0 (Grok, install lines, short names for spaced paths on Windows).
+- The three browser demos are rebuilt with this version.
+
 ## 0.94.0 · 2026-11-30
 
 - Menus from the menu bar always open just under it and are at most three quarters of the window tall; what does not fit scrolls. Before, a menu taller than the room under the bar was moved up over File, Edit and the rest of the bar. Their submenus keep under the bar too.
