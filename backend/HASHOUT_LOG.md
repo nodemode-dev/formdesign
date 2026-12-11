@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: /mcp needs the agent key; signed eleme
 
 ---
 
+## v0.95.0 · no Claude Code start fails on cmd.exe: a note file, short names, files beside the folder, a typed first message (2026-12-11)
+
+- refers-to: app/services/claude_code.py :: FILES, BESIDE, PASTE, revoke, _forget_file, sweep, argv, _private_file, note_file, spaced, beside, windows_words, launch; app/services/pty.py :: Terminals.reuse, create, type_when_ready, paste; app/services/claude_chat.py :: _argv, _launch; ../setup/claude_launch.py :: private_file, main
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+On Windows Claude Code installed by npm is `claude.cmd`, which the finder starts through `cmd.exe /c` only when no word holds a character the interpreter acts on. FormDesign's note to Claude Code, the dock's first message (it carries the document context in parentheses) and a spaced data folder made it refuse the start. The tab now follows formpdf: the plain words first; when they are refused on Windows, the note goes into a private file (`AgentTokens/note-*.txt`, 0600) passed with `--append-system-prompt-file`, the program, the MCP settings file and the note take their short names, and when a space still remains both files are copied 0600 into `.formdesign-tab` inside the working folder and passed by relative path. If only the first message is still refused, the tab starts without it and `type_when_ready` types it as a bracketed paste once the tab's output has been still for 1.5 s (at most 45 s, only while the same run is alive). A message sent to a running Claude Code tab is a bracketed paste too, so its own line breaks do not send it early. Every file belongs to the tab's token: `revoke` removes them (and the folder when empty) when the tab closes or fails to start, the settings copies go with the settings file once the tab has used its token, and `sweep` clears stale note files at start. Chat's `claude -p` takes the same note route. `./formdesign claude` (`setup/claude_launch.py`) passed its MCP settings as inline JSON and its note, which has parentheses, as words; both now go in private temporary files (`--mcp-config FILE`, `--append-system-prompt-file FILE`), removed when Claude Code ends, so the finder can start `claude.cmd` with short names. Codex, Cursor, Antigravity and Grok tabs are started with the program path alone.
+
+---
+
 ## v0.95.0 · Grok is the fifth agent program (2026-12-11)
 
 - refers-to: app/services/pty.py :: PRESETS, Terminals.create; app/services/agent_programs.py :: tab_file, write_tab_entry, remove_tab_entry, launch; app/services/agents.py :: OWN_TABS, PATHS, LATER; app/services/claude_code.py :: OVERRIDES, PATHS; tests/test_dock_manifest.py, tests/test_dock_contract.py (five programs)

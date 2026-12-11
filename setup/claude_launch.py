@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTE = ("You are Claude Code with FormDesign's tools (the formdesign MCP server). Work on the document open in FormDesign: "
@@ -18,6 +19,14 @@ def config() -> str:
     return json.dumps({"mcpServers": {"formdesign": server}})
 
 
+def private_file(text: str, suffix: str) -> str:
+    fd, path = tempfile.mkstemp(prefix="formdesign-claude-", suffix=suffix)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+    return path
+
+
 def main(argv: list[str]) -> int:
     sys.path.insert(0, os.path.join(ROOT, "backend", "app", "services"))
     import agent_lookup
@@ -28,8 +37,21 @@ def main(argv: list[str]) -> int:
     if "--print-config" in argv:
         print(config())
         return 0
-    cmd = [found.path, "--mcp-config", config(), "--allowedTools", "mcp__formdesign", "--append-system-prompt", NOTE, *argv]
-    return subprocess.call(agent_lookup.start_argv(cmd), cwd=os.environ.get("FORMDESIGN_CWD") or ROOT, env=agent_lookup.child_env(found.path))
+    settings, note = private_file(config(), ".json"), private_file(NOTE, ".txt")
+    try:
+        cmd = [found.path, "--mcp-config", settings, "--allowedTools", "mcp__formdesign", "--append-system-prompt-file", note, *argv]
+        try:
+            cmd = agent_lookup.start_argv(cmd)
+        except agent_lookup.CommandLineRefused as exc:
+            print(f"[formdesign] {exc}", file=sys.stderr)
+            return 1
+        return subprocess.call(cmd, cwd=os.environ.get("FORMDESIGN_CWD") or ROOT, env=agent_lookup.child_env(found.path))
+    finally:
+        for path in (settings, note):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

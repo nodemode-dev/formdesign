@@ -11,7 +11,7 @@ from typing import Any
 
 from app.core import config
 from app.engine.core import core
-from app.services import claude_code
+from app.services import agent_lookup, claude_code
 
 NOTE = (claude_code.NOTE + " You are answering in FormDesign's Claude Code panel, which shows Markdown to people who may never have used a terminal: "
         "write short paragraphs, use **bold** for panel and setting names and a bulleted list when you changed several things, avoid tables and long code blocks, "
@@ -87,12 +87,22 @@ def _usage_of(u: dict) -> tuple[int, int]:
     return context, int(u.get("output_tokens") or 0)
 
 
-def _argv(path: str, text: str, session: str | None, mcp_file: str) -> list[str]:
+def _argv(path: str, text: str, session: str | None, mcp_file: str, note: str | None = None) -> list[str]:
     cmd = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-           "--mcp-config", mcp_file, "--allowedTools", "mcp__formdesign_tab", "--append-system-prompt", NOTE]
+           "--mcp-config", mcp_file, "--allowedTools", "mcp__formdesign_tab"] + (["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE])
     if session:
         cmd += ["--resume", session]
     return claude_code.wrap(cmd + ["--", text])
+
+
+def _launch(path: str, text: str, session: str | None, mcp_file: str, token: str, folder: str) -> list[str]:
+    try:
+        return _argv(path, text, session, mcp_file)
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    path, mcp_file, note = claude_code.windows_words(path, mcp_file, token, Path(folder), NOTE)
+    return _argv(path, text, session, mcp_file, note)
 
 
 def _run(text: str, path: str, folder: str) -> None:
@@ -106,7 +116,7 @@ def _run(text: str, path: str, folder: str) -> None:
     token = ""
     try:
         token, mcp_file = claude_code.issue()
-        proc = subprocess.Popen(_argv(path, text, STATE["session"], mcp_file), cwd=folder, env=claude_code.child_env(path), stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(_launch(path, text, STATE["session"], mcp_file, token, folder), cwd=folder, env=claude_code.child_env(path), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, encoding="utf-8", errors="replace")
         STATE["proc"] = proc
 

@@ -163,9 +163,7 @@ class Terminals:
     async def reuse(self, preset: str, prompt: str | None) -> Session | None:
         s = self.live(preset)
         if s is not None and prompt:
-            s.write(prompt.encode("utf-8"))
-            await asyncio.sleep(0.05)
-            s.write(b"\r")
+            await self.paste(s, prompt)
         return s
 
     async def create(self, preset: str, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> Session:
@@ -176,13 +174,13 @@ class Terminals:
             raise ValueError(f"unknown preset `{preset}`")
         env, cwd = environment(), str(workdir())
         title = spec["label"]
-        token = ""
+        token, later = "", None
         if spec["cmd"] is None:
             argv = shell_argv()
             title = "Terminal"
         elif preset == "claude":
             title = "Claude Code (from Chat)" if resume else "Claude Code"
-            from app.services import agent_lookup, claude_code
+            from app.services import claude_code
             found = await asyncio.to_thread(claude_code.info, True)
             if not found["installed"]:
                 raise ValueError(found["said"])
@@ -195,8 +193,8 @@ class Terminals:
             except claude_code.ClaudeError as exc:
                 raise ValueError(str(exc)) from None
             try:
-                argv = claude_code.argv(found["path"], mcp_file, prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
-            except agent_lookup.CommandLineRefused as exc:
+                argv, later = claude_code.launch(found["path"], mcp_file, token, Path(cwd), prompt or claude_code.prefs().get("claudeFirstMessage") or None, resume)
+            except OSError as exc:
                 claude_code.revoke(token)
                 raise ValueError(str(exc)) from None
             env = claude_code.child_env(found["path"])
@@ -220,7 +218,27 @@ class Terminals:
                 done()
             raise ValueError(f"{title} cannot start in {cwd}: {e.strerror or e}") from None
         self.sessions[sid] = s
+        if later:
+            asyncio.get_running_loop().create_task(self.type_when_ready(s, later))
         return s
+
+    async def type_when_ready(self, s: Session, text: str, limit: float = 45.0) -> None:
+        gen, waited, still, seen = s.gen, 0.0, 0.0, b""
+        while s.alive and s.gen == gen and waited < limit:
+            await asyncio.sleep(0.3)
+            waited += 0.3
+            now = bytes(s.buffer[-2000:])
+            still = still + 0.3 if now and now == seen else 0.0
+            seen = now
+            if still >= 1.5:
+                await self.paste(s, text)
+                return
+
+    async def paste(self, s: Session, text: str) -> None:
+        from app.services import claude_code
+        s.write((claude_code.PASTE[0] + text + claude_code.PASTE[1]).encode("utf-8"))
+        await asyncio.sleep(0.05)
+        s.write(b"\r")
 
     def _start(self, s: Session, loop: asyncio.AbstractEventLoop) -> None:
         if sys.platform == "win32":

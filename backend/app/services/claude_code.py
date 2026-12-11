@@ -18,6 +18,9 @@ OLD_MCP_FILE = config.DATA_DIR / "claude-mcp.json"
 TOKEN_DIR = config.DATA_DIR / "AgentTokens"
 TOKENS: dict[str, Path | None] = {}
 KINDS: dict[str, str] = {}
+FILES: dict[str, list[Path]] = {}
+BESIDE = ".formdesign-tab"
+PASTE = ("\x1b[200~", "\x1b[201~")
 TOKEN_VAR = "FORMDESIGN_INAPP_TOKEN"
 PATHS = ("claudeBin", "codexBin", "cursorBin", "antigravityBin", "grokBin")
 FIELDS = PATHS + ("claudeFolder", "claudeFirstMessage")
@@ -157,8 +160,13 @@ def issue_for(kind: str) -> str:
 def revoke(token: str) -> None:
     path = TOKENS.pop(token, None)
     KINDS.pop(token, None)
-    if path is not None:
-        path.unlink(missing_ok=True)
+    for gone in ([path] if path is not None else []) + FILES.pop(token, []):
+        try:
+            gone.unlink()
+            if gone.parent.name == BESIDE:
+                gone.parent.rmdir()
+        except OSError:
+            pass
 
 
 def is_inapp(value) -> bool:
@@ -176,10 +184,11 @@ def _forget_file(token: str) -> None:
     if path is None:
         return
     TOKENS[token] = None
-    try:
-        path.unlink()
-    except OSError:
-        pass
+    for gone in [path] + [f for f in FILES.get(token, []) if f.suffix == ".json"]:
+        try:
+            gone.unlink()
+        except OSError:
+            pass
 
 
 def inapp_kind(value) -> str | None:
@@ -194,7 +203,7 @@ def inapp_kind(value) -> str | None:
 def sweep() -> None:
     OLD_MCP_FILE.unlink(missing_ok=True)
     try:
-        for f in TOKEN_DIR.glob("mcp-*.json"):
+        for f in [*TOKEN_DIR.glob("mcp-*.json"), *TOKEN_DIR.glob("note-*.txt")]:
             f.unlink(missing_ok=True)
     except OSError:
         pass
@@ -214,13 +223,64 @@ def wrap(cmd: list[str]) -> list[str]:
     return agent_lookup.start_argv(cmd)
 
 
-def argv(path: str, mcp_file: str, prompt: str | None = None, resume: str | None = None) -> list[str]:
-    cmd = [path, "--mcp-config", mcp_file, "--allowedTools", "mcp__formdesign_tab", "--append-system-prompt", NOTE]
+def argv(path: str, mcp_file: str, prompt: str | None = None, resume: str | None = None, note: str | None = None) -> list[str]:
+    cmd = [path, "--mcp-config", mcp_file, "--allowedTools", "mcp__formdesign_tab"] + (["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE])
     if resume:
         cmd += ["--resume", resume]
     if prompt:
         cmd += ["--", prompt]
     return wrap(cmd)
+
+
+def _private_file(path: Path, text: str) -> Path:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+def note_file(token: str, text: str = NOTE) -> str:
+    TOKEN_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = _private_file(TOKEN_DIR / f"note-{secrets.token_hex(8)}.txt", text)
+    FILES.setdefault(token, []).append(path)
+    return str(path)
+
+
+def spaced(word: str) -> bool:
+    return any(c in word for c in " \t")
+
+
+def beside(folder: Path, token: str, *paths: str) -> list[str]:
+    home = folder / BESIDE
+    home.mkdir(mode=0o700, exist_ok=True)
+    out = []
+    for path in paths:
+        copy = _private_file(home / f"{secrets.token_hex(8)}{Path(path).suffix}", Path(path).read_text(encoding="utf-8"))
+        FILES.setdefault(token, []).append(copy)
+        out.append(os.path.join(BESIDE, copy.name))
+    return out
+
+
+def windows_words(path: str, mcp_file: str, token: str, folder: Path, text: str = NOTE) -> tuple[str, str, str]:
+    note = note_file(token, text)
+    path, mcp_file, note = agent_lookup.short_name(path), agent_lookup.short_name(mcp_file), agent_lookup.short_name(note)
+    if spaced(mcp_file) or spaced(note):
+        mcp_file, note = beside(folder, token, mcp_file, note)
+    return path, mcp_file, note
+
+
+def launch(path: str, mcp_file: str, token: str, folder: Path, prompt: str | None = None, resume: str | None = None) -> tuple[list[str], str | None]:
+    try:
+        return argv(path, mcp_file, prompt, resume), None
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    path, mcp_file, note = windows_words(path, mcp_file, token, folder)
+    try:
+        return argv(path, mcp_file, prompt, resume, note), None
+    except agent_lookup.CommandLineRefused:
+        if not prompt:
+            raise
+    return argv(path, mcp_file, None, resume, note), prompt
 
 
 def status() -> dict:
