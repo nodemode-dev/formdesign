@@ -4,6 +4,16 @@ Living log for the desktop shell. Source files stay comment-free where this log 
 
 ---
 
+## v0.95.0 · the Windows installer stops a running engine first (2026-12-11)
+
+- refers-to: windows/hooks.nsh (new); tauri.conf.json :: bundle.windows.nsis.installerHooks
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+An engine left running (a window closed while it was still shutting down, or one started by `./formdesign mcp` from the installed app) held `formdesign-engine.exe` and the core it runs, so an update or an uninstall stopped with a file-in-use error. `NSIS_HOOK_PREINSTALL` and `NSIS_HOOK_PREUNINSTALL` now run `"$SYSDIR\taskkill.exe" /F /T /IM formdesign-engine.exe` and the same for `formdesign-core.exe` (the two `externalBin` sidecars), drop each result with `Pop $0` so a "not running" answer is not an error, and wait 800 ms for Windows to let go of the files.
+
+---
+
 ## v0.93.1 · the shell's sources carry no comments; what they said is here (2026-11-20)
 
 - refers-to: src/native.rs (module, `Native`, `FrameIn`, `FrameOut`, the five `native_canvas_*` commands); src/text_edit.rs (module); src/main.rs :: setup (the main window's builder); build.rs

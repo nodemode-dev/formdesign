@@ -42,6 +42,9 @@
       "hardenedRuntime": true,
       "entitlements": "entitlements.plist"
     },
+    "windows": {
+      "nsis": { "installerHooks": "./windows/hooks.nsh" }
+    },
     "fileAssociations": [
       { "ext": ["fdes"], "name": "FormDesign Document", "description": "FormDesign layout document", "role": "Editor", "mimeType": "application/vnd.formdesign+zip" },
       { "ext": ["idml"], "name": "IDML Markup", "description": "IDML layout package", "role": "Editor", "mimeType": "application/vnd.adobe.indesign-idml-package" }
