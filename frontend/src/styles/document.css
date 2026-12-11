@@ -154,6 +154,7 @@
 .fd-pr-range { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 12px; max-width: 380px; }
 .fd-pr-pct { color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-12); text-align: right; }
 .fd-pr-units { max-width: 380px; }
+.fd-pr-version { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-12); }
 .fd-pr-scale { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .fd-pr-scale-custom { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-12); }
 .fd-pr-scale-custom .cv-input { width: 64px; }

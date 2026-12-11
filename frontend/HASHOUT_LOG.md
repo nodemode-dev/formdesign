@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · the version in Preferences, About FormDesign (2026-12-11)
+
+- refers-to: src/features/document/prefs.ts :: aboutGroup; src/styles/document.css (.fd-pr-version)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+Help > About FormDesign already said the version in its notice; Preferences > General > About FormDesign now shows "FormDesign <VERSION>" (from `version.ts`, so every release bump moves it) under its heading, above the licence texts. Home's side panel already carried the family header FormDeck has (the FormDesign mark, its name and "by nodemode.ai"), so Home is unchanged.
+
+---
+
 ## v0.95.0 · 26 themes with FORM-DARK, a true black AMOLED, readable text on the accent (2026-12-11)
 
 - refers-to: src/ui/themes.ts :: ThemeProfile.retired, THEMES (form-dark, amoled, paper, mist, sage, blossom; eight retired), DEFAULT_THEME, DEFAULT_ACCENT, PREVIOUS_THEME, PREVIOUS_ACCENT, accentInk, readChoice, applyTheme, themeSwatchesHtml; index.html (the boot script); src/styles/tokens.css (--text-on-accent); src/styles/panels.css (.cv-dock-marker::after, the tab-target label); src/styles/shell.css (.cv-vtl-clip); src/styles/formdesign.css (.cv-caption-btn.is-close:hover); src/features/document/prefs.ts :: ACCENTS, interfaceGroups, sync; src/ui/i18n/keys.json and every table (five rows)

@@ -4,6 +4,7 @@ import { thirdPartyNotices } from '../notices';
 import { confirmAction, Dialog } from '../../ui/dialogs';
 import { el, q, setChecked, setClass, setHidden, setText, setTitle, setValue } from '../../ui/dom';
 import { icon } from '../../ui/icons';
+import { VERSION } from '../../version';
 import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
 import { entryStatus, setEntry } from '../../ui/desktop-entry';
 import { toast } from '../../ui/toast';
@@ -237,6 +238,9 @@ export class PreferencesDialog {
 
   private aboutGroup(): HTMLElement {
     const g = this.group('About FormDesign', 'FormDesign is Apache-2.0. The licence texts of the software, fonts and data it ships with are below.');
+    const version = el('<p class="fd-pr-version" translate="no"></p>');
+    setText(version, `FormDesign ${VERSION}`);
+    q(g, '.cv-prefs-label').after(version);
     g.append(thirdPartyNotices());
     return g;
   }
