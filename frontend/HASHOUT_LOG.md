@@ -7,6 +7,16 @@ Last updated: 2026-12-11 · 0.95.0: the shared dock 2.3.1 with Grok and Install 
 
 ---
 
+## v0.95.1 · menus and title bar at 125% and 150% in a browser tab (2026-12-11)
+
+- refers-to: src/ui/ui-scale.ts :: cssZoom (is-css-zoom class), rootZoom (new); src/ui/menu.ts :: viewW, viewH, local, menuCap, barFloor, PopupMenu.showSub, openAt, openUnder, openBeside, MenuBar.open; src/styles/formdesign.css (fd-titlebar container rules)
+- kind: fix
+- logged: v0.95.1 · 2026-12-11
+
+In a browser tab the interface size is CSS `zoom` on the root. `getBoundingClientRect`, `clientX/Y` and `innerWidth/innerHeight` are in viewport pixels, while `style.left/top`, `offsetWidth/Height` and `max-height` of a panel in `#overlay-root` are in the zoomed page's pixels, so at 150% a View menu opened half a button's width to the right of its title and below the bar, and its Interface Size submenu tested its room against the unzoomed width and opened past the right edge. Every measurement in menu.ts now goes through one space, the page's own: `rootZoom()` reads the root's computed zoom (1 in the desktop app, whose page zoom leaves the root unzoomed, and at 100%), rects pass through `local()`, the window size through `viewW()`/`viewH()`, and `openAt`/`openUnder` keep taking viewport coordinates from their callers and divide them once. A submenu with no room on either side is clamped inside the window. The title bar's tools fold at 1180 and 1020 px through media queries, which see the unzoomed width, so at 125% and 150% the tools kept their full width and the File to Help titles ran under them; with the root zoomed (`is-css-zoom`, set with the zoom before the first frame) the title bar is the `fd-titlebar` size container and the same folds apply at 1156 and 996 px of its content width (the media widths less its 12 px side padding), the same widths the desktop app reaches through its page zoom. At 100% and in the desktop app neither the class nor the container exists, so nothing there changes. Under 4x CPU and slow network a reload at 125% and 150% shows the folded title bar from its first visible frame.
+
+---
+
 ## v0.95.1 · keys.json is collected from the source again (2026-12-11)
 
 - refers-to: ../setup/i18n_keys.py :: TERNARY, GROUP, NAV, ROW, DOCK, DOCK_ADAPTER, ASIDE, block, dock_strings, collect (CALL now also reads `super(`); src/ui/i18n/keys.json; every table (82 rows)
