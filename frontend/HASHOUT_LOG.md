@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: the window claims its key with the lau
 
 ---
 
+## v0.95.0 · Install buttons and Install commands (2026-12-11)
+
+- refers-to: src/dock-adapter.ts :: formdesignDock (install); src/features/agent-dock.ts :: INSTALLS, installTerminal; src/ui/i18n/keys.json and every table (five "Install <Program>" rows)
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+The adapter gives the dock 2.3 `install(kind, {cols, rows})`, which posts `/api/agents/programs/install` and returns the tab's record, so a missing program's More agents row and Claude Code's not-installed note show an Install button; one click runs the maker's installer in a dock tab with the command shown, and the dock opens the program when the tab ends and it is found. The command catalogue has Install Claude Code, Codex, Cursor, Antigravity and Grok (`ui.agents.install.<kind>`, marked risky), which open the dock and call `Dock.install`. The five labels are translated in all 23 tables.
+
+---
+
 ## v0.95.0 · Grok in the dock (2026-12-11)
 
 - refers-to: src/dock-adapter.ts :: OwnKind, KINDS, NAMES, record, formdesignDock (tabs, agentStatus); src/features/agent-dock.ts (Dock<OwnKind>); src/features/document/prefs.ts :: claudeSection (grokBin); src/ui/i18n/keys.json and every table ("Grok program")

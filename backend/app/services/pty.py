@@ -55,6 +55,13 @@ def presets() -> list[dict]:
     return out
 
 
+def found_again() -> None:
+    from app.services import agent_lookup, agent_programs, claude_code
+    agent_lookup.forget()
+    agent_programs._cache["value"] = None
+    claude_code._cache["value"] = None
+
+
 def environment() -> dict[str, str]:
     env = dict(os.environ)
     root = str(workdir())
@@ -86,6 +93,7 @@ class Session:
     rows: int = 30
     gen: int = 0
     on_close: list = field(default_factory=list)
+    on_exit: list = field(default_factory=list)
     typed: set = field(default_factory=set)
     notice: bytes = b""
 
@@ -225,6 +233,28 @@ class Terminals:
             asyncio.get_running_loop().create_task(self.type_when_ready(s, later))
         return s
 
+    async def install(self, kind: str, cols: int, rows: int) -> Session:
+        from app.services import agent_lookup
+        if kind not in agent_lookup.PROGRAMS:
+            raise KeyError(kind)
+        name = agent_lookup.PROGRAMS[kind]["title"]
+        env = environment()
+        argv = agent_lookup.install_argv(kind, env)
+        if not argv:
+            raise LookupError(f"FormDesign has no install command for {name} on this computer")
+        if len(self.sessions) >= MAX_SESSIONS:
+            raise ValueError(f"at most {MAX_SESSIONS} terminals can be open")
+        s = Session(secrets.token_hex(6), "shell", None, title=f"Install {name}", argv=argv, cwd=str(workdir()), env=env,
+                    cols=max(2, min(500, cols)), rows=max(1, min(300, rows)))
+        s.on_exit.append(found_again)
+        s.feed(f"{agent_lookup.install(kind)}\r\n".encode("utf-8"))
+        try:
+            self._start(s, asyncio.get_running_loop())
+        except OSError as e:
+            raise ValueError(f"{s.title} cannot start in {s.cwd}: {e.strerror or e}") from None
+        self.sessions[s.id] = s
+        return s
+
     async def type_when_ready(self, s: Session, text: str, limit: float = 45.0) -> None:
         gen, waited, still, seen = s.gen, 0.0, 0.0, b""
         while s.alive and s.gen == gen and waited < limit:
@@ -340,6 +370,8 @@ class Terminals:
         if s.exited is not None or (gen is not None and gen != s.gen):
             return
         s.exited = code
+        for done in s.on_exit:
+            done()
         line = "Claude Code exited" if s.preset == "claude" else f"Process exited with code {code}"
         s.notice = f"\r\n[{line} · Restart runs it again]\r\n".encode()
         for q in list(s.listeners):

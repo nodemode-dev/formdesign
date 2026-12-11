@@ -12,7 +12,7 @@ from app.services.pty import PRESETS
 TAB_ENTRY = "formdesign_tab"
 
 PROGRAMS = {p["id"]: p for p in PRESETS if p["cmd"]}
-REPORTED = {kind: {"label": p["label"], "install": p["install"]} for kind, p in PROGRAMS.items()} | {
+REPORTED = {kind: {"label": p["label"], "install": p["install"] if kind == "claude" else agent_lookup.install(kind)} for kind, p in PROGRAMS.items()} | {
     kind: {"label": agent_lookup.PROGRAMS[kind]["title"], "install": agent_lookup.install(kind)} for kind in agent_lookup.PROGRAMS if kind not in PROGRAMS}
 BLOCK = re.compile(r"(?ms)^\[mcp_servers\.formdesign_tab\]\n.*?(?=^\[|\Z)")
 _cache: dict = {"at": 0.0, "value": None}
@@ -137,7 +137,7 @@ def launch(kind: str) -> tuple[list[str], dict[str, str], str, str]:
     spec = PROGRAMS[kind]
     found = claude_code.usable(kind)
     if found.state != "runs":
-        raise ProgramError(agent_lookup.sentence(found, spec["install"]))
+        raise ProgramError(agent_lookup.sentence(found, REPORTED[kind]["install"]))
     exe = found.path
     try:
         argv = claude_code.wrap([exe])

@@ -7,6 +7,16 @@ Last updated: 2026-12-09 · after 0.94.0: /mcp needs the agent key; signed eleme
 
 ---
 
+## v0.95.0 · install tabs: each program's official installer in a dock tab (2026-12-11)
+
+- refers-to: app/routers/agents.py :: InstallTab, agents_program_install; app/services/pty.py :: Session.on_exit, found_again, Terminals.install, Terminals._exit; app/services/agent_programs.py :: REPORTED, launch
+- kind: feat
+- logged: v0.95.0 · 2026-12-11
+
+`POST /api/agents/programs/install {kind, cols, rows}` (the window only: window key and a window origin, like the other agent-access routes; `/api/agents/install` stays the user-wide MCP setup) opens a terminal tab of preset `shell` titled "Install <Program>" that runs `agent_lookup.install_argv(kind)`: PowerShell with the maker's line on Windows, the login shell with `-l -c` elsewhere, so no command interpreter reads words of FormDesign's. The line itself is the first thing in the tab. An unknown kind answers 404, a program with no line for this system 409. When the tab's program ends, `found_again` clears the finder's caches and both status caches, so the dock's next `agentStatus()` looks again and opens the program if it is there now. The status and the not-found sentence give each program's install line from the finder (Claude Code keeps its npm line), so Cursor's line on Windows is PowerShell.
+
+---
+
 ## v0.95.0 · Chat hands the person's message to Claude Code on standard input (2026-12-11)
 
 - refers-to: app/services/claude_chat.py :: _argv, _launch, _hand, _run; tests/test_reported_fixes.py (the new _argv signature)

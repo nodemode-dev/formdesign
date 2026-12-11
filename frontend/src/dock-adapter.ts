@@ -225,6 +225,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
       scrollback: 5000,
     },
     agentStatus: () => call<DockAgentStatus<OwnKind>>('GET', '/api/agents/programs'),
+    install: async (kind, o) => record(await call<Session>('POST', '/api/agents/programs/install', { kind, cols: o.cols, rows: o.rows }), true),
     chat: {
       pane: (host): DockOwnChat => {
         const chat = deps.chat();

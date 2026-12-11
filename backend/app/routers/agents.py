@@ -95,6 +95,27 @@ async def agents_programs(request: Request, fresh: bool = False):
     return await asyncio.to_thread(agent_programs.status, fresh)
 
 
+class InstallTab(BaseModel):
+    kind: str
+    cols: int = 100
+    rows: int = 30
+
+
+@router.post("/agents/programs/install")
+async def agents_program_install(body: InstallTab, request: Request):
+    window_only(request)
+    from app.services.pty import terminals
+    try:
+        s = await terminals.install(body.kind, body.cols, body.rows)
+    except KeyError:
+        raise HTTPException(404, f"FormDesign knows no agent program named {body.kind[:40]!r}")
+    except LookupError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"id": s.id, "preset": s.preset, "title": s.title, "reused": False}
+
+
 @router.post("/agents/turn")
 async def agents_turn_end(request: Request):
     """Ends the agents' open turns: their next changes start a new undo step. Claude Code's UserPromptSubmit hook in

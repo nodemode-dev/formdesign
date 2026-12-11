@@ -8,6 +8,7 @@ import type { Workspace } from '../ui/workspace';
 export type { ChatView } from '../dock-adapter';
 
 const TOGGLE = 'ui.terminal.toggle';
+const INSTALLS: Array<[string, string]> = [['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['grok', 'Install Grok']];
 
 let dock: Dock<OwnKind> | null = null;
 let makeChat: (() => ChatView) | null = null;
@@ -33,6 +34,7 @@ export function installTerminal(ws: Workspace): void {
     { id: TOGGLE, label: 'Show Terminal', keys: ['Mod+J'], checked: () => d.isOpen(), run: () => d.toggle() },
     { id: 'ui.terminal.new', label: 'New Terminal', run: () => d.newTerminal() },
     { id: 'ui.terminal.claude', label: 'Claude Code', keys: ['Shift+Mod+J'], run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.claude(); } },
+    ...INSTALLS.map(([kind, label]) => ({ id: `ui.agents.install.${kind}`, label, risky: true, run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.install(kind); } })),
   );
   ws.addMenuItems({ menu: 'Window', items: [TOGGLE, 'ui.terminal.new', 'ui.terminal.claude', 'ui.claude'], at: 'end' });
   ws.addMenuItems({ menu: 'Help', items: ['ui.claude', 'ui.terminal.claude'], at: 'end' });
