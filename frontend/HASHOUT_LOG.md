@@ -7,6 +7,16 @@ Last updated: 2026-12-11 · 0.95.0: the shared dock 2.3.1 with Grok and Install 
 
 ---
 
+## v0.95.1 · keys.json is collected from the source again (2026-12-11)
+
+- refers-to: ../setup/i18n_keys.py :: TERNARY, GROUP, NAV, ROW, DOCK, DOCK_ADAPTER, ASIDE, block, dock_strings, collect (CALL now also reads `super(`); src/ui/i18n/keys.json; every table (82 rows)
+- kind: fix
+- logged: v0.95.1 · 2026-12-11
+
+`./formdesign i18n keys` wrote keys.json only from what its patterns caught, so a regeneration dropped 17 live strings the tables translate, and keys.json had become a hand-kept list. The collector now reads: both arguments of the Preferences `group(title, note)` helper; both strings of a `toast(cond ? 'a' : 'b')` style call; `super('Dialog title')`; Home's `run(cmd, icon, label, title)` rows; text nodes that end in a capitalised aside such as "(AppImage)"; and the shared dock's `STRINGS` as the window shows them (`dock/strings.ts` overlaid with `dock-adapter.ts` `strings`, `{app}`, `{noun}`, `{example}` and `{start}` filled from its `words`, the `lead` added, sentences that keep a `{placeholder}` left out since the page translator matches whole text). `dock/strings.ts` is no longer scanned by the generic patterns, so the dock default the adapter overrides ("...with the agent button...") is not collected. A regeneration on a clean tree now holds every string the committed keys.json had, plus 85 live strings it lacked (Antigravity, Grok, Agent access, Unsaved Changes, Confirm, Path copied, the dock's tour, consent and status sentences and others); 82 of them had no rows, so each of the 23 full tables gained 82 rows through `./formdesign i18n import`, which also re-sorted eleven rows that had been added out of order. `./formdesign i18n check` reports 1945 of 1945 in every language.
+
+---
+
 ## v0.95.0 · small fixes: AMOLED Black translated, an unused import (2026-12-11)
 
 - refers-to: src/ui/i18n/keys.json and every table ("AMOLED Black"); ../setup/claude_launch.py (imports)
