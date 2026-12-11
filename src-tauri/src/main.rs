@@ -3,6 +3,8 @@
 mod engine_start;
 mod native;
 mod reveal;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod text_edit;
 mod traffic_lights;
 #[cfg(windows)]
@@ -125,6 +127,8 @@ fn move_old_app_folders() {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
     move_old_app_folders();
     let app = tauri::Builder::default()

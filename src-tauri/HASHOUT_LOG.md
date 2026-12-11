@@ -4,6 +4,16 @@ Living log for the desktop shell. Source files stay comment-free where this log 
 
 ---
 
+## v0.95.0 · the AppImage uses the system's Wayland libraries (2026-12-11)
+
+- refers-to: src/system_wayland.rs (new, the family's copy from FormVis 2.10.1); src/main.rs :: main
+- kind: fix
+- logged: v0.95.0 · 2026-12-11
+
+The AppImage carries libwayland-client, -cursor, -egl and -server from the build machine; on a newer system Mesa's EGL driver needs the system's copy and WebKitGTK stopped at start with "Could not create default EGL display: EGL_BAD_PARAMETER". `use_system_wayland()` is the first call in `main()` on Linux: inside an AppImage, when the system has its own copies, the shell starts itself once more with them in `LD_PRELOAD` (the loader reads it only at start; the web view's processes inherit it). `FORMDESIGN_BUNDLED_WAYLAND=1` keeps the AppImage's own copies. deb, rpm and Flatpak builds are not AppImages and are not affected; macOS and Windows do not compile the module.
+
+---
+
 ## v0.95.0 · the Windows installer stops a running engine first (2026-12-11)
 
 - refers-to: windows/hooks.nsh (new); tauri.conf.json :: bundle.windows.nsis.installerHooks
