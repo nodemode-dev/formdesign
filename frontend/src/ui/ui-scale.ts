@@ -40,6 +40,12 @@ function cssZoom(scale: number): void {
   const root = document.documentElement;
   const want = scale === 1 ? '' : String(scale);
   if (root.style.getPropertyValue('zoom') !== want) root.style.setProperty('zoom', want);
+  root.classList.toggle('is-css-zoom', scale !== 1);
+}
+
+export function rootZoom(): number {
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom);
+  return Number.isFinite(z) && z > 0 ? z : 1;
 }
 
 export function bootScale(): void {

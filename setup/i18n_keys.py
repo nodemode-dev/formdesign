@@ -27,7 +27,13 @@ VARIANTS = {"es-MX", "fr-CA"}
 TEXT_NODE = re.compile(r">([^<>{}$`]*[A-Za-z][^<>{}$`]*)<")
 ATTR = re.compile(r"""\b(?:title|aria-label|placeholder|alt)=["']([^"'$`{}]+)["']""")
 PROP = re.compile(r"""\b(?:label|title|note|placeholder|description|hint|text|heading|empty)\s*:\s*'((?:[^'\\]|\\.)+)'""")
-CALL = re.compile(r"""\b(?:toast|setText|setTitle|t|confirmDialog|alertDialog|say|status|fail)\(\s*(?:[\w.]+\s*,\s*)?'((?:[^'\\]|\\.)+)'""")
+CALL = re.compile(r"""\b(?:toast|setText|setTitle|t|confirmDialog|alertDialog|say|status|fail|super)\(\s*(?:[\w.]+\s*,\s*)?'((?:[^'\\]|\\.)+)'""")
+TERNARY = re.compile(r"""\b(?:toast|setText|setTitle|t|say|status|fail)\(\s*!?[\w.]+\s*\?\s*'((?:[^'\\]|\\.)+)'\s*:\s*'((?:[^'\\]|\\.)+)'""")
+GROUP = re.compile(r"""\bgroup\(\s*'((?:[^'\\]|\\.)+)'\s*(?:,\s*'((?:[^'\\]|\\.)+)')?""")
+NAV = re.compile(r"""\brun\(\s*'[\w.]+'\s*,\s*'\w+'\s*,\s*'((?:[^'\\]|\\.)+)'(?:\s*,\s*'((?:[^'\\]|\\.)+)')?\s*\)""")
+ROW = re.compile(r"""(\w+)\s*:\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")""")
+DOCK = SRC / "dock" / "strings.ts"
+DOCK_ADAPTER = SRC / "dock-adapter.ts"
 OPTION = re.compile(r"""new Option\(\s*'((?:[^'\\]|\\.)+)'""")
 TUPLE = re.compile(r"""\[\s*'[\w.-]+'\s*,\s*'((?:[^'\\]|\\.)+)'""")
 CMD = re.compile(r'cmd\(\s*"[^"]+"\s*,\s*"([^"]+)"\s*\)')
@@ -36,6 +42,7 @@ HELP = re.compile(r'\.help\("((?:[^"\\]|\\.)+)"\)')
 WORD = re.compile(r"[A-Za-z]")
 CODE_IN_TEXT = re.compile(r"[;=\[\]{}|\\]|\('|'\)|',|\w\(|\)\s*$|^\s*\)|\bconst\b|\breturn\b|\bnew \w+\(|\.\w+\(|\w\.\w")
 CODEISH = re.compile(r"^[\w.-]+$|^[a-z]+[A-Z]\w*$|^--|^#|^\.|^[\d\s.,:%x×-]+$|^(?:Mod|Alt|Shift|Ctrl)\+")
+ASIDE = re.compile(r"\s\([A-Z][\w .-]*\)")
 
 
 def keep(s: str) -> bool:
@@ -53,21 +60,39 @@ def unescape(s: str) -> str:
     return html.unescape(s.replace("\\'", "'").replace("\\n", " ")).strip()
 
 
+def block(text: str, name: str) -> dict[str, str]:
+    m = re.search(rf"\b{name}\s*[:=]\s*\{{(.*?)\n\s*\}}", text, re.S)
+    return {k: unescape(a or b) for k, a, b in ROW.findall(m.group(1))} if m else {}
+
+
+def dock_strings() -> set[str]:
+    if not DOCK.exists():
+        return set()
+    adapter = DOCK_ADAPTER.read_text(encoding="utf-8") if DOCK_ADAPTER.exists() else ""
+    words = block(adapter, "words")
+    rows = {**block(DOCK.read_text(encoding="utf-8"), "STRINGS"), **block(adapter, "strings")}
+    if "lead" in words:
+        rows["lead"] = words.pop("lead")
+    filled = (re.sub(r"\{(\w+)\}", lambda m: words.get(m.group(1), m.group(0)), v) for v in rows.values())
+    return {re.sub(r"\s+", " ", s) for s in filled if "{" not in s and keep(s)}
+
+
 def collect() -> list[str]:
-    found: set[str] = set()
+    found: set[str] = dock_strings()
     for f in SRC.rglob("*.ts"):
-        if "i18n" in f.parts:
+        if "i18n" in f.parts or f == DOCK:
             continue
         text = f.read_text(encoding="utf-8")
         for m in re.finditer(r"const MENUS[^=]*=\s*\[([^\]]*)\]", text):
             found.update(re.findall(r"'([^']+)'", m.group(1)))
-        for rx in (TEXT_NODE, ATTR, PROP, CALL, OPTION, TUPLE):
+        for rx in (TEXT_NODE, ATTR, PROP, CALL, OPTION, TUPLE, TERNARY, GROUP, NAV):
             for m in rx.finditer(text):
-                s = unescape(m.group(1))
-                if rx is TEXT_NODE and CODE_IN_TEXT.search(s):
-                    continue
-                if keep(s):
-                    found.add(re.sub(r"\s+", " ", s))
+                for g in m.groups():
+                    s = unescape(g or "")
+                    if rx is TEXT_NODE and CODE_IN_TEXT.search(ASIDE.sub("", s)):
+                        continue
+                    if keep(s):
+                        found.add(re.sub(r"\s+", " ", s))
     html_file = ROOT / "frontend" / "index.html"
     if html_file.exists():
         for rx in (TEXT_NODE, ATTR):
