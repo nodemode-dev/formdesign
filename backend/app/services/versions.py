@@ -15,6 +15,7 @@ from app.core import config
 ROOT = config.DATA_DIR / "Versions"
 INNER = "document.fdoc"
 KEEP_AUTO = 40
+KEEP_AUTOSAVE = 30
 KEEP_ALL = 200
 _lock = threading.Lock()
 
@@ -61,8 +62,9 @@ def keep(doc_path: str, data: bytes, comment: str = "", kind: str = "save") -> d
         (d / f"{vid}.fdes").write_bytes(data)
         entry = {"id": vid, "time": int(now * 1000), "kind": "named" if comment else kind, "comment": comment, "bytes": len(data), "digest": digest}
         items.insert(0, entry)
-        autos = [v for v in items if v.get("kind") != "named"]
-        drop = autos[KEEP_AUTO:] + items[KEEP_ALL:]
+        autos = [v for v in items if v.get("kind") not in ("named", "auto")]
+        timed = [v for v in items if v.get("kind") == "auto"]
+        drop = autos[KEEP_AUTO:] + timed[KEEP_AUTOSAVE:] + items[KEEP_ALL:]
         for v in drop:
             if v in items:
                 items.remove(v)

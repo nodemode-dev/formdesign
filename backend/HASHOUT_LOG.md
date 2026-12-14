@@ -7,6 +7,28 @@ Last updated: 2026-12-11 · no engine change in 0.95.1 (the version string only)
 
 ---
 
+## v0.96.0 · autosave to the document's own file, with each copy in its version history (2026-12-14)
+
+- refers-to: app/services/autosave.py (new: CHOICES, DEFAULT_MINUTES, minutes, set_minutes); app/engine/documents.py :: RECOVERY_SECONDS, serialize_fdes (index), save (docs.saved by uid), _autosave_loop, autosave_files, _old_thumb, _tell_window; app/services/versions.py :: KEEP_AUTOSAVE, the prune; app/routers/documents.py :: autosave_get, autosave_set
+- kind: feat
+- logged: v0.96.0 · 2026-12-14
+
+Before, FormDesign never wrote a document's file on its own: the engine kept a recovery copy every 60 seconds and nothing else, so a crash or a quit without saving lost everything since the last Save, and nothing reached the version history. Now `_autosave_loop` runs every 30 seconds (`RECOVERY_SECONDS`) and, every `autosave.minutes()` minutes (Preferences > General > Autosave: Off, 1, 2, 5, 10 or 15; 2 by default; stored in `DATA_DIR/autosave.json` so it holds whether or not a window is open), `autosave_files` writes each open document that is dirty and has a `.fdes` path whose folder exists. It serializes by index (background documents too, without switching the active one), writes with `write_atomic`, marks saved by uid (see the native log: an edit made during the write stays unsaved) and keeps the bytes as a version of kind `auto`. A document whose folder is gone (a drive that is not connected) is skipped with a log line; a failed write is logged and tried again next round. The window hears `{"type": "saved", "paths", "auto": true}` and refreshes its tabs. A background document's thumbnail is the file's existing `thumbs/page-1.png`, since only the active page is rendered. Never-saved documents still go to the recovery folder only. `GET /api/autosave` answers `{minutes, choices}`; `POST /api/autosave {minutes}` stores it and answers the same, or 400 naming the choices.
+
+Version history keeps the last 30 autosaves (`KEEP_AUTOSAVE`) apart from the 40 saves (`KEEP_AUTO`), and named versions as before, all inside `KEEP_ALL`, so autosaves never push out the person's own saves.
+
+---
+
+## v0.96.0 · recovery copies survive the next start until they are recovered (2026-12-14)
+
+- refers-to: app/engine/documents.py :: recovery_dir, _left_dir, _entries, set_aside_recovery, left_recovery, open_left_recovery, discard_left_recovery, clear_recovery, _autosave_loop; app/routers/documents.py :: recovery_list, recovery_open, recovery_discard, recovery_clear
+- kind: fix
+- logged: v0.96.0 · 2026-12-14
+
+The core names recovery copies by document uid (`1.fdoc`, `1.json`), uids start at 1 in every session, and `file.recovery.save` removes every copy that is not a dirty document of its own session. So the first recovery save after a crash (30 seconds into the next session with anything unsaved) overwrote or removed the copies the crash had left, before anyone could recover them. Now the engine moves the copies it finds at start, once (`set_aside_recovery`), into `.cache/recovery-left/<time>/`; this session writes to `.cache/recovery` as before, and `file.recovery.save` now runs every round whether or not anything is dirty, so a copy goes as soon as its document is saved or closed. `GET /api/documents/recovery` lists the set-aside copies (`{documents: [{title, dir}]}`); `POST /api/documents/recovery/open` opens them through `file.recovery.open` (they open with unsaved changes, so they are offered for saving on close and quit and are autosaved once saved to a file) and removes each emptied folder; `POST .../discard` removes them all. `POST /api/documents/recovery/clear` removes this session's copies; the window calls it after the person has answered for every unsaved document on quit, so a document let go with Don't Save is not offered back at the next start.
+
+---
+
 ## v0.95.0 · install tabs: each program's official installer in a dock tab (2026-12-11)
 
 - refers-to: app/routers/agents.py :: InstallTab, agents_program_install; app/services/pty.py :: Session.on_exit, found_again, Terminals.install, Terminals._exit; app/services/agent_programs.py :: REPORTED, launch

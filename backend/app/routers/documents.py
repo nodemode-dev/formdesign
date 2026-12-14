@@ -7,13 +7,53 @@ from fastapi.responses import Response
 
 from app.core import config
 from app.engine.core import CoreError, core
+from app.engine import documents as docs_engine
 from app.engine.documents import EXPORTS, documents
+from app.services import autosave
 
 router = APIRouter()
 
 
 def _fail(exc: Exception) -> HTTPException:
     return HTTPException(422, str(exc))
+
+
+@router.get("/autosave")
+async def autosave_get():
+    return {"minutes": autosave.minutes(), "choices": list(autosave.CHOICES)}
+
+
+@router.get("/documents/recovery")
+async def recovery_list():
+    return {"documents": docs_engine.left_recovery()}
+
+
+@router.post("/documents/recovery/open")
+async def recovery_open():
+    try:
+        return {"opened": await docs_engine.open_left_recovery()}
+    except CoreError as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/documents/recovery/discard")
+async def recovery_discard():
+    docs_engine.discard_left_recovery()
+    return {"documents": []}
+
+
+@router.post("/documents/recovery/clear")
+async def recovery_clear():
+    docs_engine.clear_recovery()
+    return {"ok": True}
+
+
+@router.post("/autosave")
+async def autosave_set(body: dict = Body(...)):
+    try:
+        return {"minutes": autosave.set_minutes(body.get("minutes")), "choices": list(autosave.CHOICES)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 def attachment(name: str) -> str:
