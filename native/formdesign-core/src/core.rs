@@ -35,6 +35,7 @@ pub struct Core {
     changed: bool,
     damage: Option<Vec<[f64; 4]>>,
     requests: Vec<Value>,
+    serialized: Vec<(u64, Arc<Doc>)>,
 }
 
 fn s<'a>(p: &'a Value, k: &str) -> Option<&'a str> {
@@ -47,7 +48,7 @@ fn err(e: formdesign_engine::EngineError) -> String {
 
 impl Core {
     pub fn new() -> Self {
-        Core { ses: Session::default(), rev: 1, sel_rev: 1, seen: (0, 0, 0), seen_sel: "0|selection".into(), prev_doc: None, changed: false, damage: Some(vec![]), requests: vec![] }
+        Core { ses: Session::default(), rev: 1, sel_rev: 1, seen: (0, 0, 0), seen_sel: "0|selection".into(), prev_doc: None, changed: false, damage: Some(vec![]), requests: vec![], serialized: vec![] }
     }
 
     pub fn load_fonts_from_env(&mut self) {
@@ -185,10 +186,16 @@ impl Core {
             }
             "tools" => Ok(input::tools().into()),
             "serialize" => {
-                let st = self.ses.active().ok_or("no document open")?;
+                let st = match p.get("index").and_then(Value::as_u64) {
+                    Some(i) => self.ses.docs.get(i as usize).ok_or_else(|| format!("no document {i}"))?,
+                    None => self.ses.active().ok_or("no document open")?,
+                };
                 let bytes = formdesign_engine::cmd::file::native_bytes(&st.doc).map_err(err)?;
                 let title = format!("{}.{}", st.title(), formdesign_engine::cmd::file::NATIVE_EXT);
-                Ok(Reply { result: json!({"bytes": bytes.len(), "title": title}), bin: Some(bytes) })
+                let (uid, snapshot, dirty) = (st.uid, st.doc.clone(), st.is_dirty());
+                self.serialized.retain(|(u, _)| *u != uid && self.ses.docs.iter().any(|d| d.uid == *u));
+                self.serialized.push((uid, snapshot));
+                Ok(Reply { result: json!({"bytes": bytes.len(), "title": title, "uid": uid, "dirty": dirty}), bin: Some(bytes) })
             }
             "docs.activate" => {
                 let i = p.get("index").and_then(Value::as_u64).ok_or("missing `index`")? as usize;
@@ -212,6 +219,12 @@ impl Core {
                 Ok(self.state().into())
             }
             "docs.saved" => {
+                if let Some(uid) = p.get("uid").and_then(Value::as_u64) {
+                    let snapshot = self.serialized.iter().position(|(u, _)| *u == uid).map(|i| self.serialized.remove(i).1);
+                    let st = self.ses.docs.iter_mut().find(|d| d.uid == uid).ok_or_else(|| format!("no open document {uid}"))?;
+                    st.saved = snapshot.unwrap_or_else(|| st.doc.clone());
+                    return Ok(json!({"dirty": st.is_dirty()}).into());
+                }
                 let st = self.ses.active_mut().ok_or("no document open")?;
                 st.saved = st.doc.clone();
                 Ok(json!({"dirty": st.is_dirty()}).into())

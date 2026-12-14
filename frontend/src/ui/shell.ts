@@ -3,7 +3,8 @@ import { editor, friendly, type CoreCommand, type DocInfo } from '../editor/edit
 import { Input } from '../editor/input';
 import { Viewport } from '../editor/viewport';
 import { Commands, comboOf, type Command } from './commands';
-import { askSaveChanges, Dialog } from './dialogs';
+import { askSaveChanges, confirmAction, Dialog } from './dialogs';
+import { inDesktop, quitDesktop, wireDesktop, type DesktopHooks } from './desktop-session';
 import { needsForm, openCommandForm } from './command-form';
 import { CommandPalette } from './command-palette';
 import { el, escapeHtml, isMac, patchList, q, setClass, setHidden, setText, setTitle } from './dom';
@@ -17,7 +18,7 @@ import { onLanguage } from './i18n';
 import { NativeMenus, wantsNativeMenus, menusInWindow, MENUS_IN_WINDOW_KEY } from './native-menu';
 import { PanelGroup, type GroupTab } from './panel-group';
 import { toast } from './toast';
-import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign } from './open-layout';
+import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign, openForeignPath } from './open-layout';
 import { toolIcon } from './tool-icons';
 import { readScale, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
 import type { MenuAddition, MenuName, PanelSpec, Workspace } from './workspace';
@@ -219,6 +220,7 @@ export class Shell implements Workspace {
       { id: 'ui.save', label: 'Save', keys: ['Mod+S'], enabled: has, run: () => void this.save(false) },
       { id: 'ui.saveAs', label: 'Save As…', keys: ['Shift+Mod+S'], enabled: has, run: () => void this.save(true) },
       { id: 'ui.close', label: 'Close', keys: ['Mod+W'], enabled: has, run: () => void this.closeDoc(editor.active ?? 0) },
+      { id: 'ui.quit', label: 'Quit FormDesign', keys: inDesktop() ? ['Mod+Q'] : [], enabled: inDesktop, run: () => void quitDesktop(this.desktopHooks()) },
       { id: 'ui.place', label: 'Place…', keys: ['Mod+D'], enabled: has, run: () => void this.place() },
       { id: 'ui.undo', label: () => (editor.doc?.undoLabel ? `Undo ${editor.doc.undoLabel}` : 'Undo'), keys: ['Mod+Z'], enabled: () => !!editor.doc?.canUndo, run: () => void editor.exec('edit.undo') },
       { id: 'ui.redo', label: () => (editor.doc?.redoLabel ? `Redo ${editor.doc.redoLabel}` : 'Redo'), keys: ['Shift+Mod+Z'], enabled: () => !!editor.doc?.canRedo, run: () => void editor.exec('edit.redo') },
@@ -317,7 +319,7 @@ export class Shell implements Workspace {
 
   private uiMenu(name: MenuName): { pre: MenuItem[]; post: MenuItem[] } {
     switch (name) {
-      case 'File': return { pre: ['ui.open', 'ui.close', 'ui.save', 'ui.saveAs', '-', 'ui.place'], post: [] };
+      case 'File': return { pre: ['ui.open', 'ui.close', 'ui.save', 'ui.saveAs', '-', 'ui.place'], post: inDesktop() && !isMac ? ['-', 'ui.quit'] : [] };
       case 'Edit': return { pre: ['ui.undo', 'ui.redo'], post: ['ui.search', 'ui.shortcuts'] };
       case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', { label: 'Interface Size', items: ['ui.scale.in', 'ui.scale.out', 'ui.scale.reset'] }, '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: ['ui.customTitleBar', 'ui.menusInWindow'] };
       case 'Window': return { pre: this.panels.map((p) => `ui.panel.${p.id}`), post: ['ui.collapseLeft', 'ui.collapseRight', 'ui.panels', 'ui.home'] };
@@ -480,6 +482,7 @@ export class Shell implements Workspace {
     window.addEventListener('drop', (e) => {
       e.preventDefault();
       setHidden(q(root, '.cv-drop'), true);
+      if (inDesktop()) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (files.length) void this.dropFiles(files);
     });
@@ -490,7 +493,47 @@ export class Shell implements Workspace {
       if (editor.wantsText && text) { e.preventDefault(); this.input.paste(text); }
     });
     window.addEventListener('beforeunload', (e) => { if (editor.docs.some((d) => d.dirty) && !('__TAURI_INTERNALS__' in window)) e.preventDefault(); });
+    engine.on('saved', () => editor.refreshMeta());
     void this.loadRecent();
+    void wireDesktop(this.desktopHooks()).catch((err) => console.error('[formdesign] desktop', err));
+  }
+
+  private desktopHooks(): DesktopHooks {
+    return {
+      open: async (paths) => { for (const p of paths) await this.openPath(p); },
+      make: async (paths) => {
+        try {
+          const pack = await api<{ pack: string; title?: string }>('/intake/paths', { json: { paths } });
+          window.dispatchEvent(new CustomEvent('formdesign:make-pack', { detail: { pack: pack.pack, title: pack.title } }));
+        } catch (err) { toast(friendly((err as Error).message), 'error'); }
+      },
+      quit: async () => {
+        if (!(await this.confirmQuit())) return false;
+        await api('/documents/recovery/clear', { method: 'POST' }).catch(() => undefined);
+        return true;
+      },
+      over: (on) => setHidden(q(this.root, '.cv-drop'), !on),
+    };
+  }
+
+  /** Before FormDesign closes: each document with unsaved changes is offered Save, Don't Save or Cancel, as closing
+   *  its tab does. Cancel keeps FormDesign open. A save that fails asks before its changes are let go. */
+  private async confirmQuit(): Promise<boolean> {
+    const asked = new Set<number>();
+    await editor.sync();
+    for (;;) {
+      const d = editor.docs.find((x) => x.dirty && !asked.has(x.uid));
+      if (!d) return true;
+      asked.add(d.uid);
+      if (editor.active !== d.index) await editor.activate(d.index);
+      const a = await askSaveChanges(d.title);
+      if (a === 'cancel') return false;
+      if (a === 'save' && !(await this.save(false))) {
+        if (!(await confirmAction('Not Saved', `${d.title} was not saved. Quit anyway and lose its changes?`, 'Quit Anyway', true))) return false;
+      }
+      editor.refreshMeta();
+      await editor.sync();
+    }
   }
 
   private published = false;
@@ -552,14 +595,20 @@ export class Shell implements Workspace {
   }
 
   private async openFile(f: File): Promise<void> {
-    if (FOREIGN_EXTS.test(f.name)) { await openForeign(f, () => editor.refreshMeta()); return; }
+    if (FOREIGN_EXTS.test(f.name)) { await openForeign(f, () => this.opened()); return; }
     const fd = new FormData();
     fd.append('file', f, f.name);
-    try { await api('/documents/upload', { method: 'POST', body: fd }); editor.refreshMeta(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
+    try { await api('/documents/upload', { method: 'POST', body: fd }); this.opened(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
   }
 
   private async openPath(path: string): Promise<void> {
-    try { await api('/documents/open', { json: { path } }); editor.refreshMeta(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
+    if (FOREIGN_EXTS.test(path)) { await openForeignPath(path, path.split(/[\\/]/).pop() ?? path, () => this.opened()); return; }
+    try { await api('/documents/open', { json: { path } }); this.opened(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
+  }
+
+  private opened(): void {
+    editor.refreshMeta();
+    window.dispatchEvent(new Event('formdesign:opened'));
   }
 
   private async openDialog(): Promise<void> {

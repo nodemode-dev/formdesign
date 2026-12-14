@@ -73,7 +73,7 @@ export class PreferencesDialog {
     const wrap = el('<div class="cv-prefs"></div>');
     wrap.appendChild(this.pages);
     this.d.body.appendChild(wrap);
-    this.add('General', this.storageGroup(), this.aboutGroup(), this.resetGroup());
+    this.add('General', this.savingGroup(), this.storageGroup(), this.aboutGroup(), this.resetGroup());
     this.add('Interface', ...this.interfaceGroups());
     this.add('Units & Rulers', ...this.unitsGroups());
     this.add('Plugins', ...this.pluginGroups());
@@ -233,6 +233,20 @@ export class PreferencesDialog {
     const line = el('<div class="fd-pr-line"></div>');
     line.append(this.dataDir, this.copyBtn(() => this.dataDir.textContent ?? ''));
     g.append(line, this.note('Documents, templates and the engine’s stores live in this folder. The window’s own preferences stay in the browser or app storage.'));
+    return g;
+  }
+
+  private savingGroup(): HTMLElement {
+    const g = this.group('Autosave', 'Documents that have a file are saved to it on this interval while they have unsaved changes, and each autosave is kept in the document’s version history. Documents never saved are kept for File > Recover Unsaved Documents.');
+    const pick = el<HTMLSelectElement>('<select class="cv-select fd-pr-autosave" aria-label="Autosave"></select>');
+    pick.appendChild(new Option('Off', '0'));
+    for (const m of [1, 2, 5, 10, 15]) pick.appendChild(new Option(m === 1 ? 'Every minute' : `Every ${m} minutes`, String(m)));
+    pick.value = '2';
+    void api<{ minutes: number }>('/autosave').then((r) => setValue(pick, String(r.minutes))).catch(() => undefined);
+    pick.addEventListener('change', () => void api<{ minutes: number }>('/autosave', { json: { minutes: Number(pick.value) } })
+      .then((r) => setValue(pick, String(r.minutes)))
+      .catch((err) => toast((err as Error).message, 'error')));
+    g.appendChild(pick);
     return g;
   }
 

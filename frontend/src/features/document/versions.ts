@@ -9,7 +9,9 @@ import type { Workspace } from '../../ui/workspace';
 import { field } from './form';
 import { formatBytes } from './units';
 
-interface Version { id: string; time: number; kind: 'save' | 'named'; comment: string; bytes: number }
+interface Version { id: string; time: number; kind: 'save' | 'named' | 'auto'; comment: string; bytes: number }
+
+const what = (v: Version): string => v.comment || (v.kind === 'named' ? 'Saved version' : v.kind === 'auto' ? 'Autosaved' : 'Saved');
 interface Listing { path: string | null; title: string | null; versions: Version[] }
 
 const day = (t: number): string => {
@@ -91,7 +93,7 @@ export class VersionsDialog {
 
   private patchRow(row: HTMLElement, v: Version): void {
     setText(q(row, '.fd-vh-when'), day(v.time));
-    setText(q(row, '.fd-vh-what'), v.comment || (v.kind === 'named' ? 'Saved version' : 'Saved'));
+    setText(q(row, '.fd-vh-what'), what(v));
     setText(q(row, '.fd-vh-size'), formatBytes(v.bytes));
     setClass(row, 'is-named', v.kind === 'named');
     setClass(row, 'is-picked', v.id === this.picked);
@@ -113,7 +115,7 @@ export class VersionsDialog {
     setDisabled(this.restoreBtn, !v || this.busy);
     setDisabled(this.copyBtn, !v || this.busy);
     setClass(this.prev, 'is-empty', !v);
-    setText(q(this.detail, '.fd-vh-dname'), v ? (v.comment || (v.kind === 'named' ? 'Saved version' : 'Saved')) : '');
+    setText(q(this.detail, '.fd-vh-dname'), v ? what(v) : '');
     setText(q(this.detail, '.fd-vh-dsub'), v ? `${day(v.time)} · ${formatBytes(v.bytes)}` : '');
     if (v) void swapMedia(q<HTMLImageElement>(this.prev, 'img'), signed(`/api/documents/versions/${v.id}/thumb`)).catch(() => undefined);
   }

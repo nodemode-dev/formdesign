@@ -19,6 +19,7 @@ LAYOUT_EXTS = {".fdes", ".fdoc", ".idml"}
 INNER = "document.fdoc"
 META = "formdesign.json"
 META_MEMBERS = (META, "formdes.json")
+RECOVERY_SECONDS = 30
 EXPORTS = {
     "pdf": ("file.exportPdf", ".pdf", "application/pdf"),
     "idml": ("file.exportIdml", ".idml", "application/vnd.adobe.indesign-idml-package"),
@@ -149,9 +150,13 @@ class Documents:
                 self.remember(path)
         return await self.overview()
 
-    async def serialize_fdes(self, pack: dict | None = None) -> bytes:
-        r = await core.call("serialize")
-        m = await self.meta_for_active()
+    async def serialize_fdes(self, pack: dict | None = None, index: int | None = None) -> bytes:
+        """The document as a .fdes: the active one, or the open document at `index` (autosave writes documents in the
+        background without switching to them). The core remembers what it serialized, so docs.saved with the uid
+        marks exactly that state saved."""
+        r = await core.call("serialize", {} if index is None else {"index": index})
+        uid = r.result.get("uid")
+        m = self.meta.setdefault(uid, DocMeta(uid)) if uid is not None else await self.meta_for_active()
         if m is None:
             raise CoreError("no document open")
         m.modified = time.time()
@@ -159,10 +164,14 @@ class Documents:
                 "template": m.template, "brand": m.brand, "brief": m.brief, "pack": m.pack_id, "slots": m.slots,
                 "created": m.created, "modified": m.modified, "motion": m.motion, "workflow": m.workflow}
         thumb = None
-        try:
-            thumb = (await core.call("page.png", {"page": 0, "maxSide": 512})).bin
-        except CoreError:
-            pass
+        st = await core.state()
+        if index is None or index == st.get("active"):
+            try:
+                thumb = (await core.call("page.png", {"page": 0, "maxSide": 512})).bin
+            except CoreError:
+                pass
+        elif m.path:
+            thumb = _old_thumb(Path(m.path))
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
             z.writestr(zipfile.ZipInfo("mimetype"), config.FDES_MIME, compress_type=zipfile.ZIP_STORED)
@@ -209,7 +218,7 @@ class Documents:
             except OSError as exc:
                 raise CoreError(f"cannot save to {p}: {exc.strerror or exc}") from exc
             m.path = str(p)
-            await core.call("docs.saved", {"path": str(p)}, source=source)
+            await core.call("docs.saved", {"path": str(p), "uid": m.uid}, source=source)
             try:
                 from app.services import versions
                 versions.keep(str(p), data, comment, "save")
@@ -286,16 +295,58 @@ class Documents:
             self._autosave = asyncio.create_task(self._autosave_loop())
 
     async def _autosave_loop(self) -> None:
-        recovery = config.CACHE_DIR / "recovery"
+        """Every 30 seconds the unsaved state of every document goes to the recovery folder (a crash loses at most that),
+        and every few minutes (Preferences, General, Autosave) documents that have a .fdes file are saved to it."""
+        from app.services import autosave
+        recovery = recovery_dir()
+        set_aside_recovery()
+        last_file_save = time.monotonic()
         while True:
-            await asyncio.sleep(60)
+            await asyncio.sleep(RECOVERY_SECONDS)
             try:
-                st = await core.state()
-                if any(d.get("dirty") for d in st.get("docs", [])):
-                    recovery.mkdir(parents=True, exist_ok=True)
-                    await core.call("exec", {"command": "file.recovery.save", "params": {"dir": str(recovery)}}, source="autosave")
+                recovery.mkdir(parents=True, exist_ok=True)
+                await core.call("exec", {"command": "file.recovery.save", "params": {"dir": str(recovery)}}, source="autosave")
             except CoreError as exc:
                 log.warning("recovery save failed: %s", exc)
+            every = autosave.minutes() * 60
+            if every and time.monotonic() - last_file_save >= every:
+                last_file_save = time.monotonic()
+                try:
+                    saved = await self.autosave_files()
+                except CoreError as exc:
+                    log.warning("autosave failed: %s", exc)
+                    saved = []
+                if saved:
+                    _tell_window({"type": "saved", "paths": saved, "auto": True})
+
+    async def autosave_files(self) -> list[str]:
+        """Writes every open document that has a .fdes file and unsaved changes to that file, keeping each copy in its
+        version history. A file that cannot be written is logged and left for the next round."""
+        from app.intake.store import packs
+        from app.services import versions
+        st = await core.state()
+        saved: list[str] = []
+        for i, d in enumerate(st.get("docs", [])):
+            m = self.meta.get(d.get("uid"))
+            if not d.get("dirty") or m is None or not m.path or Path(m.path).suffix.lower() != config.FDES_EXT:
+                continue
+            p = Path(m.path)
+            if not p.parent.is_dir():
+                log.warning("autosave skipped %s: its folder is not there (a drive that is not connected?)", p)
+                continue
+            data = await self.serialize_fdes(packs.get(m.pack_id) if m.pack_id else None, index=i)
+            try:
+                write_atomic(p, data)
+            except OSError as exc:
+                log.warning("autosave of %s failed: %s", p, exc.strerror or exc)
+                continue
+            await core.call("docs.saved", {"uid": m.uid}, source="autosave")
+            try:
+                versions.keep(str(p), data, "", "auto")
+            except OSError as exc:
+                log.warning("version not kept: %s", exc)
+            saved.append(str(p))
+        return saved
 
 
 def _page_index(value: object) -> int:
@@ -310,6 +361,99 @@ def _page_index(value: object) -> int:
 
 def _meta_member(names: list[str]) -> str | None:
     return next((n for n in META_MEMBERS if n in names), None)
+
+
+def recovery_dir() -> Path:
+    return config.CACHE_DIR / "recovery"
+
+
+def _left_dir() -> Path:
+    return config.CACHE_DIR / "recovery-left"
+
+
+def _entries(d: Path) -> list[Path]:
+    try:
+        return sorted(p for p in d.iterdir() if p.suffix == ".fdoc" and p.stem.isdigit() and p.with_suffix(".json").is_file())
+    except OSError:
+        return []
+
+
+_set_aside = False
+
+
+def set_aside_recovery() -> None:
+    """The recovery copies left by the last session (a crash, a forced quit) are moved out of the live recovery folder
+    once, as the engine starts, so this session's copies (numbered from 1 again) can neither overwrite nor clear them
+    before they are recovered."""
+    global _set_aside
+    if _set_aside:
+        return
+    _set_aside = True
+    found = _entries(recovery_dir())
+    if not found:
+        return
+    dest = _left_dir() / time.strftime("%Y%m%d-%H%M%S")
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        for p in found:
+            p.replace(dest / p.name)
+            p.with_suffix(".json").replace(dest / f"{p.stem}.json")
+    except OSError as exc:
+        log.warning("recovery copies not set aside: %s", exc)
+
+
+def left_recovery() -> list[dict]:
+    set_aside_recovery()
+    out = []
+    if _left_dir().is_dir():
+        for d in sorted(_left_dir().iterdir()):
+            for p in _entries(d) if d.is_dir() else []:
+                try:
+                    title = json.loads(p.with_suffix(".json").read_text()).get("title") or "Untitled"
+                except (OSError, ValueError, AttributeError):
+                    title = "Untitled"
+                out.append({"title": title, "dir": str(d)})
+    return out
+
+
+async def open_left_recovery() -> int:
+    import shutil
+    opened = 0
+    for d in sorted({e["dir"] for e in left_recovery()}):
+        r = await core.call("exec", {"command": "file.recovery.open", "params": {"dir": d}}, source="window")
+        opened += int((r.result or {}).get("opened", 0)) if isinstance(r.result, dict) else 0
+        if not _entries(Path(d)):
+            shutil.rmtree(d, ignore_errors=True)
+    return opened
+
+
+def discard_left_recovery() -> None:
+    import shutil
+    shutil.rmtree(_left_dir(), ignore_errors=True)
+
+
+def clear_recovery() -> None:
+    """After the person has answered for every unsaved document on quit, this session's copies are not needed."""
+    for p in _entries(recovery_dir()):
+        p.unlink(missing_ok=True)
+        p.with_suffix(".json").unlink(missing_ok=True)
+
+
+def _old_thumb(p: Path) -> bytes | None:
+    """The page 1 picture already in a .fdes, kept when a document is autosaved in the background."""
+    try:
+        with zipfile.ZipFile(p) as z:
+            return z.read("thumbs/page-1.png")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None
+
+
+def _tell_window(event: dict) -> None:
+    for q in list(core.listeners):
+        try:
+            q.put_nowait(event)
+        except asyncio.QueueFull:
+            pass
 
 
 def _is_fdes(data: bytes) -> bool:

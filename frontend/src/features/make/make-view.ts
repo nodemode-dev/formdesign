@@ -4,6 +4,7 @@ import { delayedIndicator, el, patchList, q, setClass, setDisabled, setHidden, s
 import { enhanceSelect } from '../../ui/dropdown';
 import { icon } from '../../ui/icons';
 import { toast } from '../../ui/toast';
+import { inDesktop } from '../../ui/desktop-session';
 import type { Workspace } from '../../ui/workspace';
 import {
   brandParam, brands, bytes, onBrandsChanged, packImageUrl, setRatio, syncBrandOptions, templateCard, templates, thumbUrl,
@@ -128,6 +129,7 @@ export class MakeView {
     drop.addEventListener('drop', (e) => {
       e.preventDefault();
       setClass(drop, 'is-over', false);
+      if (inDesktop()) return;
       this.zoneDrop = true;
       window.setTimeout(() => { this.zoneDrop = false; }, 0);
       void readDrop(e.dataTransfer).then((files) => this.addFiles(files));

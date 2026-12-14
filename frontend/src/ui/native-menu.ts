@@ -83,7 +83,7 @@ export class NativeMenus {
         ...(this.commands.get('ui.prefs') ? [await make('ui.prefs')] : []),
         await api.PredefinedMenuItem.new({ item: 'Separator' }),
         await api.PredefinedMenuItem.new({ item: 'Hide' }),
-        await api.PredefinedMenuItem.new({ item: 'Quit' }),
+        this.commands.get('ui.quit') ? await make('ui.quit') : await api.PredefinedMenuItem.new({ item: 'Quit' }),
       ] as never[] }));
       for (const def of this.menus()) {
         const list = typeof def.items === 'function' ? def.items() : def.items;

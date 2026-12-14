@@ -80,6 +80,8 @@ function install(ws: Workspace): void {
     return true;
   });
 
+  window.addEventListener('formdesign:opened', () => { if (dialog?.isOpen) dialog.close(); });
+
   window.addEventListener('formdesign:make-pack', (e: Event) => {
     const detail = (e as CustomEvent<{ pack: string; title?: string }>).detail;
     if (!detail?.pack) return;

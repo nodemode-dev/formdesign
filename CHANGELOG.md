@@ -2,6 +2,22 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.96.0 · 2026-12-14
+
+Added
+
+- Autosave: every 2 minutes, each open document that has a file and unsaved changes is saved to that file, including documents in background tabs. Preferences > General > Autosave sets the interval (every 1, 2, 5, 10 or 15 minutes) or turns it off. A document on a drive that is not connected is skipped until the drive is back.
+- Every autosave is kept in the document's Version History, marked Autosaved. The last 30 autosaves are kept apart from your own saves and named versions, so they never push those out.
+- When FormDesign closed without saving (a crash, a forced quit, a power cut), the next start offers to recover the unsaved changes. A document that was never saved is recovered too.
+
+Fixed
+
+- Quitting or closing FormDesign with unsaved changes asks first. Closing the window, Cmd+Q or Ctrl+Q, the Dock's Quit and a log-out offer Save, Don't Save or Cancel for each unsaved document, as closing a tab does; Cancel keeps FormDesign open. Windows and Linux have File > Quit FormDesign.
+- A .fdes (or .idml, or another layout file) dragged onto the desktop app opens. On Windows the drop did nothing; on macOS and Linux it opened a copy, so Save asked for a new location. Dropped files now open from where they are and save back to the same file. Dropped on Home with the Make dialog showing, the document opens in front.
+- Double-clicking a .fdes or .idml, Open With FormDesign, or dropping one on the Dock icon opens it, including when FormDesign is not running yet.
+- Unsaved work from a crash is no longer lost when you start editing in the next session. The recovery copies are kept aside until you recover them. Before, the first recovery save of the new session could overwrite or clear them.
+- A save no longer marks an edit made while the file was being written as saved.
+
 ## 0.95.1 · 2026-12-11
 
 Fixed

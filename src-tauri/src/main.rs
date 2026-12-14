@@ -5,6 +5,7 @@ mod desktop_entry;
 mod engine_start;
 mod native;
 mod reveal;
+mod session_guard;
 #[cfg(target_os = "linux")]
 mod system_wayland;
 mod text_edit;
@@ -171,6 +172,12 @@ fn main() {
     let builder = builder.manage(desktop_entry::DesktopEntry::default());
     let app = builder
         .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && session_guard::hold(window.app_handle()) {
+                    api.prevent_close();
+                }
+                return;
+            }
             if window.label() == "main"
                 && matches!(
                     event,
@@ -200,9 +207,13 @@ fn main() {
             desktop_entry_status,
             desktop_entry_set,
             ui_scale::ui_scale_get,
-            ui_scale::ui_scale_set
+            ui_scale::ui_scale_set,
+            session_guard::quit_ack,
+            session_guard::quit_now,
+            session_guard::window_ready
         ])
         .setup(|app| {
+            session_guard::offer(app.handle(), session_guard::from_args());
             #[cfg(target_os = "linux")]
             desktop_entry::sync(app.handle(), &DESKTOP);
             let handle = app.handle().clone();
@@ -350,9 +361,18 @@ fn main() {
         eprintln!("formdesign: the desktop shell could not start");
         std::process::exit(1);
     };
-    app.run(|handle, event| {
-        if let RunEvent::Exit = event {
-            kill_backend(handle);
+    app.run(|handle, event| match event {
+        RunEvent::ExitRequested { api, code, .. } => {
+            if code.is_none() && session_guard::hold(handle) {
+                api.prevent_exit();
+            }
         }
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        RunEvent::Opened { urls } => {
+            let paths = urls.into_iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect();
+            session_guard::offer(handle, paths);
+        }
+        RunEvent::Exit => kill_backend(handle),
+        _ => {}
     });
 }
