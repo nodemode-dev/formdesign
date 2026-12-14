@@ -27,6 +27,9 @@
     "allow-desktop-entry-set",
     "allow-ui-scale-get",
     "allow-ui-scale-set",
+    "allow-quit-ack",
+    "allow-quit-now",
+    "allow-window-ready",
     "core:webview:allow-set-webview-zoom"
   ]
 }

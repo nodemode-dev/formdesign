@@ -12,6 +12,9 @@ fn main() {
         "desktop_entry_set",
         "ui_scale_get",
         "ui_scale_set",
+        "quit_ack",
+        "quit_now",
+        "window_ready",
     ])))
     .expect("the tauri build failed");
 }
