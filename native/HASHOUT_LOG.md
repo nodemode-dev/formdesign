@@ -7,6 +7,16 @@ Last updated: 2026-12-11 · no core change in 0.95.1 (the version string only) �
 
 ---
 
+## v0.96.0 · serialize and docs.saved by document, so a save never marks later edits saved (2026-12-14)
+
+- refers-to: `formdesign-core/src/core.rs` Core.serialized, the `serialize` and `docs.saved` methods
+- kind: fix
+- logged: v0.96.0 · 2026-12-14
+
+`serialize` takes an optional `index` (any open document, not only the active one) and answers `{bytes, title, uid, dirty}`; it keeps the exact `Arc<Doc>` it wrote, keyed by the document's uid, in `Core.serialized`. `docs.saved` with a `uid` marks that kept snapshot as the saved state, so an edit made while the engine was writing the file leaves the document dirty instead of being marked saved; with no uid it marks the active document as before. A uid that was never serialized falls back to the document as it is now. The engine's autosave writes background documents through this without switching the active document.
+
+---
+
 ## v0.85.6 · PSD header and image data checked before a PSD is placed (2026-11-11)
 
 - refers-to: `formdesign-render/src/psd.rs` check, header_size, mode_name, MAX_SIDE; `formdesign-engine/src/assets.rs` make
