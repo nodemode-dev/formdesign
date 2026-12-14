@@ -42,15 +42,17 @@ export const feature: Feature = {
     );
     const recover = async () => {
       try {
-        const caps = await api<{ dataDir: string }>('/capabilities');
-        const dir = `${caps.dataDir}/.cache/recovery`;
-        const found = await ws.runCore('file.recovery.list', { dir }) as unknown[] | undefined;
-        if (!found?.length) { toast('There are no unsaved documents to recover'); return; }
-        await ws.runCore('file.recovery.open', { dir });
+        const { opened } = await api<{ opened: number }>('/documents/recovery/open', { method: 'POST' });
+        if (!opened) { toast('There are no unsaved documents to recover'); return; }
         editor.refreshMeta();
-        toast(`Recovered ${found.length} document${found.length === 1 ? '' : 's'}; save them to keep them`);
+        toast(`Recovered ${opened} document${opened === 1 ? '' : 's'}; save them to keep them`);
       } catch (err) { toast((err as Error).message, 'error'); }
     };
+    void api<{ documents: Array<{ title: string }> }>('/documents/recovery').then(({ documents }) => {
+      if (!documents.length) return;
+      const names = documents.length === 1 ? documents[0].title : `${documents.length} documents`;
+      toast(`FormDesign closed before ${names} ${documents.length === 1 ? 'was' : 'were'} saved. Recover the unsaved changes?`, 'info', { label: 'Recover', run: () => void recover() });
+    }).catch(() => undefined);
     ws.override('file.new', () => newDoc().open());
     for (const [id, fmt] of Object.entries(CORE_EXPORTS)) ws.override(id, () => void exporter().open(fmt as ExportFormat));
     ws.override('file.package', () => void pack().open());

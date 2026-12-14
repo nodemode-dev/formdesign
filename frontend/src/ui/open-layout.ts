@@ -77,13 +77,19 @@ export async function openForeign(file: File, refresh: () => void): Promise<void
   fd.append('files', file, file.name);
   try {
     const up = await api<{ files: Array<{ path: string }> }>('/files', { method: 'POST', body: fd });
-    const path = up.files[0]?.path ?? '';
+    await openForeignPath(up.files[0]?.path ?? '', file.name, refresh);
+  } catch (err) { toast(friendly((err as Error).message), 'error'); }
+}
+
+/** The same as openForeign for a file the desktop shell names by its path (a drop, Open With). */
+export async function openForeignPath(path: string, name: string, refresh: () => void): Promise<void> {
+  try {
     const probe = await api<Probe>('/documents/probe', { json: { path } });
     if (probe.kind === 'indd') { inddDialog(probe); return; }
     if (probe.kind === 'dwg') { toast(probe.message ?? '', 'error'); return; }
     const choice = probe.kind === 'dxf' ? { backdrop: 'never' } : await chooseDialog(probe);
     if (!choice) return;
-    toast(`Converting ${file.name}`);
+    toast(`Converting ${name}`);
     const r = await api<{ report: Report }>('/documents/import', { json: { path, options: { backdrop: choice.backdrop } } });
     refresh();
     reportDialog(r.report);

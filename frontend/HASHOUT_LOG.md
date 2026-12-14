@@ -7,6 +7,30 @@ Last updated: 2026-12-11 · 0.95.1: menus and submenus placed in the zoomed page
 
 ---
 
+## v0.96.0 · Quit asks about every unsaved document; files dropped on the desktop app open by path (2026-12-14)
+
+- refers-to: src/ui/desktop-session.ts (new: inDesktop, DesktopHooks, LAYOUT_DOCS, quitDesktop, wireDesktop); src/ui/shell.ts :: wire (window drop ignored in the desktop app, the saved listener, wireDesktop), desktopHooks, confirmQuit, uiCommands (ui.quit), the File menu, openFile, openPath, opened; src/ui/native-menu.ts :: build (app menu Quit); src/ui/open-layout.ts :: openForeign, openForeignPath (new); src/features/make.ts :: the formdesign:opened listener; src/features/make/make-view.ts :: the zone's drop listener; src/engine/client.ts :: on, the saved event
+- kind: fix
+- logged: v0.96.0 · 2026-12-14
+
+Dropping a .fdes on the desktop app either did nothing or opened a copy. Tauri's own drag-and-drop handler is on, and on Windows it replaces WebView2's, so the window's HTML5 `drop` never fired; where it did fire (macOS, Linux) the file went up through `/documents/upload` and lost its path, so Save asked where to put it and autosave could not write it; and dropped on Home with Make showing, the document opened behind the Make dialog. Now in the desktop app (`inDesktop`) `wireDesktop` listens to the webview's `onDragDropEvent`: over shows `.cv-drop`, leave hides it, and a drop sends layout files (`.fdes`, `.fdoc`, `.idml` and the foreign layouts) to `openPath`, which opens them through `/documents/open` with their real path, or through `openForeignPath` (probe and import by path) for the foreign ones; every other file goes to `POST /intake/paths` and Make (the `formdesign:make-pack` event). The window's and the Make zone's HTML5 drop listeners return early in the desktop app, so nothing opens twice. A document opened from a drop, Open or the system dispatches `formdesign:opened`, and Make closes its Home dialog. The browser keeps the HTML5 path unchanged.
+
+`ui.quit` (Quit FormDesign, Mod+Q in the desktop app; the File menu's last item on Windows and Linux, the app menu's Quit on macOS) and the shell's `formdesign://quit-requested` both run `quitDesktop`: `confirmQuit` walks the documents with unsaved changes, activating each and asking Save, Don't Save or Cancel as closing its tab does; Cancel keeps FormDesign open with nothing closed; a save that fails asks Quit Anyway or stay. Then this session's recovery copies are cleared and `quit_now` closes the app. `wireDesktop` calls `window_ready` last and opens the files the system handed over at launch, and `formdesign://open-files` opens later ones. The browser's `beforeunload` warning is unchanged.
+
+---
+
+## v0.96.0 · Autosave in Preferences; the recovery offer at start (2026-12-14)
+
+- refers-to: src/features/document/prefs.ts :: savingGroup (new), the General page; src/features/document.ts :: recover, the start-up offer; src/features/document/versions.ts :: what, Version kind auto; src/ui/i18n/keys.json and the 23 tables (Autosave, its note, Quit FormDesign, Recover)
+- kind: feat
+- logged: v0.96.0 · 2026-12-14
+
+Preferences > General opens with Autosave: a select of Off, Every minute and Every 2, 5, 10 or 15 minutes. It shows 2 (the engine's default) from the first paint and takes the stored value from `GET /api/autosave` through `setValue`, which the enhanced dropdown follows, so nothing moves; a change is posted and the answer applied. Version History names an autosave "Autosaved". Recover Unsaved Documents now asks the engine (`POST /documents/recovery/open`) instead of reading the live recovery folder, and at start the window asks `GET /documents/recovery`; when the last session left copies, a toast names the document (or the count) and offers Recover. The four new strings were added to all 23 tables with `./formdesign i18n import`.
+
+Checked in Chromium at 4x CPU slowdown and a 150 ms, 1.6 Mbit/s network, from a hard load: the recovery toast appears, Recover opens the document as a tab, Preferences > General shows Every 2 minutes, choosing Every 10 minutes stores 10 in `autosave.json`; cumulative layout shift 0 and no console errors. The window smoke tests (`frontend/tests/window`) pass. The desktop-only paths (drop events, quit, open-files) are type-checked and built, not run.
+
+---
+
 ## v0.95.1 · menus and title bar at 125% and 150% in a browser tab (2026-12-11)
 
 - refers-to: src/ui/ui-scale.ts :: cssZoom (is-css-zoom class), rootZoom (new); src/ui/menu.ts :: viewW, viewH, local, menuCap, barFloor, PopupMenu.showSub, openAt, openUnder, openBeside, MenuBar.open; src/styles/formdesign.css (fd-titlebar container rules)
