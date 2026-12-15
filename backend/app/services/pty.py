@@ -14,6 +14,8 @@ from app.core import config
 
 MAX_SESSIONS = 12
 SCROLLBACK = 256 * 1024
+ANDROID_NOTE = ("Terminals and agent programs inside FormDesign are desktop only. On Android, start Claude Code, Codex, OpenCode or "
+                "Grok Build in Termux from the dock's Termux agents tab, or use a provider in the Assistant tab.")
 
 PRESETS = [
     {"id": "shell", "label": "Shell", "cmd": None},
@@ -180,6 +182,8 @@ class Terminals:
         return s
 
     async def create(self, preset: str, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> Session:
+        if config.ANDROID:
+            raise ValueError(ANDROID_NOTE)
         if len(self.sessions) >= MAX_SESSIONS:
             raise ValueError(f"at most {MAX_SESSIONS} terminals can be open")
         spec = next((p for p in PRESETS if p["id"] == preset), None)
@@ -238,6 +242,8 @@ class Terminals:
 
     async def install(self, kind: str, cols: int, rows: int) -> Session:
         from app.services import agent_lookup
+        if config.ANDROID:
+            raise ValueError(ANDROID_NOTE)
         if kind not in agent_lookup.PROGRAMS:
             raise KeyError(kind)
         name = agent_lookup.PROGRAMS[kind]["title"]
