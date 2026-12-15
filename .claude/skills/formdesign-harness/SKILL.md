@@ -41,6 +41,12 @@ Paths inside a SUB-SKILL.md resolve against that specialist's folder; `reference
 4. `set_slots` for what the report lists as kept or emptied; `run_commands` only for changes slots cannot express.
 5. `save_document` and `export_document` as asked (`format: "web"` for a website or blog, `publish_website` for a link to look at now); tell the person what is still sample or placeholder.
 
+## Where the tools are
+
+- Desktop: `./formdesign mcp`, or the installed app's engine (`formdesign-engine mcp`), over stdio; FormDesign must be running for more than `ping`.
+- Inside FormDesign: the Assistant (Preferences, AI: OpenCode, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or your own provider) calls the same tools, as do the OpenCode, Codex, Grok Build and other tabs of the agent dock.
+- Android: the stdio bridge is desktop only. Agents run in Termux (the dock's Termux agents tab), and other Form apps signed with the same key reach the engine's `/mcp` through its engine provider.
+
 ## Gates before saying it is done
 
 - The last `make_layout` or `set_slots` report has no `kept` slot that should hold the person's content, or each one is named to the person as still sample text.
