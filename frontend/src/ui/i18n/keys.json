@@ -1177,6 +1177,8 @@
 "Offset Path",
 "Offset Path...",
 "Oldstyle figures",
+"Ollama",
+"Ollama is reached by its address, on another computer on your network or in Termux on this device. List models asks it which models it has, and Use sets the Assistant to one of them.",
 "On",
 "On release",
 "One long page",

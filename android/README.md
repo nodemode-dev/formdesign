@@ -21,11 +21,11 @@ The engine's data lives in the app's private storage (`files/FormDesign`), with 
 - File, Save a Copy to This Device and Send a Copy hand the active document's saved file to Android's own save sheet or share sheet.
 - Resizing a DeX or ChromeOS window, rotating a tablet or plugging in a keyboard never reloads the window.
 - The window knows its form factor: before its first script runs, the app sets `window.__FORM_PLATFORM__ = {os: "android", form}`, where form is `desktop` (at least 1024 dp wide with a mouse or touchpad), `tablet` (at least 600 dp) or `phone`, and fires `form-platform` when that changes. Desktop keeps the desktop layout; tablet and phone get touch-sized controls; phone gets one column. The full menu row (File to Help) shows on every form factor and scrolls sideways when it does not fit.
-- The agent dock has two tabs: Assistant (the language model providers of Preferences, AI) and Termux agents.
+- The agent dock has three tabs: Assistant (the language model providers of Preferences, AI), Termux agents and Ollama.
 
 ## Agents through Termux
 
-Claude Code, Codex, OpenCode and Grok Build run on the device inside [Termux](https://termux.dev). The Termux agents tab checks that Termux is installed, asks for Termux's Run commands in Termux permission with an Allow button, asks Termux which of `claude`, `codex`, `opencode` and `grok` it has and lists only those, each with a Start button. When either setup step is missing it shows the two steps instead. Ollama is reached by its address as a provider, on another computer or in Termux. Cursor and Antigravity have no Android build and never appear.
+Claude Code, Codex, OpenCode and Grok Build run on the device inside [Termux](https://termux.dev). The Termux agents tab checks that Termux is installed, asks for Termux's Run commands in Termux permission with an Allow button, asks Termux which of `claude`, `codex`, `opencode` and `grok` it has and lists only those, each with a Start button. When either setup step is missing it shows the two steps instead. Ollama is reached by its address, on another computer or in Termux: the Ollama tab shows the address from Preferences, AI, lists the models the server answers with, and Use sets the Assistant to one of them. Cursor and Antigravity have no Android build and never appear.
 
 ## What stays on the desktop
 

@@ -7,6 +7,16 @@ Last updated: 2026-12-14 · 0.96.0: Quit asks about every unsaved document; file
 
 ---
 
+## v0.97.0 · the Ollama tab on Android (2026-12-15)
+
+- refers-to: src/features/android.ts :: ollamaPane, installAndroid; src/ui/i18n/keys.json; src/ui/i18n/tables/*.json
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+Contract C3 lists Ollama on Android as "server by address". The dock on Android has no built-in program tabs, so Ollama is an own tab registered beside Termux agents. It shows the Ollama provider's address from `GET /api/assistant/settings`. List models calls `/assistant/providers/ollama/models`, the same route as Preferences, AI, so the address rules and the plain error come from the engine. Each model gets a Use button that posts `active: "ollama"` with that model and sends `fd:ai-changed`, so the Assistant tab picks it up. AI Preferences opens Preferences, AI to change the address. The buttons reuse the existing List models, Use and AI Preferences strings. The four new strings are in all 23 full tables.
+
+---
+
 ## v0.97.0 · providers in Preferences, AI; the dock's new tabs (2026-12-15)
 
 - refers-to: src/features/ai-settings.ts :: ProviderRow, AiSettings, MODEL_HINT, KEPT, AiPage (options, row, form, models, load, keyState); src/features/assistant.ts :: status, installAssistant (registerDockTab); src/dock-adapter.ts :: OwnKind, KINDS, NAMES, DOCK_TABS, strings (grok, tour bodies), tabs; src/features/agent-dock.ts :: INSTALLS, registerDockTab, ownTabs

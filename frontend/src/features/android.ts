@@ -1,10 +1,11 @@
-import { engine } from '../engine/client';
+import { api, engine } from '../engine/client';
 import { editor } from '../editor/editor';
 import { el, q, setDisabled, setHidden, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
 import type { Workspace } from '../ui/workspace';
 import { registerDockTab } from './agent-dock';
+import { AI_CHANGED, loadAi } from './ai-settings';
 
 interface FormPlatform { os: string; form: 'desktop' | 'tablet' | 'phone' }
 interface AndroidBridge {
@@ -95,6 +96,59 @@ function termuxPane(host: HTMLElement): void {
   void check();
 }
 
+function ollamaPane(host: HTMLElement, ws: Workspace): void {
+  const pane = el(`<div class="fd-termux">
+    <p class="cv-note">Ollama is reached by its address, on another computer on your network or in Termux on this device. List models asks it which models it has, and Use sets the Assistant to one of them.</p>
+    <p class="cv-note fd-ollama-at"></p>
+    <div class="fd-termux-actions"><button class="cv-btn fd-ollama-check" type="button">List models</button><button class="cv-btn fd-ollama-edit" type="button">AI Preferences…</button></div>
+    <p class="cv-note fd-ollama-note"></p>
+    <div class="fd-termux-list" role="list"></div>
+  </div>`);
+  host.append(pane);
+  const at = q(pane, '.fd-ollama-at'), note = q(pane, '.fd-ollama-note'), list = q(pane, '.fd-termux-list');
+  const checkBtn = q<HTMLButtonElement>(pane, '.fd-ollama-check');
+  const use = async (model: string): Promise<void> => {
+    if (!model) return;
+    try {
+      await api('/assistant/settings', { json: { active: 'ollama', provider: { id: 'ollama', model } } });
+      document.dispatchEvent(new CustomEvent(AI_CHANGED));
+      toast(`The Assistant now uses ${model} on Ollama`);
+    } catch (e) { toast((e as Error).message, 'error'); }
+  };
+  const shown = (ids: string[]): void => {
+    const rows = Array.from(list.children) as HTMLElement[];
+    ids.forEach((id, i) => {
+      let row = rows[i];
+      if (!row) {
+        const made = el('<div class="fd-termux-row" role="listitem"><span></span><button class="cv-btn cv-btn-primary" type="button">Use</button></div>');
+        q(made, 'button').addEventListener('click', () => void use(made.dataset.id ?? ''));
+        list.append(made);
+        row = made;
+      }
+      row.dataset.id = id;
+      setText(q(row, 'span'), id);
+    });
+    for (const r of rows.slice(ids.length)) r.remove();
+  };
+  const check = async (): Promise<void> => {
+    setDisabled(checkBtn, true);
+    try {
+      const row = (await loadAi()).providers.find((p) => p.id === 'ollama');
+      setText(at, row?.base_url ?? '');
+      const r = await api<{ models: Array<{ id: string }> }>('/assistant/providers/ollama/models');
+      shown(r.models.map((m) => m.id));
+      setText(note, r.models.length ? 'Ollama answered. Pick the model the Assistant uses.' : 'Ollama answered but has no models yet. Run ollama pull with a model name where it runs, then list again.');
+    } catch (e) {
+      shown([]);
+      setText(note, (e as Error).message);
+    }
+    setDisabled(checkBtn, false);
+  };
+  checkBtn.addEventListener('click', () => void check());
+  q(pane, '.fd-ollama-edit').addEventListener('click', () => ws.commands.run('ui.prefsAi'));
+  void check();
+}
+
 export function installAndroid(ws: Workspace): void {
   if (!onAndroid()) return;
   const root = document.documentElement;
@@ -125,4 +179,5 @@ export function installAndroid(ws: Workspace): void {
   );
   ws.addMenuItems({ menu: 'File', items: ['ui.android.saveCopy', 'ui.android.share'], at: 'end' });
   registerDockTab({ id: 'termux', label: 'Termux agents', icon: icon('terminal', 14), mount: termuxPane });
+  registerDockTab({ id: 'ollama', label: 'Ollama', icon: icon('agent', 14), mount: (host) => ollamaPane(host, ws) });
 }

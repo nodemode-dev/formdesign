@@ -24,7 +24,7 @@ The parts of FormDesign that the Form suite shares with every other Form app. Ch
 
 - The shared dock in `frontend/src/dock/` is held to `MANIFEST.json`; never edit it. FormDesign's own programs are added from `dock-adapter.ts` (`DOCK_TABS`, `NAMES`) and the backend registers them at run time with `agent_lookup.register` in `services/claude_code.py`.
 - Desktop programs: Claude Code, Codex, OpenCode, Grok Build (label only, the program is `grok`), Cursor, Antigravity, Ollama; the Assistant tab is registered with `registerDockTab` from `features/assistant.ts`. OpenCode tabs get `formdesign_tab` in `opencode.json` under `mcp.servers` in their own folder, removed when the tab closes.
-- Android: no built-in tabs; the Assistant tab and the Termux agents tab (`features/android.ts`), which lists only the agents Termux reports.
+- Android: no built-in tabs; the Assistant tab, the Termux agents tab (`features/android.ts`), which lists only the agents Termux reports, and the Ollama tab, which reaches the Ollama provider by its address, lists its models and sets the Assistant to one.
 
 ## Menus and the titlebar
 
