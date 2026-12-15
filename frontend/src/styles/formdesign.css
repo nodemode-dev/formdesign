@@ -4,6 +4,20 @@
 .has-native-menus .cv-titlebar > .cv-zoom { grid-column: 3; }
 .fd-app .cv-titlebar { position: relative; }
 .has-caption-buttons .cv-titlebar { padding-right: calc(var(--space-3) + 3 * var(--cv-titlebar-h)); }
+.fd-tb-title { display: none; }
+:root.has-own-titlebar .fd-app > .cv-titlebar { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+:root.has-own-titlebar .fd-tb-title { display: block; min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--fs-12); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.fd-resize-edges { display: none; }
+:root.has-resize-edges .fd-resize-edges { display: block; }
+.fd-resize { position: fixed; z-index: var(--z-window-edge); }
+.fd-resize[data-dir="North"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fd-resize[data-dir="South"] { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fd-resize[data-dir="East"] { top: 8px; bottom: 8px; right: 0; width: 4px; cursor: ew-resize; }
+.fd-resize[data-dir="West"] { top: 8px; bottom: 8px; left: 0; width: 4px; cursor: ew-resize; }
+.fd-resize[data-dir="NorthEast"] { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.fd-resize[data-dir="SouthWest"] { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.fd-resize[data-dir="NorthWest"] { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.fd-resize[data-dir="SouthEast"] { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
 .cv-caption { position: absolute; right: 0; top: 0; height: 100%; display: flex; }
 .cv-caption[hidden] { display: none; }
 .cv-caption-btn { width: var(--cv-titlebar-h); height: 100%; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-secondary); cursor: default; }

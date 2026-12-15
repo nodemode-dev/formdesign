@@ -9,6 +9,7 @@ mod session_guard;
 #[cfg(target_os = "linux")]
 mod system_wayland;
 mod text_edit;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
@@ -210,7 +211,9 @@ fn main() {
             ui_scale::ui_scale_set,
             session_guard::quit_ack,
             session_guard::quit_now,
-            session_guard::window_ready
+            session_guard::window_ready,
+            titlebar::titlebar_get,
+            titlebar::titlebar_set
         ])
         .setup(|app| {
             session_guard::offer(app.handle(), session_guard::from_args());
@@ -328,6 +331,8 @@ fn main() {
                             .background_color(reveal::BACKGROUND)
                             .initialization_script(preset)
                             .initialization_script(key_script)
+                            .initialization_script(titlebar::script(&handle))
+                            .decorations(titlebar::decorated(&handle))
                             .title("FormDesign")
                             .inner_size(width, height)
                             .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
