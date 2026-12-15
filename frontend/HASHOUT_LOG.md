@@ -7,6 +7,36 @@ Last updated: 2026-12-14 · 0.96.0: Quit asks about every unsaved document; file
 
 ---
 
+## v0.97.0 · providers in Preferences, AI; the dock's new tabs (2026-12-15)
+
+- refers-to: src/features/ai-settings.ts :: ProviderRow, AiSettings, MODEL_HINT, KEPT, AiPage (options, row, form, models, load, keyState); src/features/assistant.ts :: status, installAssistant (registerDockTab); src/dock-adapter.ts :: OwnKind, KINDS, NAMES, DOCK_TABS, strings (grok, tour bodies), tabs; src/features/agent-dock.ts :: INSTALLS, registerDockTab, ownTabs
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+The Language model group keeps its rows and gains the provider list from the engine (presets in the family's order, then your own as "Name (your own)"), Name for your own, List models (the provider's `GET /models` into a datalist), Add a provider and Remove this provider. The select's options are patched in place. Changing the provider saves the shown one's fields first, then switches. The URL field is read-only for hosted presets. The key row says "Set, ends 1234" and a note says where keys are kept. The shared dock folder is unchanged: OpenCode and Ollama come in through the adapter's `builtin` list and status, Grok Build through the `grok` string, and the Assistant is an own tab (`registerDockTab`) holding a second AssistantPanel over the same engine conversation.
+
+---
+
+## v0.97.0 · FormDesign's own titlebar; macOS menus only in the menu bar (2026-12-15)
+
+- refers-to: index.html (boot script); src/ui/caption-buttons.ts :: onLinuxDesktop, TitlebarState, titlebarControl, CaptionButtons (edges, ask, apply, useDesktopTitlebar); src/ui/shell.ts :: ui.desktopTitlebar, uiMenu View, syncTitle, buildMenus; src/ui/native-menu.ts :: wantsNativeMenus; src/features/document/prefs.ts :: titlebarGroup; src/app.ts (fd-tb-title); src/styles/formdesign.css, tokens.css (--z-window-edge)
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+Contract C4. The desktop shell builds the main window undecorated on Linux and Windows and says so in `window.__FORMDESIGN_TITLEBAR` before any page script, so the boot script sets `has-own-titlebar` and `has-caption-buttons` (and `has-resize-edges` on Linux) before the first paint: the window buttons and the padding they need are there from the first frame, and nothing moves. On macOS the boot script sets `has-native-menus` and `has-overlay-titlebar` instead, so no menu row is drawn in a window there at any moment, also when building the menu bar fails (a toast says so). The opt-in "Custom Title Bar" and the macOS "Menus in Window" commands are gone. The title shows in the middle column of the titlebar's grid. Linux's "Use the desktop's titlebar" (Preferences, Interface, and View) calls `titlebar_set`, which stores it where the shell reads it before building the window and changes the decorations now; the window then puts the in-window bar back as a row under the desktop's titlebar.
+
+---
+
+## v0.97.0 · the window on Android (2026-12-15)
+
+- refers-to: src/features/android.ts (new: onAndroid, call, savedPath, termuxPane, installAndroid); src/features/index.ts; src/ui/workspace.ts :: openPath; src/ui/shell.ts :: openPath (public); src/dock-adapter.ts :: tabs (none built in on Android); index.html (data-form); src/styles/formdesign.css (data-form rules, fd-termux)
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+`data-form` on the root follows `__FORM_PLATFORM__.form` and the `form-platform` event. Tablet and phone get 40 px controls and a 52 px titlebar; the phone's single column is the existing narrow layout. On every Android form factor the menu row keeps all ten menus and scrolls sideways (`overflow-x: auto`, no scrollbar). The titlebar's Claude Code and Terminal buttons hide there because those tabs are desktop only. Files handed in by Android arrive as `?open=` on the first load and later through `__formdesignOpen`, both opened through `openPath`. Save a Copy to This Device and Send a Copy (File) pass the active document's saved file to the shell's bridge; the answer comes back through `__formdesignAndroidDone` by token. The Termux agents tab shows Allow and Check, the setup steps when Termux does not answer, and a Start button per agent Termux reports, patched in place.
+
+---
+
 ## v0.96.0 · Quit asks about every unsaved document; files dropped on the desktop app open by path (2026-12-14)
 
 - refers-to: src/ui/desktop-session.ts (new: inDesktop, DesktopHooks, LAYOUT_DOCS, quitDesktop, wireDesktop); src/ui/shell.ts :: wire (window drop ignored in the desktop app, the saved listener, wireDesktop), desktopHooks, confirmQuit, uiCommands (ui.quit), the File menu, openFile, openPath, opened; src/ui/native-menu.ts :: build (app menu Quit); src/ui/open-layout.ts :: openForeign, openForeignPath (new); src/features/make.ts :: the formdesign:opened listener; src/features/make/make-view.ts :: the zone's drop listener; src/engine/client.ts :: on, the saved event

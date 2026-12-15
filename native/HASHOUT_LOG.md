@@ -7,6 +7,16 @@ Last updated: 2026-12-14 · 0.96.0: serialize any open document and mark saved b
 
 ---
 
+## v0.97.0 · formdesign-core builds for aarch64-linux-android (2026-12-15)
+
+- refers-to: ../setup/build_android (step 2); no source change
+- kind: build
+- logged: v0.97.0 · 2026-12-15
+
+The core and every crate under it are pure Rust (no C library, no build script that needs a system tool), so `cargo build --release --locked -p formdesign-core --target aarch64-linux-android` with the NDK's `aarch64-linux-android34-clang` as linker builds it unchanged. The Android app carries it as `libformdesign_core.so`, a program of its own started by the engine over the same JSON-lines protocol. formdesign-gpu (wgpu) is not part of the core's tree and is not built for Android; the Android window draws with WebGPU, WebGL2 or the 2D canvas.
+
+---
+
 ## v0.96.0 · serialize and docs.saved by document, so a save never marks later edits saved (2026-12-14)
 
 - refers-to: `formdesign-core/src/core.rs` Core.serialized, the `serialize` and `docs.saved` methods

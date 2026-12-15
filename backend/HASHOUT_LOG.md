@@ -7,6 +7,36 @@ Last updated: 2026-12-14 · 0.96.0: autosave to each document's own file every 2
 
 ---
 
+## v0.97.0 · the family's provider setting, keys out of ai.json (2026-12-15)
+
+- refers-to: app/services/providers.py (new: PRESETS, normalised, check, find, key_set, key_clear, kept, key_view, headers, address, models, wire, answers, the sealed file); app/services/ai.py :: _migrated, settings, active, public, update, list_models, configured, _image_target, _anthropic, _openai, _to_responses, _responses, complete; app/routers/assistant.py :: provider_models
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+Contract C2: FormDesign already had a provider path (Anthropic, OpenAI compatible, Ollama's native API) with the key in `ai.json`. It keeps its Preferences page and loop and gains the family's presets and custom entries. `ai.json` now holds `providers` (active id and list) and `assistant.enabled`; the first read of an older file moves it over (OpenAI compatible with a non-default address becomes a custom entry, Ollama moves to its `/v1` OpenAI-compatible address) and moves its keys, the image key included, to the key store, rewriting the file without them. Keys go to the system keychain (`keyring`, service "FormDesign model providers"); where there is none (no Secret Service, Android) to `provider-keys.sealed`, mode 0600: on Android sealed with AES-GCM under an Android Keystore key (`Secrets.kt` through Chaquopy), elsewhere with an HMAC-SHA256 keystream and tag keyed from a per-install salt (`provider-keys.salt`, 0600) by PBKDF2, standard library only. That keeps a key out of a copied or synced file; someone who can read the whole data folder can still recover it, which is why the keychain comes first. `wire()` picks the API per model: Anthropic on Messages, OpenCode's `gpt-` models on Responses and the models its list marks Anthropic-compatible on its `/inference/anthropic/v1/messages`, everything else on chat completions. A stored OpenCode address of `https://opencode.ai/zen/v1` keeps working. `headers()` refuses to send a key over plain http except to this computer. The native Ollama path (`/api/chat`) is gone: the Ollama preset uses its OpenAI-compatible `/v1`, which takes images and tools too.
+
+---
+
+## v0.97.0 · OpenCode and Ollama in the dock (2026-12-15)
+
+- refers-to: app/services/claude_code.py :: OVERRIDES, the agent_lookup.register calls, Grok Build; app/services/pty.py :: PRESETS, Terminals.create (OWN_FOLDER); app/services/agent_programs.py :: OWN_FOLDER, status (the Ollama server note), _ollama_provider, _ollama_argv, _servers, _table, tab_file, _tab_entry, write_tab_entry, remove_tab_entry, launch; app/services/agents.py :: OWN_TABS; ../setup/agents.py :: DOCK; tests/test_dock_contract.py, tests/test_dock_manifest.py (expectations)
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+Contract C3. `agent_lookup.py` is the family's hash-locked finder, so OpenCode and Ollama are added with its own `register()` at import of `claude_code.py`, and Grok's title is set to "Grok Build" there; the file itself is unchanged. OpenCode tabs run in `AgentTabs/opencode` with `formdesign_tab` under `mcp.servers` in `opencode.json` (OpenCode's V2 shape, `oauth: false`, the tab token in the header), removed when the tab closes. An Ollama tab runs `ollama run` with the model chosen for the Ollama provider, or the first model `ollama list` shows; with no model it says how to pull one. When the program is missing but a server answers at the provider's address, the status says so. The "Grok in FormDesign" client name stays, so saved Agent Connect choices keep matching. The two dock tests pinned to the old program list now expect OpenCode, Ollama and the new tab order (changed on purpose).
+
+---
+
+## v0.97.0 · the engine on Android; formdesign-engine mcp (2026-12-15)
+
+- refers-to: formdesign_android.py (new: start, stop, wait); requirements_android.txt (new); app/core/config.py :: notices_path (FORMDESIGN_NOTICES), ANDROID; app/services/pty.py :: ANDROID_NOTE, Terminals.create, Terminals.install; formdesign_engine.py :: mcp, main; ../setup/freeze_backend, ../setup/freeze_backend.bat (mcp_stdio.py in the bundle)
+- kind: feat
+- logged: v0.97.0 · 2026-12-15
+
+On Android Chaquopy imports `formdesign_android` and calls `start(home, dist, notices, native)`: the engine runs in a thread of the app's process on a free loopback port (h11 and wsproto, no uvloop), its data in the app's `files/FormDesign`, `FORMDESIGN_CORE` pointing at `libformdesign_core.so` in the native library folder, and the address and window key returned for the WebView. `config.ANDROID` turns terminals and the dock's agent programs into a plain sentence (they need a PTY and programs Android does not run); the rest of the engine is unchanged. The installed desktop engine now answers `formdesign-engine mcp [--attach]` by running the stdio bridge `setup/mcp_stdio.py`, which `freeze_backend` adds to the bundle; frozen, it always attaches (it cannot start the app), so with no app running it offers only `ping` and says so, and the full list once the app is up. formcompiler's `apps/formdesign.json` needs `agents.mcp_launch` naming the engine sidecar with `mcp` for `form-app.json` to say how to start it.
+
+---
+
 ## v0.96.0 · autosave to the document's own file, with each copy in its version history (2026-12-14)
 
 - refers-to: app/services/autosave.py (new: CHOICES, DEFAULT_MINUTES, minutes, set_minutes); app/engine/documents.py :: RECOVERY_SECONDS, serialize_fdes (index), save (docs.saved by uid), _autosave_loop, autosave_files, _old_thumb, _tell_window; app/services/versions.py :: KEEP_AUTOSAVE, the prune; app/routers/documents.py :: autosave_get, autosave_set
