@@ -38,14 +38,18 @@ export async function openChat(): Promise<void> { await dock?.show('chat'); }
 export function installTerminal(ws: Workspace): void {
   const main = ws.root.querySelector<HTMLElement>('.cv-main');
   if (!main) return;
-  ws.addCommands(
-    { id: TOGGLE, label: 'Show Terminal', keys: ['Mod+J'], checked: () => d.isOpen(), run: () => d.toggle() },
-    { id: 'ui.terminal.new', label: 'New Terminal', run: () => d.newTerminal() },
-    { id: 'ui.terminal.claude', label: 'Claude Code', keys: ['Shift+Mod+J'], run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.claude(); } },
-    ...INSTALLS.map(([kind, label]) => ({ id: `ui.agents.install.${kind}`, label, risky: true, run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.install(kind); } })),
-  );
-  ws.addMenuItems({ menu: 'Window', items: [TOGGLE, 'ui.terminal.new', 'ui.terminal.claude', 'ui.claude'], at: 'end' });
-  ws.addMenuItems({ menu: 'Help', items: ['ui.claude', 'ui.terminal.claude'], at: 'end' });
+  const android = window.__FORM_PLATFORM__?.os === 'android';
+  ws.addCommands({ id: TOGGLE, label: 'Show Terminal', keys: ['Mod+J'], checked: () => d.isOpen(), run: () => d.toggle() });
+  if (android) ws.addMenuItems({ menu: 'Window', items: [TOGGLE], at: 'end' });
+  else {
+    ws.addCommands(
+      { id: 'ui.terminal.new', label: 'New Terminal', run: () => d.newTerminal() },
+      { id: 'ui.terminal.claude', label: 'Claude Code', keys: ['Shift+Mod+J'], run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.claude(); } },
+      ...INSTALLS.map(([kind, label]) => ({ id: `ui.agents.install.${kind}`, label, risky: true, run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.install(kind); } })),
+    );
+    ws.addMenuItems({ menu: 'Window', items: [TOGGLE, 'ui.terminal.new', 'ui.terminal.claude', 'ui.claude'], at: 'end' });
+    ws.addMenuItems({ menu: 'Help', items: ['ui.claude', 'ui.terminal.claude'], at: 'end' });
+  }
   const d: Dock<OwnKind> = new Dock(formdesignDock({
     context: () => documentContext(ws),
     own: () => ownTabs,

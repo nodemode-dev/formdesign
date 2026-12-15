@@ -308,6 +308,7 @@ class ClaudePanel implements ChatView {
 }
 
 export function installClaude(ws: Workspace): void {
+  if (window.__FORM_PLATFORM__?.os === 'android') return;
   registerChat(() => new ClaudePanel());
   ws.addCommands({ id: 'ui.claude', label: 'Chat with Claude', keys: ['Alt+Mod+J'], run: () => openChat() });
 }

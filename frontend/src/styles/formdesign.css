@@ -8,6 +8,7 @@
 :root[data-form] .fd-app .cv-menubar::-webkit-scrollbar { display: none; }
 :root[data-form] .fd-app .cv-menu-btn { flex: none; }
 :root[data-form] .cv-titlebar [data-cmd="claude"], :root[data-form] .cv-titlebar [data-cmd="terminal"] { display: none; }
+:root[data-form] .cv-home-nav-item[data-run="ui.terminal.claude"], :root[data-form] .cv-home-nav-item[data-run="ui.claude"] { display: none; }
 :root[data-form="tablet"], :root[data-form="phone"] { --ctl-md: 40px; --cv-titlebar-h: 52px; }
 :root[data-form="tablet"] .fd-app .cv-menu-btn, :root[data-form="phone"] .fd-app .cv-menu-btn { padding: 0 var(--space-3); font-size: var(--fs-13); }
 :root[data-form="tablet"] .fd-app .cv-tool, :root[data-form="phone"] .fd-app .cv-tool { width: 44px; height: 44px; }

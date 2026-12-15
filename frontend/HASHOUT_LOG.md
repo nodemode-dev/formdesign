@@ -7,6 +7,16 @@ Last updated: 2026-12-14 · 0.96.0: Quit asks about every unsaved document; file
 
 ---
 
+## v0.97.0 · no desktop program commands on Android (2026-12-15)
+
+- refers-to: src/features/agent-dock.ts :: installTerminal; src/features/claude.ts :: installClaude; src/dock-adapter.ts :: formdesignDock (android, agentStatus, install); src/styles/formdesign.css (Home items)
+- kind: fix
+- logged: v0.97.0 · 2026-12-15
+
+Review finding. On Android the engine refuses terminals and has no agent programs, yet New Terminal, Claude Code, Chat with Claude and the seven Install commands were still registered, in Window and Help and in Search. On Android `installTerminal` now registers only Show Terminal (which opens the dock with its Assistant, Termux agents and Ollama tabs) and adds only it to Window; `installClaude` registers nothing, so there is no Chat with Claude command or chat pane. The adapter gives the dock no `install` and an `agentStatus` of null there, so the dock never asks the engine for programs or offers Install. Home's Claude Code and Ask Claude items are hidden by `:root[data-form]`, the attribute only Android sets, as the titlebar's two buttons already were.
+
+---
+
 ## v0.97.0 · the Ollama tab on Android (2026-12-15)
 
 - refers-to: src/features/android.ts :: ollamaPane, installAndroid; src/ui/i18n/keys.json; src/ui/i18n/tables/*.json

@@ -1,4 +1,4 @@
-import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockAppTab, DockKind, DockChannel, DockLegacy, DockOwnChat, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
+import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockAppTab, DockKind, DockChannel, DockLegacy, DockOpen, DockOwnChat, DockProgram, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
 import { engine } from './engine/client';
 import { keyHeaders, streamTicket } from './engine/window-key';
 
@@ -164,6 +164,7 @@ export interface DockDeps {
 }
 
 export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
+  const android = window.__FORM_PLATFORM__?.os === 'android';
   return {
     words: {
       app: 'FormDesign', noun: 'document', example: 'Check every page for overset text and fix it', start: './formdesign boot',
@@ -191,7 +192,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
     passKey: () => false,
     isDockChord: (e) => e.target instanceof Element && e.target.closest('.ft-dock') !== null && deps.isChord(e),
     chordLabel: deps.chordLabel,
-    tabs: () => ({ builtin: window.__FORM_PLATFORM__?.os === 'android' ? [] : DOCK_TABS, own: deps.own() }),
+    tabs: () => ({ builtin: android ? [] : DOCK_TABS, own: deps.own() }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -229,8 +230,8 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
       channel,
       scrollback: 5000,
     },
-    agentStatus: () => call<DockAgentStatus<OwnKind>>('GET', '/api/agents/programs'),
-    install: async (kind, o) => record(await call<Session>('POST', '/api/agents/programs/install', { kind, cols: o.cols, rows: o.rows }), true),
+    agentStatus: () => (android ? Promise.resolve(null) : call<DockAgentStatus<OwnKind>>('GET', '/api/agents/programs')),
+    ...(android ? {} : { install: async (kind: DockProgram | OwnKind, o: DockOpen) => record(await call<Session>('POST', '/api/agents/programs/install', { kind, cols: o.cols, rows: o.rows }), true) }),
     chat: {
       pane: (host): DockOwnChat => {
         const chat = deps.chat();

@@ -29,7 +29,7 @@ Claude Code, Codex, OpenCode and Grok Build run on the device inside [Termux](ht
 
 ## What stays on the desktop
 
-Terminals inside FormDesign and the agent programs in its dock (Claude Code, Chat, Codex, OpenCode, Grok Build, Cursor, Antigravity, Ollama), the stdio MCP bridge for outside agents, the native GPU canvas, movie export through FFmpeg and document conversion through a word processor need programs Android does not run. They say so where they are offered. Other Form apps on the device signed with the same key find the engine through `EngineProvider`.
+Terminals inside FormDesign and the agent programs in its dock (Claude Code, Chat, Codex, OpenCode, Grok Build, Cursor, Antigravity, Ollama), the stdio MCP bridge for outside agents, the native GPU canvas, movie export through FFmpeg and document conversion through a word processor need programs Android does not run. On Android the window does not offer New Terminal, Claude Code, Chat with Claude or the Install commands, in the menus, the dock or Home; the rest say so where they are offered. Other Form apps on the device signed with the same key find the engine through `EngineProvider`.
 
 ## Build
 
