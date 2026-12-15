@@ -10,6 +10,7 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import os
 import re
 import time
@@ -25,6 +26,7 @@ from app.services import agents as A
 from app.services import providers as P
 
 SETTINGS = config.DATA_DIR / "ai.json"
+log = logging.getLogger("formdesign")
 CLIENT = "assistant"
 IMAGE_PROVIDERS = ("openai", "stability")
 IMAGE_KEY = "image"
@@ -69,18 +71,22 @@ def _write(d: dict) -> None:
         pass
 
 
-def _keep_key(pid: str, raw) -> None:
+def _keep_key(pid: str, raw) -> bool:
+    """Seals a key found in plain text; True when it is sealed (or there was none), so the plain copy may go."""
     text = str(raw or "").strip()
-    if text:
-        try:
-            P.key_set(pid, text)
-        except P.ProviderError:
-            pass
+    if not text:
+        return True
+    try:
+        P.key_set(pid, text)
+    except (P.ProviderError, OSError) as exc:
+        log.warning("a saved key could not be sealed and stays in ai.json for now: %s", exc)
+        return False
+    return True
 
 
 def _migrated(d: dict) -> dict:
     """The settings before 0.97.0 (provider, model, baseUrl and apiKey at the top) in the family's shape; their key goes to
-    the key store under the provider it belonged to and leaves this file."""
+    the key store under the provider it belonged to and leaves this file only once it is sealed there."""
     data = P.defaults()
     prov = d.get("provider") if d.get("provider") in OLD_URL else "anthropic"
     base = str(d.get("baseUrl") or "").strip().rstrip("/")
@@ -97,8 +103,10 @@ def _migrated(d: dict) -> dict:
         pid = "openai"
     P.find(data, pid)["model"] = model
     data["active"] = pid
-    _keep_key(pid, d.get("apiKey"))
-    return {"providers": data, "assistant": {"enabled": bool(d.get("enabled"))}}
+    out = {"providers": data, "assistant": {"enabled": bool(d.get("enabled"))}}
+    if str(d.get("apiKey") or "").strip():
+        out["apiKey"], out["apiKeyFor"] = d["apiKey"], pid
+    return out
 
 
 def settings() -> dict:
@@ -107,9 +115,14 @@ def settings() -> dict:
     if "providers" not in d and any(k in d for k in ("provider", "model", "baseUrl", "apiKey", "enabled")):
         d = {**{k: v for k, v in d.items() if k not in ("provider", "model", "baseUrl", "apiKey", "enabled")}, **_migrated(d)}
         changed = True
+    if "apiKey" in d:
+        owner = str(d.get("apiKeyFor") or "") or P.find(P.normalised(d.get("providers")))["id"]
+        if _keep_key(owner, d["apiKey"]):
+            d = {k: v for k, v in d.items() if k not in ("apiKey", "apiKeyFor")}
+            changed = True
     img = {**IMAGE_DEFAULTS, **(d.get("image") if isinstance(d.get("image"), dict) else {})}
-    if "apiKey" in img:
-        _keep_key(IMAGE_KEY, img.pop("apiKey"))
+    if "apiKey" in img and _keep_key(IMAGE_KEY, img["apiKey"]):
+        img.pop("apiKey")
         changed = True
     assistant = d.get("assistant") if isinstance(d.get("assistant"), dict) else {}
     s = {**d, "providers": P.normalised(d.get("providers")), "assistant": {"enabled": bool(assistant.get("enabled"))}, "image": img}
@@ -194,6 +207,10 @@ def update(body: dict) -> dict:
             data["active"] = P.PRESETS[0].id
     if isinstance(body.get("provider"), dict):
         _provider_form(data, body["provider"])
+        form = body["provider"]
+        if s.get("apiKeyFor") == form.get("id") and (form.get("clearKey") or str(form.get("apiKey") or "").strip()):
+            s.pop("apiKey", None)
+            s.pop("apiKeyFor", None)
     if body.get("active") and P.find(data, str(body["active"])):
         data["active"] = str(body["active"])
     try:
@@ -212,8 +229,10 @@ def update(body: dict) -> dict:
         try:
             if im.get("clearKey"):
                 P.key_clear(IMAGE_KEY)
+                t.pop("apiKey", None)
             elif str(im.get("apiKey") or "").strip():
                 P.key_set(IMAGE_KEY, str(im["apiKey"]))
+                t.pop("apiKey", None)
         except P.ProviderError as exc:
             raise AIError(str(exc)) from None
         s["image"] = t
