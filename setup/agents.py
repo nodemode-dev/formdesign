@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""./formdesign agents: layout by conversation with Claude Code, Codex, Cursor and Antigravity.
+"""./formdesign agents: layout by conversation with Claude Code, Codex, Cursor, Antigravity and OpenCode.
 
   sync [--check]            write the harness skill's tool reference from the engine's MCP catalogue, agents/manifest.json
                             (what the app offers agents) and mirror the agent skills from .claude/skills to
                             .agents/skills (Codex, Cursor); --check exits 1 on drift, naming the file
-  install [--dry-run] [claude|codex|cursor|antigravity ...]
-                            set the four up for this user account (all by default): the MCP server (./formdesign mcp at
+  install [--dry-run] [claude|codex|cursor|antigravity|opencode ...]
+                            set the five up for this user account (all by default): the MCP server (./formdesign mcp at
                             this folder's absolute path) and the skills; files are backed up before they change, and
                             running it again changes nothing. Antigravity gets the MCP server only, in
-                            ~/.gemini/config/mcp_config.json; a server named formdesign that FormDesign did not write
-                            is left alone
+                            ~/.gemini/config/mcp_config.json; OpenCode gets it under mcp.servers in
+                            ~/.config/opencode/opencode.json and reads the skills from ~/.agents/skills; a server named
+                            formdesign that FormDesign did not write is left alone
 """
 
 import hashlib
@@ -282,6 +283,40 @@ def install_antigravity(home: Path, dry: bool, said: list) -> None:
             os.replace(part, cfg)
 
 
+def install_opencode(home: Path, dry: bool, said: list) -> None:
+    said.append("OpenCode:")
+    cfg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "opencode" / "opencode.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8") or "{}") if cfg.exists() else {}
+    except ValueError:
+        data = None
+    held = data.get("mcp", {}) if isinstance(data, dict) else None
+    if not isinstance(held, dict) or not isinstance(held.get("servers", {}), dict):
+        said.append(f"  {cfg} is not an OpenCode settings file FormDesign can read; left alone")
+        return
+    entry = {"type": "local", "command": [LAUNCH, "mcp"], "enabled": True}
+    have = held.get("servers", {}).get("formdesign")
+    if have == entry:
+        said.append(f"  MCP server formdesign already in {cfg}")
+    elif have is not None and not (isinstance(have, dict) and isinstance(have.get("command"), list) and have["command"][1:] == ["mcp"]
+                                   and Path(str(have["command"][0])).name == Path(LAUNCH).name):
+        said.append(f"  {cfg} has a server named formdesign that FormDesign did not write; left alone")
+    else:
+        said.append(f"  MCP server formdesign -> {cfg}")
+        if not dry:
+            _backup(cfg, dry)
+            data.setdefault("$schema", "https://opencode.ai/config.json")
+            data.setdefault("mcp", {}).setdefault("servers", {})["formdesign"] = entry
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            part = cfg.with_name(cfg.name + f".part-{os.getpid()}")
+            part.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            os.replace(part, cfg)
+    _copy_skills(home / ".agents" / "skills", dry, said)
+
+
+CLIENTS = ("claude", "codex", "cursor", "antigravity", "opencode")
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[0] if argv else "install"
     rest = argv[1:]
@@ -289,14 +324,14 @@ def main(argv: list[str]) -> int:
         return sync("--check" in rest)
     if cmd == "install":
         dry = "--dry-run" in rest
-        which = [a for a in rest if not a.startswith("--")] or ["claude", "codex", "cursor", "antigravity"]
-        bad = [w for w in which if w not in ("claude", "codex", "cursor", "antigravity")]
+        which = [a for a in rest if not a.startswith("--")] or list(CLIENTS)
+        bad = [w for w in which if w not in CLIENTS]
         if bad:
-            print(f"agents: unknown client {', '.join(bad)} (claude, codex, cursor or antigravity)", file=sys.stderr)
+            print(f"agents: unknown client {', '.join(bad)} (claude, codex, cursor, antigravity or opencode)", file=sys.stderr)
             return 2
         home, said = Path(os.environ.get("HOME", str(Path.home()))), []
         for w in which:
-            {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity}[w](home, dry, said)
+            {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity, "opencode": install_opencode}[w](home, dry, said)
         print(("Would do (dry run):\n" if dry else "") + "\n".join(said))
         if not dry:
             print("\nRestart the clients, then ask one of them to lay something out: it starts the FormDesign engine when it needs it.")
