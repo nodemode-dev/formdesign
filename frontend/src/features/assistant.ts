@@ -4,6 +4,8 @@ import { editor } from '../editor/editor';
 import { el, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import { toast } from '../ui/toast';
 import type { Workspace } from '../ui/workspace';
+import { icon } from '../ui/icons';
+import { registerDockTab } from './agent-dock';
 import { AI_CHANGED, loadAi, type AiSettings } from './ai-settings';
 
 type Ev =
@@ -239,4 +241,8 @@ export function installAssistant(ws: Workspace): void {
   ws.registerPanel({ id: 'assistant', label: 'Assistant', group: 'connect', column: 'left', order: 20, create: () => make().root, onShow: () => panel?.onShow() });
   ws.addCommands({ id: 'ui.assistant', label: 'Assistant', run: () => ws.showPanel('assistant') });
   ws.addMenuItems({ menu: 'Window', items: ['ui.assistant'], at: 'end' });
+  registerDockTab({
+    id: 'assistant', label: 'Assistant', icon: icon('agentChat', 14),
+    mount: (host) => { const tab = new AssistantPanel(ws); host.append(tab.root); tab.onShow(); },
+  });
 }

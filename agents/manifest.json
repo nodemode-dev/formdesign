@@ -125,9 +125,12 @@
       "terminal",
       "claude",
       "codex",
+      "opencode",
+      "grok",
       "cursor",
       "antigravity",
-      "grok"
+      "ollama",
+      "assistant"
     ]
   },
   "extensions": null

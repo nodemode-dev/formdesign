@@ -1,4 +1,4 @@
-import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockLegacy, DockOwnChat, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
+import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockAppTab, DockKind, DockChannel, DockLegacy, DockOwnChat, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
 import { engine } from './engine/client';
 import { keyHeaders, streamTicket } from './engine/window-key';
 
@@ -132,9 +132,10 @@ async function channel(id: string): Promise<DockChannel> {
 }
 
 interface Session { id: string; preset: string; title?: string; alive?: boolean }
-export type OwnKind = 'antigravity' | 'grok';
-const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
-const NAMES: Record<string, string> = { shell: 'Terminal', claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity', grok: 'Grok' };
+export type OwnKind = 'antigravity' | 'grok' | 'opencode' | 'ollama';
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'];
+const NAMES: Record<string, string> = { shell: 'Terminal', claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity', grok: 'Grok Build', opencode: 'OpenCode', ollama: 'Ollama' };
+export const DOCK_TABS: Array<DockKind | OwnKind> = ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
 const titles = new Map<string, { base: string; shown: string }>();
 
 function record(s: Session, alive: boolean): DockTerminal<OwnKind> {
@@ -153,6 +154,7 @@ function record(s: Session, alive: boolean): DockTerminal<OwnKind> {
 
 export interface DockDeps {
   context(): string;
+  own(): DockAppTab[];
   chat(): ChatView | null;
   handoff(session: string): void;
   suggest(text: string): void;
@@ -175,6 +177,9 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
       consentTitleUnnamed: 'Allow an outside agent to run this step in {app}?',
       consentChanged: 'The saved agent permission was changed outside FormDesign, so it is back to Ask.',
       consentAlwaysAll: 'Always allow this tool, for any outside agent, until FormDesign restarts',
+      grok: 'Grok Build',
+      tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
+      tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
       tourAskBody: 'If another AI program on this computer wants to change your document, or use files outside the folders agents may use, FormDesign asks you first in a box in the middle of the window, with everything the program sent. Choose Deny, Allow once or Always allow (that tool, until FormDesign restarts). Overwriting files, publishing and commands that cannot be undone are asked every time. You can block an agent under Agent Connect in the menu here.',
     },
     placement: {
@@ -186,7 +191,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
     passKey: () => false,
     isDockChord: (e) => e.target instanceof Element && e.target.closest('.ft-dock') !== null && deps.isChord(e),
     chordLabel: deps.chordLabel,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
+    tabs: () => ({ builtin: DOCK_TABS, own: deps.own() }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
