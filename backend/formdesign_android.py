@@ -20,6 +20,7 @@ def _environment(home: str, dist: str, native: str, port: int) -> Path:
     data = Path(home) / "FormDesign"
     os.environ["HOME"] = home
     os.environ["FORMDESIGN_DATA_DIR"] = str(data)
+    os.environ["FORMDESIGN_KEY_DIR"] = str(Path(home) / "keys")
     os.environ["FORMDESIGN_PORT"] = str(port)
     os.environ["FORMDESIGN_PLATFORM"] = "android"
     os.environ["FORMDESIGN_DESKTOP"] = "1"
@@ -53,6 +54,12 @@ def start(home: str, dist: str, notices: str, native: str = "") -> str:
     log = logging.getLogger("formdesign")
     from app.core import window_key
     from app.main import app
+    from app.services import providers
+
+    try:
+        providers.open_store()
+    except providers.ProviderError as err:
+        raise RuntimeError(str(err)) from None
 
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, loop="asyncio", http="h11", ws="wsproto",
                                            lifespan="on", log_level="info", access_log=False))

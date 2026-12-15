@@ -3,12 +3,11 @@ entries, where each key is kept, the model lists and which endpoint a model answ
 
 The setting is stored in ai.json under `providers` (active id and the list) beside `assistant` ({"enabled": ...}). Keys
 never go in that file: they go to the system keychain, and where there is none (Android, some Linux desktops) to
-provider-keys.sealed in the data folder, mode 0600, sealed with an Android Keystore key on Android and with keys derived
-from a per-install salt elsewhere."""
+provider-keys.sealed in the data folder, mode 0600, sealed with AES-GCM. Its 256-bit key lives in another folder: the
+user config folder on a desktop, and on Android wrapped by an Android Keystore key. A store that cannot be opened is
+reported, never read as empty, and nothing replaces a key that is missing."""
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
 import re
@@ -18,6 +17,9 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from app.core import config
 
 KEYCHAIN_SERVICE = "FormDesign model providers"
@@ -26,9 +28,10 @@ OPENCODE_LEGACY = "https://opencode.ai/zen/v1"
 OPENCODE_MODELS = "https://opencode.ai/inference/v1/models"
 OPENCODE_MESSAGES = "https://opencode.ai/inference/anthropic/v1/messages"
 SECRETS_FILE = "provider-keys.sealed"
-SALT_FILE = "provider-keys.salt"
-SEAL_TAG = b"fds1"
-ANDROID_TAG = b"fdsa"
+KEY_FILE = "provider-keys.key"
+WRAPPED_FILE = "provider-keys.wrapped"
+SEAL_TAG = b"fdg1"
+NONCE = 12
 
 
 @dataclass(frozen=True)
@@ -149,71 +152,106 @@ def _private_write(path: Path, data: bytes) -> None:
     os.replace(part, path)
 
 
-_derived: dict[bytes, tuple[bytes, bytes]] = {}
+def _secrets_path() -> Path:
+    return config.DATA_DIR / SECRETS_FILE
 
 
-def _install_keys() -> tuple[bytes, bytes]:
-    salt_path = config.DATA_DIR / SALT_FILE
-    if not salt_path.is_file():
-        _private_write(salt_path, os.urandom(32))
-    salt = salt_path.read_bytes()
-    if salt not in _derived:
-        material = hashlib.pbkdf2_hmac("sha256", salt, b"FormDesign model provider keys", 200_000, 64)
-        _derived[salt] = (material[:32], material[32:])
-    return _derived[salt]
+def _key_dir() -> Path:
+    raw = os.environ.get("FORMDESIGN_KEY_DIR", "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "FormDesign"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "FormDesign"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "formdesign"
 
 
-def _stream(key: bytes, nonce: bytes, size: int) -> bytes:
-    blocks = (hmac.new(key, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest() for i in range((size + 31) // 32))
-    return b"".join(blocks)[:size]
+def _broken(why: str) -> ProviderError:
+    return ProviderError(f"FormDesign could not open the saved provider keys in {_secrets_path()}: {why}. Nothing was changed; "
+                         "to start over, move that file aside and enter the keys again")
 
 
 def _android_vault():
-    if not on_android():
-        return None
     try:
         from java import jclass
 
         return jclass("ai.nodemode.formdesign.Secrets")
-    except Exception:
+    except Exception as exc:
+        raise ProviderError(f"FormDesign could not reach the Android Keystore ({exc}), so provider keys cannot be opened or saved") from None
+
+
+_held: dict[str, bytes] = {}
+
+
+def _data_key(create: bool) -> bytes | None:
+    """The AES-GCM key of the sealed file. It is made only when asked to and none exists; one that exists but cannot be
+    read or unwrapped raises, and is never replaced."""
+    folder = _key_dir()
+    if folder.resolve() == _secrets_path().parent.resolve():
+        raise ProviderError(f"the provider key folder {folder} must not be the folder that holds the sealed keys")
+    path = folder / (WRAPPED_FILE if on_android() else KEY_FILE)
+    if str(path) in _held:
+        return _held[str(path)]
+    if path.is_file():
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise _broken(f"its key in {path} could not be read ({exc.strerror})") from None
+        if on_android():
+            try:
+                raw = bytes(_android_vault().unwrap(raw))
+            except ProviderError:
+                raise
+            except Exception as exc:
+                raise _broken(f"the Android Keystore could not unwrap its key ({exc})") from None
+        if len(raw) != 32:
+            raise _broken(f"its key in {path} is damaged")
+    elif not create:
         return None
+    else:
+        raw = AESGCM.generate_key(bit_length=256)
+        _private_write(path, bytes(_android_vault().wrap(raw)) if on_android() else raw)
+    _held[str(path)] = raw
+    return raw
 
 
-def _seal(plain: bytes) -> bytes:
-    vault = _android_vault()
-    if vault is not None:
-        return ANDROID_TAG + bytes(vault.seal(plain))
-    enc, mac = _install_keys()
-    nonce = os.urandom(16)
-    body = bytes(a ^ b for a, b in zip(plain, _stream(enc, nonce, len(plain))))
-    return SEAL_TAG + nonce + hmac.new(mac, SEAL_TAG + nonce + body, hashlib.sha256).digest() + body
-
-
-def _unseal(blob: bytes) -> bytes | None:
-    if blob.startswith(ANDROID_TAG):
-        vault = _android_vault()
-        opened = vault.open(blob[len(ANDROID_TAG):]) if vault is not None else None
-        return bytes(opened) if opened is not None else None
-    if not blob.startswith(SEAL_TAG) or len(blob) < len(SEAL_TAG) + 48:
-        return None
-    enc, mac = _install_keys()
-    nonce, tag, body = blob[4:20], blob[20:52], blob[52:]
-    if not hmac.compare_digest(tag, hmac.new(mac, SEAL_TAG + nonce + body, hashlib.sha256).digest()):
-        return None
-    return bytes(a ^ b for a, b in zip(body, _stream(enc, nonce, len(body))))
+def open_store() -> None:
+    """Opens the sealed file now, so a key that cannot be unwrapped stops the engine's start with a plain message."""
+    _sealed()
 
 
 def _sealed() -> dict[str, str]:
+    path = _secrets_path()
     try:
-        plain = _unseal((config.DATA_DIR / SECRETS_FILE).read_bytes())
-        data = json.loads(plain) if plain else {}
-    except (OSError, ValueError):
+        blob = path.read_bytes()
+    except FileNotFoundError:
         return {}
-    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
+    except OSError as exc:
+        raise _broken(exc.strerror or "it could not be read") from None
+    key = _data_key(create=False)
+    if key is None:
+        raise _broken(f"its key is missing from {_key_dir()}")
+    if not blob.startswith(SEAL_TAG) or len(blob) < len(SEAL_TAG) + NONCE + 16:
+        raise _broken("it is not a FormDesign key file")
+    nonce, body = blob[len(SEAL_TAG):len(SEAL_TAG) + NONCE], blob[len(SEAL_TAG) + NONCE:]
+    try:
+        data = json.loads(AESGCM(key).decrypt(nonce, body, SEAL_TAG))
+    except InvalidTag:
+        raise _broken("it does not decrypt with its key") from None
+    except ValueError:
+        raise _broken("its contents are damaged") from None
+    if not isinstance(data, dict):
+        raise _broken("its contents are damaged")
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
 
 
 def _seal_keys(keys: dict[str, str]) -> None:
-    _private_write(config.DATA_DIR / SECRETS_FILE, _seal(json.dumps(keys).encode()))
+    key = _data_key(create=not _secrets_path().exists())
+    if key is None:
+        raise _broken(f"its key is missing from {_key_dir()}")
+    nonce = os.urandom(NONCE)
+    _private_write(_secrets_path(), SEAL_TAG + nonce + AESGCM(key).encrypt(nonce, json.dumps(keys).encode(), SEAL_TAG))
 
 
 def _keyring():
@@ -263,8 +301,8 @@ def kept(pid: str) -> tuple[str | None, str | None]:
     if ring is not None:
         try:
             key = ring.get_password(KEYCHAIN_SERVICE, key_ref(pid))
-        except Exception:
-            key = None
+        except Exception as exc:
+            raise ProviderError(f"the system keychain did not give back the key for {pid} ({exc})") from None
         if key:
             return key, "keychain"
     key = _sealed().get(pid)

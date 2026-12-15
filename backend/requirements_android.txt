@@ -18,4 +18,5 @@ mdit-py-plugins==0.6.1
 striprtf==0.0.33
 fonttools==4.66.1
 brotli==1.1.0
+cryptography==42.0.8
 httpx==0.28.1

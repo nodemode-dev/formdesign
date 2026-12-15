@@ -7,6 +7,16 @@ Last updated: 2026-12-14 · 0.96.0: autosave to each document's own file every 2
 
 ---
 
+## v0.97.0 · provider keys sealed with AES-GCM, failures reported (2026-12-15)
+
+- refers-to: app/services/providers.py :: _key_dir, _broken, _android_vault, _data_key, open_store, _sealed, _seal_keys, kept; app/services/ai.py :: _keep_key, _migrated, settings, update; app/main.py :: _provider_failed; formdesign_android.py :: _environment, start; requirements.txt, requirements_macos.txt, requirements_android.txt (cryptography)
+- kind: fix
+- logged: v0.97.0 · 2026-12-15
+
+Review findings on the first key store, which replaces the entry below where they differ. Contract C5 (KEY STORAGE). The system keychain still comes first on the desktop. Without one, `provider-keys.sealed` (0600, in the data folder) is AES-GCM from `cryptography`, now a required dependency (50.0.2 on the desktop, the version keyring's secretstorage already shipped, so the notices are unchanged; 42.0.8 from Chaquopy on Android). The HMAC keystream and its salt file are gone; that format never shipped. The file is `fdg1`, a 12-byte nonce, then the ciphertext with `fdg1` as associated data. Its 256-bit key is `provider-keys.key` (0600) in the user config folder: `$XDG_CONFIG_HOME/formdesign` (or `~/.config/formdesign`), `%APPDATA%\FormDesign`, `~/Library/Application Support/FormDesign`, or `FORMDESIGN_KEY_DIR`; a key folder that is the data folder is refused. On Android the key is `provider-keys.wrapped` in `files/keys`, wrapped by the Keystore key of `Secrets.kt`, and there is no fallback: if `Secrets` cannot be reached the call fails with a plain sentence. A key is made only when neither the key nor the sealed file exists. A sealed file whose key is missing, unreadable, will not unwrap or will not decrypt raises `ProviderError` naming the file and saying nothing was changed, so no later write can replace the store and drop other keys. A keychain that fails to read raises too, instead of reading as no key. `formdesign_android.start` opens the store before serving, so a key that will not unwrap stops the engine's start with that sentence. `main.py` answers any `ProviderError` as a 400 with its message, so the window shows it. `ai._keep_key` reports whether it sealed: a plain `apiKey` found in `ai.json` (the old top-level one, kept as `apiKey` plus `apiKeyFor`, and the image one) stays there until it is sealed, and is retried on each read; a new key typed for that provider replaces it.
+
+---
+
 ## v0.97.0 · the family's provider setting, keys out of ai.json (2026-12-15)
 
 - refers-to: app/services/providers.py (new: PRESETS, normalised, check, find, key_set, key_clear, kept, key_view, headers, address, models, wire, answers, the sealed file); app/services/ai.py :: _migrated, settings, active, public, update, list_models, configured, _image_target, _anthropic, _openai, _to_responses, _responses, complete; app/routers/assistant.py :: provider_models

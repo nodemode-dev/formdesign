@@ -17,7 +17,7 @@ The parts of FormDesign that the Form suite shares with every other Form app. Ch
 
 - `backend/app/services/providers.py` holds the presets (OpenCode at `https://opencode.ai/inference/openai/v1`, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio), the person's own OpenAI-compatible entries, the model lists and `wire()`, which picks the endpoint per model for OpenCode (`gpt-` models on Responses, Anthropic-compatible ones on Messages, the rest on chat completions).
 - The setting lives in `ai.json` under `providers` and `assistant`; `services/ai.py` moves a setting from before 0.97.0 over on first read.
-- Keys never go in `ai.json`: `providers.key_set` puts them in the system keychain, or where there is none in `provider-keys.sealed` (mode 0600), sealed on Android with the Keystore key of `Secrets.kt`. The window only learns whether a key is set and its last four characters.
+- Keys never go in `ai.json`: `providers.key_set` puts them in the system keychain, or where there is none in `provider-keys.sealed` (mode 0600, AES-GCM from `cryptography`). Its key lives in another folder: the user config folder on a desktop, and on Android wrapped by the Keystore key of `Secrets.kt`. A store that will not open raises `ProviderError` and is never read as empty or overwritten. The window only learns whether a key is set and its last four characters.
 - Calls go through `ai.complete`, which reads the active provider and its wire; tool calls are the MCP tools, so Agent Connect's approvals apply.
 
 ## The agent dock
