@@ -2,6 +2,31 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.97.0 · 2026-12-15
+
+Added
+
+- FormDesign for Android: tablets, Samsung DeX, Chromebooks and phones on Android 14 or newer (64-bit Arm). It is the same window, engine and layout core as the desktop app. A wide window with a mouse keeps the desktop layout; tablets and phones get touch-sized controls, phones one column, and the full menu row scrolls sideways when it does not fit. Open a `.fdes` or `.idml` file from any app, and use File > Save a Copy to This Device or Send a Copy to hand it back.
+- On Android the agent dock has a Termux agents tab: it starts Claude Code, Codex, OpenCode or Grok Build inside Termux when Termux has them, and shows the two setup steps when it is not ready yet. Terminals inside FormDesign, the dock's desktop agent programs, the MCP bridge for outside agents, movie export and word processor conversion stay on the desktop: their commands are not shown on Android, and the rest say so.
+- On Android the dock has an Ollama tab. It reaches Ollama at the address in Preferences > AI, on another computer or in Termux, lists its models, and Use sets the Assistant to one of them.
+- Preferences > AI offers OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama and LM Studio, plus Add a provider for any other OpenAI-compatible service, with List models. OpenCode sends each model to the endpoint it answers on. Your earlier AI setting and keys move over by themselves.
+- OpenCode and Ollama join the agent dock, More agents and the Install commands. OpenCode tabs are connected to FormDesign's tools. When an Ollama server answers at the address you gave, the dock says so.
+- The dock has an Assistant tab beside the agents.
+- `./formdesign agents install` sets up OpenCode too, with FormDesign's MCP server and skills.
+- On Linux and Windows FormDesign draws its own titlebar: icon, menus, the document's name and the window buttons, with resize edges on Linux. On Linux, "Use the desktop's titlebar" (Preferences > Interface, and View) brings back your desktop's titlebar, with FormDesign's menus in a row under it.
+- The installed app answers `formdesign-engine mcp` on stdio, so an agent can start FormDesign's MCP server from the installed app without the source folder.
+
+Changed
+
+- Grok is shown as Grok Build.
+- On macOS the menus are only in the menu bar at the top of the screen. Menus in Window is gone, and no menu row shows in the window, even for a moment at start.
+
+Fixed
+
+- API keys are no longer kept in plain text in `ai.json`. They go to the system keychain, or where there is none to a file in FormDesign's data folder that only you can read, encrypted with AES-GCM under a key kept in another folder (on Android, protected by the Android Keystore). They are sent only to the provider's own address. A key leaves `ai.json` only once it is safely stored, and if the key file cannot be opened FormDesign says so plainly instead of losing your other keys.
+- The window buttons and the titlebar are right from the first frame. The desktop's titlebar no longer shows first and then disappears.
+- Every new word in this release is translated in all 23 languages.
+
 ## 0.96.0 · 2026-12-14
 
 Added
