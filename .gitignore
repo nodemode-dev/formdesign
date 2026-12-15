@@ -13,6 +13,7 @@ native/target/
 native/bin/
 src-tauri/target/
 src-tauri/gen/
+release-dist/
 src-tauri/binaries/*
 !src-tauri/binaries/.gitkeep
 .DS_Store
