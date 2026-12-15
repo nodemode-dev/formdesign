@@ -593,7 +593,7 @@ export class Shell implements Workspace {
     try { await api('/documents/upload', { method: 'POST', body: fd }); this.opened(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
   }
 
-  private async openPath(path: string): Promise<void> {
+  async openPath(path: string): Promise<void> {
     if (FOREIGN_EXTS.test(path)) { await openForeignPath(path, path.split(/[\\/]/).pop() ?? path, () => this.opened()); return; }
     try { await api('/documents/open', { json: { path } }); this.opened(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
   }

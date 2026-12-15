@@ -191,7 +191,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
     passKey: () => false,
     isDockChord: (e) => e.target instanceof Element && e.target.closest('.ft-dock') !== null && deps.isChord(e),
     chordLabel: deps.chordLabel,
-    tabs: () => ({ builtin: DOCK_TABS, own: deps.own() }),
+    tabs: () => ({ builtin: window.__FORM_PLATFORM__?.os === 'android' ? [] : DOCK_TABS, own: deps.own() }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },

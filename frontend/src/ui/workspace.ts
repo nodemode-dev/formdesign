@@ -35,6 +35,7 @@ export interface Workspace {
   setControl(id: string, node: HTMLElement | null, priority?: number): void;
   setHint(text: string): void;
   pickFiles(accept: string, multiple?: boolean): Promise<File[]>;
+  openPath(path: string): Promise<void>;
   upload(files: File[]): Promise<string[]>;
   showHome(): void;
   onDropFiles(handler: (files: File[]) => boolean): void;
