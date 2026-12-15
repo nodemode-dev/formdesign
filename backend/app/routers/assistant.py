@@ -39,6 +39,15 @@ async def set_settings(request: Request):
         raise _fail(exc)
 
 
+@router.get("/assistant/providers/{pid}/models")
+async def provider_models(pid: str, request: Request):
+    _guard(request)
+    try:
+        return {"models": await ai.list_models(pid)}
+    except ai.AIError as exc:
+        raise _fail(exc)
+
+
 @router.post("/assistant/test")
 async def test(request: Request):
     _guard(request)

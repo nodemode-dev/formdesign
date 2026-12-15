@@ -1,8 +1,10 @@
 """The built-in assistant and the model-backed helpers (alt text, auto style, image generation).
 
-Nothing here runs unless the person turned it on in Preferences > AI. The settings (with the API keys) live in one file in the
-user data dir, mode 600; the window only ever learns whether a key is set. The assistant calls the same tools MCP clients call,
-through mcp.call_tool with the client name "assistant", so Agent Connect's policy and approvals apply to it.
+Nothing here runs unless the person turned it on in Preferences > AI. The settings live in one file in the user data dir,
+mode 600, in the family's provider shape (`providers` and `assistant`, see services/providers.py); the keys are kept by
+services/providers.py in the system keychain or its sealed file, and the window only ever learns whether a key is set. The
+assistant calls the same tools MCP clients call, through mcp.call_tool with the client name "assistant", so Agent Connect's
+policy and approvals apply to it.
 """
 import asyncio
 import base64
@@ -20,18 +22,18 @@ from PIL import Image
 from app.core import config
 from app.engine.core import CoreError, core
 from app.services import agents as A
+from app.services import providers as P
 
 SETTINGS = config.DATA_DIR / "ai.json"
 CLIENT = "assistant"
-PROVIDERS = ("anthropic", "openai", "ollama")
 IMAGE_PROVIDERS = ("openai", "stability")
-DEFAULT_URL = {"anthropic": "https://api.anthropic.com", "openai": "https://api.openai.com/v1", "ollama": "http://127.0.0.1:11434"}
+IMAGE_KEY = "image"
+OLD_URL = {"anthropic": "https://api.anthropic.com", "openai": "https://api.openai.com/v1", "ollama": "http://127.0.0.1:11434"}
 DEFAULT_IMAGE_URL = {"openai": "https://api.openai.com/v1", "stability": "https://api.stability.ai"}
 MAX_STEPS = 24
 MAX_HISTORY = 48
 RESULT_CHARS = 12000
-DEFAULTS = {"enabled": False, "provider": "anthropic", "model": "", "baseUrl": "", "apiKey": "",
-            "image": {"provider": "openai", "model": "", "baseUrl": "", "apiKey": ""}}
+IMAGE_DEFAULTS = {"provider": "openai", "model": "", "baseUrl": ""}
 
 SYSTEM = """You are the assistant inside FormDesign, a page-layout app. You work on the document the person has open by calling the same tools an MCP client would (outline, inspect, look, run_commands, find_commands, set_slots, make_layout and the rest).
 Be brief. Read before you change: outline shows what is on the page, look shows it. Make changes with run_commands (one undoable batch) and check the result with look when the change is visual.
@@ -67,10 +69,58 @@ def _write(d: dict) -> None:
         pass
 
 
+def _keep_key(pid: str, raw) -> None:
+    text = str(raw or "").strip()
+    if text:
+        try:
+            P.key_set(pid, text)
+        except P.ProviderError:
+            pass
+
+
+def _migrated(d: dict) -> dict:
+    """The settings before 0.97.0 (provider, model, baseUrl and apiKey at the top) in the family's shape; their key goes to
+    the key store under the provider it belonged to and leaves this file."""
+    data = P.defaults()
+    prov = d.get("provider") if d.get("provider") in OLD_URL else "anthropic"
+    base = str(d.get("baseUrl") or "").strip().rstrip("/")
+    model = str(d.get("model") or "").strip()[:200]
+    pid = "anthropic"
+    if prov == "ollama":
+        pid = "ollama"
+        base = base or OLD_URL["ollama"]
+        P.find(data, pid)["base_url"] = base if base.endswith("/v1") else base + "/v1"
+    elif prov == "openai" and base and base != OLD_URL["openai"]:
+        pid = P.new_custom_id(data)
+        data["list"].append({"id": pid, "kind": "custom", "name": "OpenAI compatible", "base_url": base, "model": "", "key_ref": P.key_ref(pid)})
+    elif prov == "openai":
+        pid = "openai"
+    P.find(data, pid)["model"] = model
+    data["active"] = pid
+    _keep_key(pid, d.get("apiKey"))
+    return {"providers": data, "assistant": {"enabled": bool(d.get("enabled"))}}
+
+
 def settings() -> dict:
     d = _read()
-    img = {**DEFAULTS["image"], **(d.get("image") if isinstance(d.get("image"), dict) else {})}
-    return {**DEFAULTS, **{k: v for k, v in d.items() if k != "image"}, "image": img}
+    changed = False
+    if "providers" not in d and any(k in d for k in ("provider", "model", "baseUrl", "apiKey", "enabled")):
+        d = {**{k: v for k, v in d.items() if k not in ("provider", "model", "baseUrl", "apiKey", "enabled")}, **_migrated(d)}
+        changed = True
+    img = {**IMAGE_DEFAULTS, **(d.get("image") if isinstance(d.get("image"), dict) else {})}
+    if "apiKey" in img:
+        _keep_key(IMAGE_KEY, img.pop("apiKey"))
+        changed = True
+    assistant = d.get("assistant") if isinstance(d.get("assistant"), dict) else {}
+    s = {**d, "providers": P.normalised(d.get("providers")), "assistant": {"enabled": bool(assistant.get("enabled"))}, "image": img}
+    if changed:
+        _write(s)
+    return s
+
+
+def active(s: dict | None = None) -> dict:
+    s = s or settings()
+    return P.find(s["providers"]) or s["providers"]["list"][0]
 
 
 def _url(raw, what: str) -> str:
@@ -85,31 +135,71 @@ def _url(raw, what: str) -> str:
     return raw
 
 
+def _row(p: dict) -> dict:
+    return {"id": p["id"], "kind": p["kind"], "name": p["name"], "base_url": p["base_url"], "model": p["model"],
+            "editable": P.editable(p), "local": P.is_local(p), "key": P.key_view(p["id"])}
+
+
 def public() -> dict:
     s = settings()
     img = s["image"]
-    return {"enabled": bool(s["enabled"]), "provider": s["provider"], "model": s["model"], "baseUrl": s["baseUrl"], "apiKeySet": bool(s["apiKey"]),
-            "defaultUrls": DEFAULT_URL, "providers": list(PROVIDERS),
-            "image": {"provider": img["provider"], "model": img["model"], "baseUrl": img["baseUrl"], "apiKeySet": bool(img["apiKey"]),
+    cur = active(s)
+    ikey = P.key_view(IMAGE_KEY)
+    return {"enabled": s["assistant"]["enabled"], "active": cur["id"], "activeName": cur["name"], "model": cur["model"],
+            "providers": [_row(p) for p in s["providers"]["list"]], "presets": [p.id for p in P.PRESETS],
+            "image": {"provider": img["provider"], "model": img["model"], "baseUrl": img["baseUrl"], "apiKeySet": ikey["present"], "kept": ikey["kept"],
                       "defaultUrls": DEFAULT_IMAGE_URL, "providers": list(IMAGE_PROVIDERS)},
             "configured": configured(s), "imageConfigured": image_configured(s)}
+
+
+def _provider_form(data: dict, form: dict) -> None:
+    p = P.find(data, str(form.get("id") or ""))
+    if p is None:
+        raise AIError("there is no such provider")
+    if "model" in form:
+        p["model"] = str(form["model"] or "").strip()[:200]
+    if "base_url" in form and P.editable(p):
+        p["base_url"] = _url(form["base_url"], f"{p['name']}'s address") or (P.preset(p["id"]).base_url if P.preset(p["id"]) else "")
+    if "name" in form and p["kind"] == "custom":
+        p["name"] = str(form["name"] or "").strip()[:80]
+    try:
+        if form.get("clearKey"):
+            P.key_clear(p["id"])
+        elif str(form.get("apiKey") or "").strip():
+            P.key_set(p["id"], str(form["apiKey"]))
+    except P.ProviderError as exc:
+        raise AIError(str(exc)) from None
 
 
 def update(body: dict) -> dict:
     """Merge a settings form. A blank apiKey keeps the saved one; clearKey removes it; keys are never read back."""
     s = settings()
+    data = s["providers"]
     if "enabled" in body:
-        s["enabled"] = bool(body["enabled"])
-    if body.get("provider") in PROVIDERS:
-        s["provider"] = body["provider"]
-    if "model" in body:
-        s["model"] = str(body["model"] or "").strip()[:200]
-    if "baseUrl" in body:
-        s["baseUrl"] = _url(body["baseUrl"], "The base URL")
-    if body.get("clearKey"):
-        s["apiKey"] = ""
-    elif str(body.get("apiKey") or "").strip():
-        s["apiKey"] = str(body["apiKey"]).strip()[:600]
+        s["assistant"]["enabled"] = bool(body["enabled"])
+    add = body.get("addCustom")
+    if isinstance(add, dict):
+        pid = P.new_custom_id(data)
+        data["list"].append({"id": pid, "kind": "custom", "name": str(add.get("name") or "My provider").strip()[:80] or "My provider",
+                             "base_url": _url(add.get("base_url"), "The address"), "model": str(add.get("model") or "").strip()[:200], "key_ref": P.key_ref(pid)})
+        data["active"] = pid
+    gone = str(body.get("removeCustom") or "")
+    if gone:
+        p = P.find(data, gone)
+        if p is None or p["kind"] != "custom":
+            raise AIError("only a provider you added can be removed")
+        data["list"].remove(p)
+        P.key_clear(gone)
+        if data["active"] == gone:
+            data["active"] = P.PRESETS[0].id
+    if isinstance(body.get("provider"), dict):
+        _provider_form(data, body["provider"])
+    if body.get("active") and P.find(data, str(body["active"])):
+        data["active"] = str(body["active"])
+    try:
+        P.check(data)
+    except P.ProviderError as exc:
+        raise AIError(str(exc)) from None
     im = body.get("image")
     if isinstance(im, dict):
         t = dict(s["image"])
@@ -119,38 +209,55 @@ def update(body: dict) -> dict:
             t["model"] = str(im["model"] or "").strip()[:200]
         if "baseUrl" in im:
             t["baseUrl"] = _url(im["baseUrl"], "The image base URL")
-        if im.get("clearKey"):
-            t["apiKey"] = ""
-        elif str(im.get("apiKey") or "").strip():
-            t["apiKey"] = str(im["apiKey"]).strip()[:600]
+        try:
+            if im.get("clearKey"):
+                P.key_clear(IMAGE_KEY)
+            elif str(im.get("apiKey") or "").strip():
+                P.key_set(IMAGE_KEY, str(im["apiKey"]))
+        except P.ProviderError as exc:
+            raise AIError(str(exc)) from None
         s["image"] = t
     _write(s)
     return public()
 
 
+async def list_models(pid: str) -> list[dict]:
+    p = P.find(settings()["providers"], pid)
+    if p is None:
+        raise AIError("there is no such provider")
+    try:
+        return await asyncio.to_thread(P.models, p)
+    except P.ProviderError as exc:
+        raise AIError(str(exc)) from None
+
+
 def configured(s: dict | None = None) -> bool:
     s = s or settings()
-    if not s["enabled"] or not s["model"]:
+    p = active(s)
+    if not s["assistant"]["enabled"] or not p["model"] or not p["base_url"]:
         return False
-    return s["provider"] == "ollama" or bool(s["apiKey"]) or bool(s["baseUrl"])
+    return P.is_local(p) or bool(P.key(p["id"]))
 
 
 def image_configured(s: dict | None = None) -> bool:
     s = s or settings()
-    if not s["enabled"]:
+    if not s["assistant"]["enabled"]:
         return False
     k, _ = _image_target(s)
     return bool(k["apiKey"] or k["baseUrl"])
 
 
 def _image_target(s: dict) -> tuple[dict, str]:
-    """The image provider's settings; a blank OpenAI-style key and address fall back to the chat provider's."""
+    """The image provider's settings; a blank OpenAI-style key and address fall back to the chat provider's when that is
+    OpenAI or one of the person's own OpenAI-compatible providers."""
     im = dict(s["image"])
-    if im["provider"] == "openai":
-        if not im["apiKey"] and s["provider"] == "openai":
-            im["apiKey"] = s["apiKey"]
-        if not im["baseUrl"] and s["provider"] == "openai":
-            im["baseUrl"] = s["baseUrl"]
+    im["apiKey"] = P.key(IMAGE_KEY) or ""
+    cur = active(s)
+    if im["provider"] == "openai" and (cur["id"] == "openai" or cur["kind"] == "custom"):
+        if not im["apiKey"]:
+            im["apiKey"] = P.key(cur["id"]) or ""
+        if not im["baseUrl"]:
+            im["baseUrl"] = cur["base_url"]
     im["baseUrl"] = im["baseUrl"] or DEFAULT_IMAGE_URL[im["provider"]]
     return im, im["provider"]
 
@@ -208,12 +315,11 @@ def _to_anthropic(conv: list[dict]) -> list[dict]:
     return out
 
 
-async def _anthropic(s: dict, conv: list[dict], tools: list[dict], system: str) -> dict:
-    base = s["baseUrl"] or DEFAULT_URL["anthropic"]
-    body = {"model": s["model"], "max_tokens": 4096, "system": system, "messages": _to_anthropic(conv)}
+async def _anthropic(p: dict, conv: list[dict], tools: list[dict], system: str) -> dict:
+    body = {"model": p["model"], "max_tokens": 4096, "system": system, "messages": _to_anthropic(conv)}
     if tools:
         body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["schema"]} for t in tools]
-    r = await _post(f"{base}/v1/messages", {"x-api-key": s["apiKey"], "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=body)
+    r = await _post(P.address(p, "/messages"), P.headers(p, "/messages"), json=body)
     j = r.json()
     text = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
     calls = [{"id": b["id"], "name": b["name"], "args": b.get("input") or {}} for b in j.get("content", []) if b.get("type") == "tool_use"]
@@ -251,13 +357,11 @@ def _to_openai(conv: list[dict], system: str) -> list[dict]:
     return out
 
 
-async def _openai(s: dict, conv: list[dict], tools: list[dict], system: str) -> dict:
-    base = s["baseUrl"] or DEFAULT_URL["openai"]
-    body: dict = {"model": s["model"], "messages": _to_openai(conv, system)}
+async def _openai(p: dict, conv: list[dict], tools: list[dict], system: str) -> dict:
+    body: dict = {"model": p["model"], "messages": _to_openai(conv, system)}
     if tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["schema"]}} for t in tools]
-    headers = {"content-type": "application/json", **({"authorization": f"Bearer {s['apiKey']}"} if s["apiKey"] else {})}
-    j = (await _post(f"{base}/chat/completions", headers, json=body)).json()
+    j = (await _post(P.address(p, "/chat/completions"), P.headers(p, "/chat/completions"), json=body)).json()
     msg = ((j.get("choices") or [{}])[0]).get("message") or {}
     calls = []
     for c in msg.get("tool_calls") or []:
@@ -273,51 +377,60 @@ async def _openai(s: dict, conv: list[dict], tools: list[dict], system: str) -> 
     return {"text": content or "", "calls": calls}
 
 
-def _to_ollama(conv: list[dict], system: str) -> list[dict]:
-    out: list[dict] = [{"role": "system", "content": system}]
+def _to_responses(conv: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    pending: list[dict] = []
     for m in conv:
+        if m["role"] != "tool" and pending:
+            out.append({"role": "user", "content": pending})
+            pending = []
         if m["role"] == "user":
-            out.append({"role": "user", "content": m["text"], **({"images": [i["data"] for i in _img_blocks(m)]} if _img_blocks(m) else {})})
+            out.append({"role": "user", "content": [{"type": "input_text", "text": m["text"]}] + [{"type": "input_image", "image_url": _data_uri(i)} for i in _img_blocks(m)]})
         elif m["role"] == "assistant":
-            a: dict = {"role": "assistant", "content": m.get("text") or ""}
-            if m.get("calls"):
-                a["tool_calls"] = [{"function": {"name": c["name"], "arguments": c["args"]}} for c in m["calls"]]
-            out.append(a)
+            if m.get("text"):
+                out.append({"role": "assistant", "content": m["text"]})
+            out.extend({"type": "function_call", "call_id": c["id"], "name": c["name"], "arguments": json.dumps(c["args"])} for c in m.get("calls") or [])
         else:
-            out.append({"role": "tool", "tool_name": m.get("name", ""), "content": "\n".join(b["text"] for b in m["content"] if b["type"] == "text") or "done"})
-            imgs = [b["data"] for b in m["content"] if b["type"] == "image"]
-            if imgs:
-                out.append({"role": "user", "content": f"Image returned by {m.get('name', 'the tool')}.", "images": imgs})
+            out.append({"type": "function_call_output", "call_id": m["id"], "output": "\n".join(b["text"] for b in m["content"] if b["type"] == "text") or "done"})
+            for b in m["content"]:
+                if b["type"] == "image":
+                    pending.append({"type": "input_text", "text": f"Image returned by {m.get('name', 'the tool')}:"})
+                    pending.append({"type": "input_image", "image_url": _data_uri(b)})
+    if pending:
+        out.append({"role": "user", "content": pending})
     return out
 
 
-async def _ollama(s: dict, conv: list[dict], tools: list[dict], system: str) -> dict:
-    base = s["baseUrl"] or DEFAULT_URL["ollama"]
-    body: dict = {"model": s["model"], "messages": _to_ollama(conv, system), "stream": False}
+async def _responses(p: dict, conv: list[dict], tools: list[dict], system: str) -> dict:
+    body: dict = {"model": p["model"], "instructions": system, "input": _to_responses(conv), "store": False}
     if tools:
-        body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["schema"]}} for t in tools]
-    headers = {"content-type": "application/json", **({"authorization": f"Bearer {s['apiKey']}"} if s["apiKey"] else {})}
-    j = (await _post(f"{base}/api/chat", headers, json=body)).json()
-    msg = j.get("message") or {}
+        body["tools"] = [{"type": "function", "name": t["name"], "description": t["description"], "parameters": t["schema"]} for t in tools]
+    j = (await _post(P.address(p, "/responses"), P.headers(p, "/responses"), json=body)).json()
+    out = [o for o in j.get("output") or [] if isinstance(o, dict)]
     calls = []
-    for c in msg.get("tool_calls") or []:
-        fn = c.get("function") or {}
-        args = fn.get("arguments")
-        if isinstance(args, str):
-            try:
-                args = json.loads(args)
-            except ValueError:
-                args = {}
-        calls.append({"id": f"call_{int(time.time() * 1000)}_{len(calls)}", "name": fn.get("name", ""), "args": args if isinstance(args, dict) else {}})
-    return {"text": msg.get("content") or "", "calls": calls}
+    for o in out:
+        if o.get("type") != "function_call":
+            continue
+        try:
+            args = json.loads(o.get("arguments") or "{}")
+        except ValueError:
+            args = {}
+        calls.append({"id": o.get("call_id") or f"call_{len(calls)}", "name": o.get("name", ""), "args": args if isinstance(args, dict) else {}})
+    text = "".join(c.get("text", "") for o in out if o.get("type") == "message" for c in o.get("content") or [] if isinstance(c, dict))
+    return {"text": text, "calls": calls}
 
 
 async def complete(conv: list[dict], tools: list[dict], system: str) -> dict:
     s = settings()
     if not configured(s):
-        raise AIError("AI is off or not set up: turn it on in Preferences > AI and choose a provider, model and key")
-    fn = {"anthropic": _anthropic, "openai": _openai, "ollama": _ollama}[s["provider"]]
-    return await fn(s, conv, tools, system)
+        raise AIError("AI is off or not set up: turn it on in Preferences > AI and choose a provider, a model and a key")
+    p = active(s)
+    try:
+        way = await asyncio.to_thread(P.wire, p, p["model"])
+        fn = {"messages": _anthropic, "responses": _responses}.get(way, _openai)
+        return await fn(p, conv, tools, system)
+    except P.ProviderError as exc:
+        raise AIError(str(exc)) from None
 
 
 async def ask_text(system: str, prompt: str, images: list[dict] | None = None) -> str:
