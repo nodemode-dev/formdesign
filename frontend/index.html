@@ -20,7 +20,16 @@
     .hidden { display: none !important; }
   </style>
   <script>
-    if (/Mac/.test(navigator.platform) && '__TAURI_INTERNALS__' in window) document.documentElement.classList.add('has-overlay-titlebar');
+    (function () {
+      var root = document.documentElement;
+      if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform)) root.classList.add('has-overlay-titlebar', 'has-native-menus');
+      else if ('__TAURI_INTERNALS__' in window && window.__FORMDESIGN_TITLEBAR === 'own') {
+        root.classList.add('has-caption-buttons', 'has-own-titlebar');
+        if (/Linux/.test(navigator.platform)) root.classList.add('has-resize-edges');
+      }
+      var form = window.__FORM_PLATFORM__;
+      if (form && form.os === 'android') root.setAttribute('data-form', form.form);
+    })();
   </script>
   <script>
 /* stylized-nodemode · theme-boot.js · v1.0.0

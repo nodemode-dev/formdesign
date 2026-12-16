@@ -1,3 +1,4 @@
+import type { DockAppTab } from '../dock/adapter';
 import { Dock } from '../dock/dock';
 import { formdesignDock, type ChatView, type OwnKind } from '../dock-adapter';
 import { editor } from '../editor/editor';
@@ -8,10 +9,17 @@ import type { Workspace } from '../ui/workspace';
 export type { ChatView } from '../dock-adapter';
 
 const TOGGLE = 'ui.terminal.toggle';
-const INSTALLS: Array<[string, string]> = [['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['grok', 'Install Grok']];
+const INSTALLS: Array<[string, string]> = [['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['opencode', 'Install OpenCode'], ['grok', 'Install Grok Build'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['ollama', 'Install Ollama']];
 
 let dock: Dock<OwnKind> | null = null;
 let makeChat: (() => ChatView) | null = null;
+const ownTabs: DockAppTab[] = [];
+
+export function registerDockTab(tab: DockAppTab): void {
+  if (ownTabs.some((t) => t.id === tab.id)) return;
+  ownTabs.push(tab);
+  dock?.refresh();
+}
 
 export function documentContext(ws: Workspace): string {
   const parts: string[] = [];
@@ -30,16 +38,21 @@ export async function openChat(): Promise<void> { await dock?.show('chat'); }
 export function installTerminal(ws: Workspace): void {
   const main = ws.root.querySelector<HTMLElement>('.cv-main');
   if (!main) return;
-  ws.addCommands(
-    { id: TOGGLE, label: 'Show Terminal', keys: ['Mod+J'], checked: () => d.isOpen(), run: () => d.toggle() },
-    { id: 'ui.terminal.new', label: 'New Terminal', run: () => d.newTerminal() },
-    { id: 'ui.terminal.claude', label: 'Claude Code', keys: ['Shift+Mod+J'], run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.claude(); } },
-    ...INSTALLS.map(([kind, label]) => ({ id: `ui.agents.install.${kind}`, label, risky: true, run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.install(kind); } })),
-  );
-  ws.addMenuItems({ menu: 'Window', items: [TOGGLE, 'ui.terminal.new', 'ui.terminal.claude', 'ui.claude'], at: 'end' });
-  ws.addMenuItems({ menu: 'Help', items: ['ui.claude', 'ui.terminal.claude'], at: 'end' });
+  const android = window.__FORM_PLATFORM__?.os === 'android';
+  ws.addCommands({ id: TOGGLE, label: 'Show Terminal', keys: ['Mod+J'], checked: () => d.isOpen(), run: () => d.toggle() });
+  if (android) ws.addMenuItems({ menu: 'Window', items: [TOGGLE], at: 'end' });
+  else {
+    ws.addCommands(
+      { id: 'ui.terminal.new', label: 'New Terminal', run: () => d.newTerminal() },
+      { id: 'ui.terminal.claude', label: 'Claude Code', keys: ['Shift+Mod+J'], run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.claude(); } },
+      ...INSTALLS.map(([kind, label]) => ({ id: `ui.agents.install.${kind}`, label, risky: true, run: async () => { if (!d.isOpen()) d.toggle(true, 'none'); await d.install(kind); } })),
+    );
+    ws.addMenuItems({ menu: 'Window', items: [TOGGLE, 'ui.terminal.new', 'ui.terminal.claude', 'ui.claude'], at: 'end' });
+    ws.addMenuItems({ menu: 'Help', items: ['ui.claude', 'ui.terminal.claude'], at: 'end' });
+  }
   const d: Dock<OwnKind> = new Dock(formdesignDock({
     context: () => documentContext(ws),
+    own: () => ownTabs,
     chat: () => makeChat?.() ?? null,
     handoff: (session) => void d.claude(undefined, session),
     suggest: (text) => {

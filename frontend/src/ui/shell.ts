@@ -13,9 +13,9 @@ import { icon } from './icons';
 import { Dock, type PanelLayout } from './dock';
 import { StatusBar } from './status';
 import { MenuBar, PopupMenu, type MenuDef, type MenuItem } from './menu';
-import { CaptionButtons, wantsCustomTitleBar } from './caption-buttons';
+import { CaptionButtons, onLinuxDesktop } from './caption-buttons';
 import { onLanguage } from './i18n';
-import { NativeMenus, wantsNativeMenus, menusInWindow, MENUS_IN_WINDOW_KEY } from './native-menu';
+import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { PanelGroup, type GroupTab } from './panel-group';
 import { toast } from './toast';
 import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign, openForeignPath } from './open-layout';
@@ -81,7 +81,7 @@ export class Shell implements Workspace {
       recent: () => this.recent,
       openRecent: (path) => void this.openPath(path),
     });
-    this.captionButtons = new CaptionButtons(q(root, '.cv-titlebar'), () => { try { return localStorage.getItem('formdesign.customTitleBar') === '1'; } catch { return false; } });
+    this.captionButtons = new CaptionButtons(q(root, '.cv-titlebar'));
     this.uiCommands();
     this.wire();
   }
@@ -242,15 +242,7 @@ export class Shell implements Workspace {
       { id: 'ui.prevPage', label: 'Previous Page', keys: ['Shift+PageUp'], enabled: has, run: () => this.stepPage(-1) },
       { id: 'ui.nextPage', label: 'Next Page', keys: ['Shift+PageDown'], enabled: has, run: () => this.stepPage(1) },
       { id: 'ui.panels', label: 'Hide Panels', keys: ['Tab'], run: () => this.root.classList.toggle('is-panels-hidden') },
-      { id: 'ui.customTitleBar', label: 'Custom Title Bar', enabled: () => wantsCustomTitleBar(), checked: () => this.captionButtons.active, run: () => {
-        try { localStorage.setItem('formdesign.customTitleBar', this.captionButtons.active ? '0' : '1'); } catch { }
-        this.captionButtons.sync();
-      } },
-      { id: 'ui.menusInWindow', label: 'Menus in Window', enabled: () => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform), checked: menusInWindow, run: () => {
-        const next = menusInWindow() ? '0' : '1';
-        try { localStorage.setItem(MENUS_IN_WINDOW_KEY, next); } catch { }
-        toast(next === '1' ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.', 'info');
-      } },
+      { id: 'ui.desktopTitlebar', label: "Use the Desktop's Titlebar", enabled: onLinuxDesktop, checked: () => !this.captionButtons.active, run: () => void this.captionButtons.useDesktopTitlebar(this.captionButtons.active) },
       { id: 'ui.about', label: 'About FormDesign', run: () => toast(`FormDesign ${VERSION} · layout core ${editor.coreVersion || 'offline'} · Apache-2.0`) },
       { id: 'ui.search', label: 'Search…', keys: ['Mod+K'], run: () => { this.palette ??= new CommandPalette(this.commands, () => MENUS.map((m) => ({ label: m, items: () => this.menuItems(m) }))); this.palette.show(); } },
       { id: 'ui.collapseLeft', keys: ['Alt+Shift+Mod+L'], label: () => (this.dock?.isCollapsed('left') ? 'Expand Left Panels' : 'Collapse Left Panels to Minirail'), run: () => this.dock?.setCollapsed('left', !this.dock.isCollapsed('left')) },
@@ -321,7 +313,7 @@ export class Shell implements Workspace {
     switch (name) {
       case 'File': return { pre: ['ui.open', 'ui.close', 'ui.save', 'ui.saveAs', '-', 'ui.place'], post: inDesktop() && !isMac ? ['-', 'ui.quit'] : [] };
       case 'Edit': return { pre: ['ui.undo', 'ui.redo'], post: ['ui.search', 'ui.shortcuts'] };
-      case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', { label: 'Interface Size', items: ['ui.scale.in', 'ui.scale.out', 'ui.scale.reset'] }, '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: ['ui.customTitleBar', 'ui.menusInWindow'] };
+      case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', { label: 'Interface Size', items: ['ui.scale.in', 'ui.scale.out', 'ui.scale.reset'] }, '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: onLinuxDesktop() ? ['ui.desktopTitlebar'] : [] };
       case 'Window': return { pre: this.panels.map((p) => `ui.panel.${p.id}`), post: ['ui.collapseLeft', 'ui.collapseRight', 'ui.panels', 'ui.home'] };
       case 'Help': return { pre: ['ui.about'], post: [] };
       default: return { pre: [], post: [] };
@@ -373,7 +365,7 @@ export class Shell implements Workspace {
     this.menubar.onBeforeOpen = () => void this.refreshEnabled().then(() => this.menubar?.refreshOpen());
     if (wantsNativeMenus()) {
       const native = new NativeMenus(this.commands, () => defs, () => this.refreshEnabled());
-      void native.build().catch(() => undefined);
+      void native.build().catch(() => toast('The menu bar could not be built; every command is still in Search (Cmd+K).', 'error'));
       for (const ev of ['docs', 'selection', 'tool', 'layout'] as const) editor.on(ev, () => native.refresh(true));
       editor.on('commands', () => { void native.build().catch(() => undefined); });
       onLanguage(() => { void native.build().catch(() => undefined); });
@@ -601,7 +593,7 @@ export class Shell implements Workspace {
     try { await api('/documents/upload', { method: 'POST', body: fd }); this.opened(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
   }
 
-  private async openPath(path: string): Promise<void> {
+  async openPath(path: string): Promise<void> {
     if (FOREIGN_EXTS.test(path)) { await openForeignPath(path, path.split(/[\\/]/).pop() ?? path, () => this.opened()); return; }
     try { await api('/documents/open', { json: { path } }); this.opened(); } catch (err) { toast(friendly((err as Error).message), 'error'); }
   }
@@ -790,6 +782,7 @@ export class Shell implements Workspace {
   private syncTitle(): void {
     const d = editor.doc;
     document.title = d ? `${d.dirty ? '• ' : ''}${d.title} · FormDesign` : 'FormDesign';
+    setText(q(this.root, '.fd-tb-title'), document.title);
   }
 
   private syncZoom(): void {

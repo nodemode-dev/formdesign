@@ -256,6 +256,7 @@ body.nm-home .nm-canvas-surface { display: none !important; }
   --cv-action-blue: #3b82f6;
   --cv-action-violet: #8b5cf6;
   --z-toast: 3000;
+  --z-window-edge: var(--z-overlay-modal);
 }
 
 body.theme-light { color-scheme: light; }

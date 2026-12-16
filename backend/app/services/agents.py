@@ -30,7 +30,8 @@ GATED_COMMANDS = {"file.package": "packages the document to disk", "file.print":
 GATED_TOOLS = ("publish_website", "review", "save_document", "export_document", "book", "run_command", "run_commands")
 INAPP_HEADER = "x-formdesign-inapp"
 INAPP_CLIENT = "Claude Code in FormDesign"
-OWN_TABS = {"claude": INAPP_CLIENT, "codex": "Codex in FormDesign", "cursor": "Cursor in FormDesign", "antigravity": "Antigravity in FormDesign", "grok": "Grok in FormDesign"}
+OWN_TABS = {"claude": INAPP_CLIENT, "codex": "Codex in FormDesign", "cursor": "Cursor in FormDesign", "antigravity": "Antigravity in FormDesign", "grok": "Grok in FormDesign",
+            "opencode": "OpenCode in FormDesign"}
 OWN_NAMES = frozenset(OWN_TABS.values())
 ANSWERS = ("deny", "once", "always")
 ONCE_ONLY = ("deny", "once")

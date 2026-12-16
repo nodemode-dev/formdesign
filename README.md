@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.96.0" src="https://img.shields.io/badge/version-0.96.0-eef0f4?style=flat-square">
+  <img alt="version 0.97.0" src="https://img.shields.io/badge/version-0.97.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-layout%20core-B7410E?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript and Python" src="https://img.shields.io/badge/typescript%20%2B%20python-engine%20and%20window-3178c6?style=flat-square">
   <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.96.0" src="https://img.shields.io/badge/status-Live%20--%20v0.96.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.97.0" src="https://img.shields.io/badge/status-Live%20--%20v0.97.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -99,11 +99,23 @@ The window, the CLI and the MCP server drive the same engine, and the MCP server
 ./formdesign templates                       # list the 71 templates
 ./formdesign tool preview '{"page": 1}'      # call any MCP tool from a shell
 ./formdesign cli list                        # the shared command catalogue; run any command by id
-./formdesign mcp                             # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formdesign mcp                             # MCP server on stdio for Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build
 ./formdesign mcpb build .                    # the same server as a Claude Desktop extension (.mcpb)
 ```
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. `./formdesign agents install` registers it for your account. See [`AGENTS.md`](AGENTS.md). In the window, the terminal dock (Window > Show Terminal) holds shell tabs, Claude Code tabs that run your own `claude` with FormDesign's tools attached, tabs for Codex, Cursor, Antigravity and Grok, and Chat with Claude; a program that is not installed gets an Install button that runs its maker's installer in a dock tab. Window > Agent Connect decides what outside agents may do. Preferences > Interface has 26 themes (FORM-DARK first) and the interface size, 75 to 150% or any size from 50 to 200%.
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. `./formdesign agents install` registers it for your account. See [`AGENTS.md`](AGENTS.md). In the window, the terminal dock (Window > Show Terminal) holds shell tabs, Claude Code tabs that run your own `claude` with FormDesign's tools attached, tabs for Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama, Chat with Claude and the Assistant; a program that is not installed gets an Install button that runs its maker's installer in a dock tab. The installed app's engine answers `formdesign-engine mcp` on stdio too. Window > Agent Connect decides what outside agents may do. Preferences > Interface has 26 themes (FORM-DARK first) and the interface size, 75 to 150% or any size from 50 to 200%.
+
+### Providers and the Assistant
+
+Preferences > AI chooses the language model behind the Assistant, Generate Alt Text, Auto Style and the other AI tools: OpenCode (its endpoint picked per model), OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible provider of your own, with List models. Keys go to the system keychain, or where there is none to an encrypted file in FormDesign's data folder (mode 0600), never into a document. AI is off until you turn it on.
+
+### Menus and the titlebar
+
+On Linux and Windows FormDesign draws its own titlebar: icon, menus, the document's name and the window buttons, with resize edges on Linux. On Linux, Preferences > Interface > "Use the desktop's titlebar" (also in View) gives the window back to your desktop's titlebar, with FormDesign's menus in a row under it. On macOS the menus are in the menu bar at the top of the screen only.
+
+## Android
+
+FormDesign for Android runs on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. It is the same window, engine and layout core: Chaquopy runs the engine inside the app and the layout core is built for `aarch64-linux-android` and carried in the APK as its own program. Wide windows with a mouse keep the desktop layout, tablets and phones get touch-sized controls, phones one column, and the full menu row scrolls sideways when narrow. `.fdes` and `.idml` files open from any app; File > Save a Copy to This Device and Send a Copy hand them back. The agent dock has the Assistant and a Termux agents tab that starts Claude Code, Codex, OpenCode or Grok Build inside Termux when they are installed there, and an Ollama tab that reaches Ollama by its address and sets the Assistant to one of its models. Terminals inside FormDesign, the dock's desktop agent programs, the stdio MCP bridge, the native GPU canvas, movie export and word processor conversion are desktop only and say so. Build it with `setup/build_android`; see [`android/README.md`](android/README.md).
 
 ## Under the hood
 
@@ -111,6 +123,7 @@ The window, the CLI and the MCP server drive the same engine, and the MCP server
 - **Engine:** FastAPI service with intake, templates, the Make pass, MCP, and the window socket at `/api/ws`.
 - **Window:** vanilla TypeScript and Vite, tiled rendering of the core with overlays, in 26 languages.
 - **Desktop:** Tauri 2 shell with the engine and the core as sidecars.
+- **Android:** a Kotlin shell with Chaquopy running the engine, the core built for `aarch64-linux-android`, and an Android WebView showing the window.
 - **Tested:** backend tests (exports, templates, Make, MCP, consent, the window key, the saved-choice seal, sockets, boot, the agent manifest) and a window test suite.
 
 ## Download

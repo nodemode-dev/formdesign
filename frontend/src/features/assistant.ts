@@ -4,6 +4,8 @@ import { editor } from '../editor/editor';
 import { el, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import { toast } from '../ui/toast';
 import type { Workspace } from '../ui/workspace';
+import { icon } from '../ui/icons';
+import { registerDockTab } from './agent-dock';
 import { AI_CHANGED, loadAi, type AiSettings } from './ai-settings';
 
 type Ev =
@@ -84,7 +86,7 @@ class AssistantPanel {
   private async status(): Promise<void> {
     try { this.cfg = await loadAi(); } catch { return; }
     const c = this.cfg;
-    setText(q(this.root, '.fa-status'), c.configured ? `${c.provider === 'openai' ? 'OpenAI compatible' : c.provider === 'ollama' ? 'Ollama' : 'Anthropic'} · ${c.model}` : c.enabled ? 'Not set up' : 'Off');
+    setText(q(this.root, '.fa-status'), c.configured ? `${c.activeName} · ${c.model}` : c.enabled ? 'Not set up' : 'Off');
     setHidden(q(this.root, '.fa-setup'), c.configured);
     setText(q(this.root, '.fa-setup-text'), c.enabled ? 'Add a model name and a key (or a local address) in AI preferences.' : 'The assistant is off. Choose a provider, a model and a key in AI preferences, then turn it on.');
     setDisabled(this.send, !c.configured && !this.busy);
@@ -239,4 +241,8 @@ export function installAssistant(ws: Workspace): void {
   ws.registerPanel({ id: 'assistant', label: 'Assistant', group: 'connect', column: 'left', order: 20, create: () => make().root, onShow: () => panel?.onShow() });
   ws.addCommands({ id: 'ui.assistant', label: 'Assistant', run: () => ws.showPanel('assistant') });
   ws.addMenuItems({ menu: 'Window', items: ['ui.assistant'], at: 'end' });
+  registerDockTab({
+    id: 'assistant', label: 'Assistant', icon: icon('agentChat', 14),
+    mount: (host) => { const tab = new AssistantPanel(ws); host.append(tab.root); tab.onShow(); },
+  });
 }

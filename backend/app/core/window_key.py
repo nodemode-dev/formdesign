@@ -22,7 +22,7 @@ LINE = "formdesign-window-key: "
 CLAIM_LINE = "formdesign window: open "
 REFUSED = "Only the formdesign window can do this"
 AGENT_REFUSED = ("FormDesign's MCP server needs its agent key. Connect through FormDesign's stdio bridge (./formdesign mcp), "
-                 "or run ./formdesign agents install to set up Claude Code, Codex, Cursor and Antigravity.")
+                 "or run ./formdesign agents install to set up Claude Code, Codex, Cursor, Antigravity and OpenCode.")
 CLAIM_CLOSED = ("This engine hands its window key only to the window it opened. Open FormDesign (the app, or the address "
                 "./formdesign printed in its terminal).")
 TICKET_LIFE = 30.0

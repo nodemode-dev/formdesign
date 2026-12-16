@@ -2,18 +2,37 @@ import { q, setClass, setHidden, setTitle } from './dom';
 import { icon } from './icons';
 
 export const wantsCustomTitleBar = (): boolean => '__TAURI_INTERNALS__' in window && !/Mac/.test(navigator.platform);
+export const onLinuxDesktop = (): boolean => wantsCustomTitleBar() && /Linux/.test(navigator.platform);
 
 type Win = ReturnType<typeof import('@tauri-apps/api/window').getCurrentWindow>;
+type Edge = 'North' | 'South' | 'East' | 'West' | 'NorthEast' | 'NorthWest' | 'SouthEast' | 'SouthWest';
+export interface TitlebarState { own: boolean; desktop: boolean; setting: boolean }
+const EDGES: Edge[] = ['North', 'South', 'East', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest'];
+let shown: CaptionButtons | null = null;
+export const titlebarControl = (): CaptionButtons | null => shown;
 
 export class CaptionButtons {
   private readonly box = document.createElement('div');
+  private readonly edges = document.createElement('div');
   private win: Promise<Win> | null = null;
-  private on = false;
+  private on = document.documentElement.classList.contains('has-own-titlebar');
   private maximized = false;
+  readonly state: TitlebarState = { own: this.on, desktop: false, setting: false };
 
-  constructor(private readonly header: HTMLElement, private readonly wanted: () => boolean) {
+  constructor(private readonly header: HTMLElement) {
     this.box.className = 'cv-caption';
-    this.box.hidden = true;
+    this.box.hidden = !this.on;
+    this.edges.className = 'fd-resize-edges';
+    this.edges.setAttribute('aria-hidden', 'true');
+    this.edges.innerHTML = EDGES.map((d) => `<div class="fd-resize" data-dir="${d}"></div>`).join('');
+    this.edges.addEventListener('mousedown', (e) => {
+      const edge = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-dir]') : null;
+      if (!edge || e.button !== 0) return;
+      e.preventDefault();
+      void this.use((w) => w.startResizeDragging(edge.dataset.dir as Edge));
+    });
+    if (onLinuxDesktop()) document.body.append(this.edges);
+    shown = this;
     this.box.innerHTML =
       `<button class="cv-caption-btn" type="button" data-cap="min" title="Minimize" aria-label="Minimize">${icon('capMin', 16)}</button>` +
       `<button class="cv-caption-btn" type="button" data-cap="max" title="Maximize" aria-label="Maximize">${icon('capMax', 16)}</button>` +
@@ -25,18 +44,31 @@ export class CaptionButtons {
       if (b) void this.act(b.dataset.cap ?? '');
     });
     window.addEventListener('resize', () => { if (this.on) void this.look(); });
-    this.sync();
+    if (this.on) void this.look();
+    if (wantsCustomTitleBar()) void this.ask('titlebar_get');
   }
 
   get active(): boolean { return this.on; }
 
-  sync(): void {
-    const want = wantsCustomTitleBar() && this.wanted();
+  async useDesktopTitlebar(on: boolean): Promise<void> { await this.ask('titlebar_set', { desktop: on }); }
+
+  private async ask(cmd: string, args?: Record<string, unknown>): Promise<void> {
+    try {
+      const core = await import('@tauri-apps/api/core');
+      Object.assign(this.state, await core.invoke<TitlebarState>(cmd, args));
+    } catch { return; }
+    this.apply(this.state.own);
+  }
+
+  private apply(want: boolean): void {
     if (want === this.on) return;
     this.on = want;
     setHidden(this.box, !want);
-    setClass(document.documentElement, 'has-caption-buttons', want);
-    void this.use((w) => w.setDecorations(!want)).then(() => this.look());
+    const root = document.documentElement;
+    setClass(root, 'has-caption-buttons', want);
+    setClass(root, 'has-own-titlebar', want);
+    setClass(root, 'has-resize-edges', want && onLinuxDesktop());
+    if (want) void this.look();
   }
 
   private async use<T>(run: (w: Win) => Promise<T>): Promise<T | undefined> {

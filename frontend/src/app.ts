@@ -15,6 +15,7 @@ const SHELL = `<div class="cv-app fd-app">
 <header class="cv-titlebar" data-tauri-drag-region>
 <button class="cv-brand" type="button" data-cmd="home" title="Home">${brandMark(18)}<span class="cv-brand-name">FormDesign</span></button>
 <nav class="cv-menubar" aria-label="Main menu"></nav>
+<div class="fd-tb-title" data-tauri-drag-region></div>
 <div class="cv-zoom fd-title-tools">
 <button class="cv-icon-btn" type="button" data-cmd="undo" title="Undo">${icon('undo', 16)}</button>
 <button class="cv-icon-btn" type="button" data-cmd="redo" title="Redo">${icon('redo', 16)}</button>

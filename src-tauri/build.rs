@@ -15,6 +15,8 @@ fn main() {
         "quit_ack",
         "quit_now",
         "window_ready",
+        "titlebar_get",
+        "titlebar_set",
     ])))
     .expect("the tauri build failed");
 }

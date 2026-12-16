@@ -125,9 +125,24 @@ def serve() -> int:
     return 0 if server.started else 3
 
 
+def mcp(rest: list[str]) -> int:
+    import runpy
+
+    bridge = os.path.join(resource_dir(), "mcp_stdio.py")
+    if not os.path.isfile(bridge):
+        bridge = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "setup", "mcp_stdio.py")
+    if getattr(sys, "frozen", False):
+        os.environ["FORMDESIGN_MCP_ATTACH"] = "1"
+    sys.argv = [bridge, *rest]
+    runpy.run_path(bridge, run_name="__main__")
+    return 0
+
+
 def main() -> int:
     if "--selfcheck" in sys.argv:
         return selfcheck()
+    if sys.argv[1:2] == ["mcp"]:
+        return mcp(sys.argv[2:])
     try:
         return serve()
     except Exception:

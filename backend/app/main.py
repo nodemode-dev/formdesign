@@ -3,9 +3,9 @@ import mimetypes
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
@@ -14,7 +14,7 @@ from app.core.local_guard import LocalGuard
 from app.core.window_key import WindowKeyGuard
 from app.engine.core import CoreError, core
 from app.engine.documents import documents
-from app.services import claude_code
+from app.services import claude_code, providers
 from app.services import userprefs as userprefs_service
 from app.services import workflow as workflow_service
 from app.routers import agents as agents_api
@@ -65,6 +65,13 @@ app = FastAPI(title="FormDesign engine", version=__version__, lifespan=lifespan)
 app.add_middleware(WindowKeyGuard, tab_token=lambda headers: claude_code.is_inapp(headers.get(claude_code.agents.INAPP_HEADER)))
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(LocalGuard, origins=config.window_origins())
+
+
+@app.exception_handler(providers.ProviderError)
+async def _provider_failed(_: Request, exc: providers.ProviderError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=400)
+
+
 app.include_router(system.router, prefix="/api")
 app.include_router(core_api.router, prefix="/api")
 app.include_router(versions_api.router, prefix="/api")

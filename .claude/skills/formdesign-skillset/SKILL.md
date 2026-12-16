@@ -1,11 +1,11 @@
 ---
 name: formdesign-skillset
-description: "Develops FormDesign itself across its three layers. Use whenever the task is to change, fix, extend or explain FormDesign's code: the Rust layout core (formdesign-core over formdesign-model, -text, -render, -interchange and -engine), the FastAPI engine (intake, template compiler, Make pass, slots, documents, MCP, CLI), the TypeScript editor (tiled canvas, overlays, input, shell, panels) or the setup scripts; a bug in the canvas or a panel, a new MCP tool, a compiler or Make pass change, a new core method, setup or build scripts, versions and release zips. Not for making layouts with FormDesign (formdesign-harness) or authoring templates (formdesign-template-creator)."
+description: "Develops FormDesign itself across its three layers. Use whenever the task is to change, fix, extend or explain FormDesign's code: the Rust layout core (formdesign-core over formdesign-model, -text, -render, -interchange and -engine), the FastAPI engine (intake, template compiler, Make pass, slots, documents, MCP, CLI), the TypeScript editor (tiled canvas, overlays, input, shell, panels) or the setup scripts; a bug in the canvas or a panel, a new MCP tool, a compiler or Make pass change, a new core method, setup or build scripts, versions and release zips; the Android app and its build, language model providers and keys, the agent dock, the titlebar and menus. Not for making layouts with FormDesign (formdesign-harness) or authoring templates (formdesign-template-creator)."
 license: Apache-2.0
 metadata:
   author: nodemode-ai
-  compiled: "2026-10-07"
-  version: "0.6.0"
+  compiled: "2026-12-15"
+  version: "0.7.0"
 ---
 
 # FormDesign skillset
@@ -21,7 +21,7 @@ FormDesign is three processes with one owner of the truth. The Rust layout core 
 | Window | `frontend/src` | `engine/client.ts`; `editor/editor.ts` state sync, `viewport.ts` tiles and overlays, `input.ts`; `ui/shell.ts` menus, panels, tabs, rail, open and save; `ui/dock.ts` the two panel columns (order, sizes, width, layouts); `ui/workspace.ts` the feature contract; `features/*` one module per feature: Make, Properties, Pages, Document, Find/Change, spelling and dictionaries, interactive, XML, Library, proofing, workspaces, shortcuts and the rest (`features/index.ts` lists them) |
 | Setup | `formdesign`, `formdesign.bat`, `setup/*` | one script per task with a .bat twin; `setup/agents.py` and `setup/mcp_stdio.py` for agents |
 
-`references/workflows.md` has the change recipes (a new MCP tool, a new core method, a new panel, a new template feature, a release) and `references/laws.md` the rules every change keeps.
+`references/workflows.md` has the change recipes (a new MCP tool, a new core method, a new panel, a new template feature, a release), `references/laws.md` the rules every change keeps, and `references/android-providers-menus.md` the parts shared with the Form suite: the Android build and what stays desktop only, the language model providers and where keys are kept, the agent dock, and the titlebar and menus on each system.
 
 ## Procedure
 
@@ -41,3 +41,4 @@ FormDesign is three processes with one owner of the truth. The Rust layout core 
 
 - `references/workflows.md`: recipes for the common kinds of change.
 - `references/laws.md`: the build rules (surgical edits, zero DOM flash, tokens, versions, commits, hand-back).
+- `references/android-providers-menus.md`: Android, providers and keys, the agent dock, menus and the titlebar.

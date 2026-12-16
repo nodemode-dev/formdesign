@@ -11,7 +11,13 @@ NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
 
 
 def notices_path() -> Path:
+    given = os.environ.get("FORMDESIGN_NOTICES", "").strip()
+    if given:
+        return Path(given)
     return (BUNDLE_DIR if FROZEN else REPO_ROOT) / NOTICES_NAME
+
+
+ANDROID = os.environ.get("FORMDESIGN_PLATFORM") == "android"
 
 
 HOST = os.environ.get("FORMDESIGN_HOST", "127.0.0.1")

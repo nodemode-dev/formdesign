@@ -7,6 +7,7 @@ import { icon } from '../../ui/icons';
 import { VERSION } from '../../version';
 import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml, THEMES } from '../../ui/themes';
 import { entryStatus, setEntry } from '../../ui/desktop-entry';
+import { onLinuxDesktop, titlebarControl } from '../../ui/caption-buttons';
 import { toast } from '../../ui/toast';
 import { readScale, setScale, syncScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from '../../ui/ui-scale';
 import { isLang, language, languages, setLanguage } from '../../ui/i18n';
@@ -314,7 +315,7 @@ export class PreferencesDialog {
     pick.value = language();
     pick.addEventListener('change', () => { if (isLang(pick.value)) void setLanguage(pick.value); });
     lang.appendChild(pick);
-    return [theme, accent, inten, this.scaleGroup(), lang, this.menuEntryGroup()];
+    return [theme, accent, inten, this.scaleGroup(), lang, this.menuEntryGroup(), this.titlebarGroup()];
   }
 
   private scaleGroup(): HTMLElement {
@@ -354,6 +355,20 @@ export class PreferencesDialog {
     box.addEventListener('change', () => void setEntry(box.checked).then((ok) => {
       if (!ok) { toast('FormDesign could not change your applications menu.', 'error'); setChecked(box, !box.checked); }
     }));
+    return g;
+  }
+
+  private titlebarGroup(): HTMLElement {
+    const g = this.group('Window titlebar', 'Linux only. Off, FormDesign draws one titlebar with its menus, the document’s name and the window buttons. On, your desktop draws the titlebar and FormDesign’s menus sit in a row of their own under it.');
+    const box = el<HTMLInputElement>('<input type="checkbox">');
+    const row = el('<label class="cv-opt"><span>Use the desktop’s titlebar</span></label>');
+    row.prepend(box);
+    g.appendChild(row);
+    setHidden(g, !onLinuxDesktop());
+    const sync = (): void => { const c = titlebarControl(); if (c) setChecked(box, !c.active); };
+    sync();
+    g.addEventListener('pointerenter', sync);
+    box.addEventListener('change', () => void titlebarControl()?.useDesktopTitlebar(box.checked).then(sync));
     return g;
   }
 
