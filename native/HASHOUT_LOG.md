@@ -7,6 +7,16 @@ Last updated: 2026-12-15 · 0.97.0: no core change; the core builds for aarch64-
 
 ---
 
+## v0.98.0 · file.print takes the sheet's paper, orientation, scale and position (2026-12-15)
+
+- refers-to: formdesign-engine/src/cmd/prod.rs :: file_print, job_options, PAPERS, POSITIONS, registration of `file.print`; ../backend/app/command_meta.json (`file.print`)
+- kind: feat
+- logged: v0.98.0 · 2026-12-15
+
+Issue #24 asked for a Print window laid out by task (Setup with paper size, orientation, scale and page position). The core printed one composite or the plates and handed them to `lp` or `lpr` with copies and a printer only, so the window had nothing to set for the sheet. `job_options` turns six new parameters into the print queue's own job options: `paper` (a named size, `media=`), `orientation` (`orientation-requested=` 3 to 6), `scale` (`fit` is `fit-to-page`, `fill` is `print-scaling=fill`, a percent from 1 to 1000 is `scaling=`, 100 adds nothing), `position` (`position=` with the nine names the queue knows), `collate` and `reverse` (`outputorder=reverse`). They follow every plate of a separations job. The queue lays the PDF out on the sheet, so the core's PDF stays page-sized and the same as an export; this is why the Setup section says some printers keep their own setting. Every value is checked against a fixed list or a range before it reaches the queue's command line, since it ends up there as an argument; a bad value is an error naming the allowed ones. The result gains `options`, the list passed, so an agent can see what was asked for. With no `lp` or `lpr` the PDFs are written as before and the options are not used.
+
+---
+
 ## v0.97.0 · formdesign-core builds for aarch64-linux-android (2026-12-15)
 
 - refers-to: ../setup/build_android (step 2); no source change

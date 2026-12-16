@@ -455,6 +455,7 @@ fn file_print(c: &mut Ctx, p: &Value) -> Result<Value> {
     };
     let copies = args::opt_u64(p, "copies").unwrap_or(1).clamp(1, 999);
     let printer = args::opt_str(p, "printer").map(str::to_string);
+    let job = job_options(p)?;
     let tmps: Vec<(String, std::path::PathBuf)> = jobs
         .iter()
         .enumerate()
@@ -485,6 +486,10 @@ fn file_print(c: &mut Ctx, p: &Value) -> Result<Value> {
     let mut messages = Vec::new();
     for (ink, tmp) in &tmps {
         let mut a = argv.clone();
+        for o in &job {
+            a.push("-o".into());
+            a.push(o.clone());
+        }
         a.push(tmp.display().to_string());
         let out = std::process::Command::new(&prog).args(&a).output().map_err(|e| EngineError::new(format!("print: {e}")))?;
         if !out.status.success() {
@@ -493,7 +498,55 @@ fn file_print(c: &mut Ctx, p: &Value) -> Result<Value> {
         messages.push(String::from_utf8_lossy(&out.stdout).trim().to_string());
     }
     let plates: Vec<&str> = tmps.iter().map(|(i, _)| i.as_str()).collect();
-    Ok(json!({"printed": true, "pages": pages.len(), "copies": copies, "printer": printer, "separations": separations, "plates": if separations { json!(plates) } else { Value::Null }, "message": messages.join("; ")}))
+    Ok(json!({"printed": true, "pages": pages.len(), "copies": copies, "printer": printer, "separations": separations, "plates": if separations { json!(plates) } else { Value::Null }, "options": job, "message": messages.join("; ")}))
+}
+
+const PAPERS: [&str; 12] = ["Letter", "Legal", "Tabloid", "Ledger", "Executive", "A3", "A4", "A5", "A6", "B4", "B5", "Statement"];
+const POSITIONS: [&str; 9] = ["center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
+
+/// The print queue's own job options for paper, orientation, scale, position, collation and order, so the printer
+/// lays the PDF out on the sheet. Each value is checked here, since it ends up on the queue's command line.
+fn job_options(p: &Value) -> Result<Vec<String>> {
+    let mut o = Vec::new();
+    if let Some(paper) = args::opt_str(p, "paper").filter(|s| !s.is_empty() && *s != "auto") {
+        let name = PAPERS.iter().find(|n| n.eq_ignore_ascii_case(paper)).ok_or_else(|| EngineError::new(format!("`paper` must be auto or one of {}", PAPERS.join(", "))))?;
+        o.push(format!("media={name}"));
+    }
+    if let Some(dir) = args::opt_str(p, "orientation").filter(|s| !s.is_empty() && *s != "auto") {
+        let code = match dir {
+            "portrait" => 3,
+            "landscape" => 4,
+            "reverseLandscape" => 5,
+            "reversePortrait" => 6,
+            _ => return Err(EngineError::new("`orientation` must be auto, portrait, landscape, reversePortrait or reverseLandscape")),
+        };
+        o.push(format!("orientation-requested={code}"));
+    }
+    match p.get("scale") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(s)) if s == "fit" => o.push("fit-to-page".into()),
+        Some(Value::String(s)) if s == "fill" => o.push("print-scaling=fill".into()),
+        Some(Value::String(s)) if s == "none" || s.is_empty() => {}
+        Some(v) => {
+            let pct = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim_end_matches('%').trim().parse().ok())).filter(|n| (1.0..=1000.0).contains(n)).ok_or_else(|| EngineError::new("`scale` is fit, fill or a percent from 1 to 1000"))?;
+            if (pct - 100.0).abs() > f64::EPSILON {
+                o.push(format!("scaling={}", pct.round() as i64));
+            }
+        }
+    }
+    if let Some(pos) = args::opt_str(p, "position").filter(|s| !s.is_empty()) {
+        if !POSITIONS.contains(&pos) {
+            return Err(EngineError::new(format!("`position` must be one of {}", POSITIONS.join(", "))));
+        }
+        o.push(format!("position={pos}"));
+    }
+    if let Some(c) = args::opt_bool(p, "collate") {
+        o.push(format!("collate={c}"));
+    }
+    if args::opt_bool(p, "reverse") == Some(true) {
+        o.push("outputorder=reverse".into());
+    }
+    Ok(o)
 }
 
 fn printers(_: &mut Ctx, _: &Value) -> Result<Value> {
@@ -1210,7 +1263,7 @@ pub fn register(r: &mut Registry) {
     cmd("style.table.edit", "Table Style Options").menu(&["Table", "Table Style Options..."]).sig("{name, attrs?: {border, altRows, altCols, altRowStrokes, altColStrokes, headerCellStyle, footerCellStyle, leftColumnCellStyle, rightColumnCellStyle, bodyCellStyle}, rename?}").help("Edits a table style: border {weight, color}; altRows and altCols fills {first, next, firstColor, firstTint, nextColor, nextTint, skipFirst, skipLast}; altRowStrokes and altColStrokes {first, next, firstWeight, firstColor, firstTint, firstType, nextWeight, nextColor, nextTint, nextType, skipFirst, skipLast}; and the cell style each region (header rows, footer rows, left column, right column, body) uses. null removes a key.").reg(r, table_style_edit);
     cmd("style.cell.edit", "Cell Style Options").menu(&["Table", "Cell Style Options..."]).sig("{kind: cell, name, attrs?: {fill, fillTint, vj, insets, strokes, paraStyle, rotate, slant, diagonal, width?: pt (column width), minHeight?: pt (row at least), height?: pt (row exactly)}, rename?}").help("Edits a cell style: fill and fillTint, vj (top|center|bottom|justify), insets, strokes {top|bottom|left|right: {weight, color, tint, type}}, paraStyle (a paragraph style applied to the cell's text), rotate (0|90|180|270), slant (10 to 80 degrees for angled header text), diagonal {down?: stroke, up?: stroke, front?}, and the dimensions IDML cell styles cannot hold: width (the column's width), minHeight (the row is at least this tall) and height (the row is exactly this tall). null removes a key.").reg(r, table_style_edit);
     cmd("place.load", "Load Place Cursor").sig("{paths: [files]}").reg(r, place_load);
-    cmd("file.print", "Print").menu(&["File", "Print..."]).key("Mod+P").query().sig("{printer?, copies?, pages?, bleed?, separations?: bool, inks?: [plate names], marks?: bool | {crop, bleed, registration, colorBars, pageInfo, type, weight, offset}, cropMarks?, bleedMarks?, registrationMarks?, colorBars?, pageInformation?, markType?: default|japanese, markWeight?: pt, markOffset?: pt}").reg(r, file_print);
+    cmd("file.print", "Print").menu(&["File", "Print..."]).key("Mod+P").query().sig("{printer?, copies?, pages?, paper?: auto|Letter|Legal|Tabloid|Ledger|Executive|A3|A4|A5|A6|B4|B5|Statement, orientation?: auto|portrait|landscape|reversePortrait|reverseLandscape, scale?: fit|fill|percent, position?: center|top-left|top|top-right|left|right|bottom-left|bottom|bottom-right, collate?: bool, reverse?: bool, bleed?, separations?: bool, inks?: [plate names], marks?: bool | {crop, bleed, registration, colorBars, pageInfo, type, weight, offset}, cropMarks?, bleedMarks?, registrationMarks?, colorBars?, pageInformation?, markType?: default|japanese, markWeight?: pt, markOffset?: pt}").reg(r, file_print);
     cmd("file.printers", "Printers").query().sig("{}").reg(r, printers);
     cmd("file.exportSvg", "Export SVG").menu(&["File", "Export", "SVG..."]).query().sig("{page?: 1-based, path?}").reg(r, export_svg);
     cmd("list.define", "Define Lists").menu(&["Type", "Bulleted and Numbered Lists", "Define Lists..."]).sig("{name, acrossStories?, continueFromPrevious?}").reg(r, list_define);
