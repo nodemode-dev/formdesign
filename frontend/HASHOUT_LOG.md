@@ -7,6 +7,22 @@ Last updated: 2026-12-15 · 0.97.0: providers in Preferences, AI; the dock's Ope
 
 ---
 
+## v0.98.0 · the Print window (2026-12-15)
+
+- refers-to: src/features/document/print.ts :: PrintDialog (Settings, DEFAULTS, PAPERS, POSITIONS, SECTIONS, ORIENTATIONS, show, loadPrinters, loadInks, write, read, sync, drawPreview, fillSummary, fillPresets, applyPreset, save, remove, params, run); src/features/document.ts :: feature.install (`file.print` override); src/styles/document.css (`.fd-print`, `.fd-prn-*`); src/ui/i18n/keys.json; src/ui/i18n/tables/*.json
+- kind: feat
+- logged: v0.98.0 · 2026-12-15
+
+Issue #24: File > Print opened the generic parameter form, which shows a command's signature as fields, so people saw "bool", "[plate names]" and a JSON box. It is now a window of its own, laid out by task like the reference in the issue. A preset row and the printer list sit across the top. On the left are five sections (General: copies, collate, reverse order and the page range; Setup: paper size, the four orientations, percent or scale to fit, and the page position; Marks and Bleed: each printer mark with All printer marks, the mark type, weight and offset, and the document's bleed; Output: composite or separations with a check per ink; Summary: every setting in one list) and, under them, a preview of the sheet. The preview is one SVG with five shapes (sheet, bleed, page, text lines, marks) whose attributes are rewritten only when they change, so moving through the settings never rebuilds a node. It says when part of the page falls off the sheet.
+
+Presets are kept in `localStorage` (`formdesign.printPresets`) by name, with [Custom] for unsaved settings and [Default] to start over; the last settings used are kept in `formdesign.printLast`, so the window opens as it was left. Save Preset and Delete use the window's own name and confirm dialogs, since a browser prompt does not show in the desktop shell. A preset that names a printer this computer does not have keeps the printer chosen now.
+
+The printer list comes from `file.printers`. With none found, the first row reads "No printer found (saves a PDF)" with the full sentence as its title, rather than a note under the list: the list arrives after the window opens, and a note appearing then pushed the window down. Checked under 4x CPU and a slowed network with a hard reload: no layout shift from opening to printing. Print sends `file.print` with only the settings that differ from the queue's defaults (see the native log for the job options) and closes on success. If no print system exists, the toast names the PDF that was written instead.
+
+`fd-prn-` is the window's own prefix because `fd-pr-` is Preferences'. Every visible string has a row in all 23 tables; the sentences built from values go through `tf()` with `{name}`, `{n}`, `{w}` and `{h}` so they translate whole.
+
+---
+
 ## v0.97.0 · no desktop program commands on Android (2026-12-15)
 
 - refers-to: src/features/agent-dock.ts :: installTerminal; src/features/claude.ts :: installClaude; src/dock-adapter.ts :: formdesignDock (android, agentStatus, install); src/styles/formdesign.css (Home items)
