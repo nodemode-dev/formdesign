@@ -2,6 +2,22 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.98.0 · 2026-12-15
+
+Added
+
+- File > Print opens a new Print window (issue #24). A preset row and the printer list sit at the top, five sections on the left (General, Setup, Marks and Bleed, Output, Summary) and a preview of the sheet under them.
+- Setup sets the paper size, the orientation (portrait, landscape and both reversed), the scale as a percent or Scale to fit, and where the page sits on the sheet. The printer receives these with the job.
+- Collate and Reverse order for several copies.
+- Print presets: Save Preset keeps the settings under a name, [Default] starts over, and the window opens with the settings you used last.
+- The Summary section lists every setting before you print, and the preview says when part of the page falls off the sheet.
+- `file.print` takes `paper`, `orientation`, `scale`, `position`, `collate` and `reverse`, for agents and the command line.
+
+Changed
+
+- Print no longer shows the raw parameter form with "bool" and "[plate names]". Every mark, the bleed and the inks to separate have their own controls.
+- When no printer is found, the printer list says so and Print saves the pages as a PDF, as before.
+
 ## 0.97.0 · 2026-12-15
 
 Added
