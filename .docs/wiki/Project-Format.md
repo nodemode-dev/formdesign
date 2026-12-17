@@ -8,13 +8,13 @@ A zip archive. The first entry is stored uncompressed so a file sniffer can reco
 
 | Entry | Compression | What it holds |
 | --- | --- | --- |
-| `mimetype` | stored | `application/vnd.formdesign+zip` |
-| `formdesign.json` | deflated | FormDesign's metadata (below) |
-| `document.fdoc` | stored | the layout itself, as the core serialises it (formdesign-model's zip: `mimetype`, `doc.json`, assets): pages, spreads, parents, stories, styles, swatches, links |
-| `content/pack.json` | deflated | the content pack the layout was made from, when it was made by the Make pass |
-| `thumbs/page-1.png` | stored | a 512 px thumbnail of the first page for file browsers and the home screen |
+| mimetype | stored | application/vnd.formdesign+zip |
+| formdesign.json | deflated | FormDesign's metadata (below) |
+| document.fdoc | stored | the layout itself, as the core serialises it (formdesign-model's zip: mimetype, doc.json, assets): pages, spreads, parents, stories, styles, swatches, links |
+| content/pack.json | deflated | the content pack the layout was made from, when it was made by the Make pass |
+| thumbs/page-1.png | stored | a 512 px thumbnail of the first page for file browsers and the home screen |
 
-`formdesign.json`:
+These entries are inside the package, not files in the repository. formdesign.json:
 
 | Field | Meaning |
 | --- | --- |
@@ -29,7 +29,7 @@ A zip archive. The first entry is stored uncompressed so a file sniffer can reco
 
 Opening a `.fdes` sends `document.fdoc` to the core with `file.openBytes`, named `<stem>.fdoc`, and keeps the rest as the document's metadata. Saving rebuilds the zip (`serialize_fdes` in `backend/app/engine/documents.py`). A bare `.fdoc` file opens and saves too (Save As to `.fdoc` writes one), without FormDesign's metadata; `.idml` opens and exports through the core.
 
-Documents saved by FormDesign before 0.17.0 hold the previous engine's document instead of `document.fdoc` and no longer open; the error asks for an IDML export of the document instead.
+Documents saved by FormDesign before v0.17.0 hold the previous engine's document instead of `document.fdoc` and no longer open; the error asks for an IDML export of the document instead.
 
 ## .fdbook books
 
@@ -48,10 +48,10 @@ JSON, kept under `~/FormDesign/Projects/Books/`:
 
 ## File associations
 
-The desktop app registers `.fdes` (FormDesign Document, `application/vnd.formdesign+zip`) and `.idml` (`application/vnd.adobe.indesign-idml-package`) in `src-tauri/tauri.conf.json`.
+The desktop app registers `.fdes` (FormDesign Document, application/vnd.formdesign+zip) and `.idml` (application/vnd.adobe.indesign-idml-package) in `src-tauri/tauri.conf.json`. The Android app accepts the same files opened or shared from other apps (`android/app/src/main/AndroidManifest.xml`).
 
 ## Contract
 
 - Readers ignore entries they do not know; writers keep entries they do not change.
-- A change to `formdesign.json` adds fields; renaming or removing one bumps `version` and keeps reading the old one.
+- A change to formdesign.json adds fields; renaming or removing one bumps `version` and keeps reading the old one.
 - The layout is always the core's own serialisation (formdesign-model's `.fdoc`), never a re-encoding, so the core and other tools can open it directly.

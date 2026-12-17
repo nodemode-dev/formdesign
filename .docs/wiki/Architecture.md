@@ -32,6 +32,26 @@ FormDesign is three processes with one owner of the truth. The layout core owns 
 
 An agent's `run_commands` call takes the same route from step 2, so its edits appear live in an open window.
 
+## Top-level folders
+
+| Folder | What lives there |
+| --- | --- |
+| `native/` | The layout core and its crates (`native/formdesign-core`, `native/formdesign-engine`, `native/formdesign-model`, `native/formdesign-text`, `native/formdesign-render`, `native/formdesign-interchange`, `native/formdesign-gpu`) |
+| `backend/` | The Python engine (`backend/app/`), its entry points for the desktop (`backend/formdesign_engine.py`) and Android (`backend/formdesign_android.py`), and its tests |
+| `frontend/` | The window: `frontend/src/editor/`, `frontend/src/ui/`, `frontend/src/features/`, `frontend/src/dock/`, `frontend/src/styles/`, and `frontend/tests/window` |
+| `src-tauri/` | The desktop shell ([[Desktop]]) |
+| `android/` | The Android shell: WebView, Chaquopy engine, files and Termux ([[Android]]) |
+| `agents/` | `agents/manifest.json`, what FormDesign offers agents |
+| `plugins/` | Plug-ins the window loads |
+| `setup/` | Every script the `./formdesign` dispatcher runs, the MCP stdio bridge, the notices generators, `setup/build_android` |
+| `demo/`, `demos/` | The browser demos |
+| `docs/` | The person's manual (`docs/MANUAL.md`), `docs/TEMPLATES.md` and the rest |
+| `assets/`, `licence-texts/` | Icons and the licence texts that ship |
+
+## The shells
+
+The desktop shell (`src-tauri/`) starts the frozen engine and the core as sidecars and shows the window ([[Desktop]]). Since v0.97.0 the Android shell (`android/`) runs the same engine inside the app through Chaquopy, carries the core built for `aarch64-linux-android` as a program of its own, and shows the window in a WebView; the window's Android-only behaviour is in `frontend/src/features/android.ts`. On Android, File > Save a Copy to This Device goes through ACTION_CREATE_DOCUMENT; File > Save and Export write into the app's private storage, a known gap described on [[Android]].
+
 ## Why it is split this way
 
 - **One engine, many clients.** The window, the CLI and MCP act on the same documents, so an agent can lay out while a person watches, and a person can fix what the agent left.

@@ -17,7 +17,7 @@
 | `native/formdesign-core/src/preflight.rs` | `preflight`: formdesign-engine's `preflight.run` filtered and extended by a profile |
 | `native/formdesign-core/src/thumb.rs` | `snippetThumb`: a library item's PNG thumbnail, rendered on its own |
 | `native/formdesign-core/src/web.rs` | `web` and `web.asset`: the document as structured content for the engine's website export |
-| `native/formdesign-engine/src/view.rs`, `input.rs`, `overlays.rs`, `tools/` | `layout`, `tiles`, `page.png`, `overlays`, `pointer`, `key`, `text`, `cursor`, `tool` and `tools`, answered by formdesign-engine |
+| `native/formdesign-engine/src/view.rs`, `input.rs`, `overlays.rs`, `native/formdesign-engine/src/tools/` | `layout`, `tiles`, `page.png`, `overlays`, `pointer`, `key`, `text`, `cursor`, `tool` and `tools`, answered by formdesign-engine |
 
 ## The wire format
 
