@@ -2,6 +2,14 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.98.1 · 2026-12-17
+
+Fixed
+
+- Dragging and typing on a full document feel quicker. Each drag step or keystroke used to make every panel that follows the document list refresh, and the Workflow panel ask the engine for its whole overview, so those requests queued in front of the canvas updates. On a 16-page test document with about 700 objects (CPU slowed 4x), a dragged object now updates 28 or 29 times instead of 23 to 25 during the same drag, and typed text reaches the page in a median 291 to 367 ms instead of 418 to 488 ms.
+- The rulers no longer make the browser recalculate styles on every mouse move.
+- Vite 8.3.8 for building the window, so the dependency audit passes again (GHSA-p4f5-76q4-ffq7).
+
 ## 0.98.0 · 2026-12-15
 
 Added
