@@ -44,6 +44,8 @@ class Rulers {
   private queued = false;
   private mouse: [number, number] | null = null;
   private drag: 'h' | 'v' | null = null;
+  private theme = '';
+  private readonly colors = new Map<string, string>();
 
   constructor(private readonly ws: Workspace) {
     const stage = ws.viewport.stage;
@@ -93,8 +95,16 @@ class Rulers {
   }
 
   private color(token: string): string {
-    this.probe.style.color = `var(${token})`;
-    return getComputedStyle(this.probe).color;
+    const root = document.documentElement;
+    const theme = `${root.getAttribute('style') ?? ''}|${root.className}|${root.hasAttribute('data-oled')}|${document.body.className}|${this.ws.viewport.stage.className}`;
+    if (theme !== this.theme) { this.theme = theme; this.colors.clear(); }
+    let c = this.colors.get(token);
+    if (c === undefined) {
+      this.probe.style.color = `var(${token})`;
+      c = getComputedStyle(this.probe).color;
+      this.colors.set(token, c);
+    }
+    return c;
   }
 
   private slot(): Slot | null {

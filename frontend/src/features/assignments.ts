@@ -335,7 +335,12 @@ export function installAssignments(ws: Workspace): void {
   editor.on('ready', () => { lock ??= new LockLayer(ws, store); ws.setControl('role', chip, 90); void store.refresh(); });
   editor.on('tool', applyRole);
   editor.on('docs', () => void store.refresh());
-  editor.on('change', (e: { docChanged?: boolean } | undefined) => { if (e?.docChanged) void store.refresh(); });
+  let changeTimer = 0;
+  editor.on('change', (e: { docChanged?: boolean } | undefined) => {
+    if (!e?.docChanged) return;
+    window.clearTimeout(changeTimer);
+    changeTimer = window.setTimeout(() => void store.refresh(), 250);
+  });
   engine.on('open', () => void store.refresh());
   engine.on('workflow', () => void store.refresh());
   window.addEventListener('fd-workspace', (ev) => {
