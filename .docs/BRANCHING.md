@@ -17,7 +17,9 @@ main ──●────────●────────●────
 | `fix/[area]-[slug]` | Bug fix | Branch from `main`, pull request back to `main`. |
 | `docs/[slug]` | README, `.docs/wiki`, `docs/` | Branch from `main`. Self-merge is fine for docs-only changes; say so in the pull request. |
 | `chore/[slug]` | Scripts, CI, dependencies | Branch from `main`, pull request back to `main`. |
-| `experiment/[slug]` | Spikes | Never merged directly; cherry-pick what survives onto a fresh `feat/*` branch. |
+| experiment/SLUG | Spikes | Never merged directly; cherry-pick what survives onto a fresh `feat/*` branch. |
+
+Pull requests merge into `main` with a merge commit, through the owner's `fpush` (which signs the commits, opens the pull request and merges it when CI passes). Never squash and never rebase-merge.
 
 ## Area prefixes
 
@@ -47,8 +49,8 @@ Semver. Patch for fixes and docs, minor for new features or modules, major for m
 ## Releasing
 
 1. Merge the release pull request into `main` with the bump commit last.
-2. Push a compile branch from the bump commit: `git push origin HEAD:compile_v0.7.0`. CI runs on it. FormDesign builds nothing in this repository.
-3. formcompiler (`nodemode-dev/formcompiler`) picks the branch up on its next 8-hourly watch run, or at once when its watch is run by hand. Once CI has passed on that commit, it builds macOS arm64, Linux x64 and Windows x64 bundles, the Intel Mac core, and the `formdesign-core-[triple]` assets into a draft release `formdesign-v0.7.0` on its own release page.
+2. The owner runs `formai-build`, which creates or moves the compile branch `compile_vX.Y.Z` to main's head. Nobody pushes a compile branch by hand. CI runs on it. FormDesign builds nothing in this repository.
+3. formcompiler (nodemode-dev/formcompiler) picks the branch up on its hourly watch run, or at once when `formai-build` starts it. Once CI has passed on that commit, it builds macOS, Linux x64 and Windows x64 bundles, the Intel Mac core, the `formdesign-core-[triple]` assets and the experimental Android APK into a draft release `formdesign-vX.Y.Z` on its own release page.
 4. Review the draft and publish it there. `./formdesign install-core` builds the core from source with cargo; it downloads nothing, so a machine without Rust stops with a message asking for Rust. Compile branches are kept as the record of what was built.
 
 Signing secrets and the updater key live in formcompiler's repository and are described on the wiki's Releasing page.

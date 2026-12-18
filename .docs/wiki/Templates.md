@@ -22,7 +22,7 @@ A template is one JSON file: page setup, a theme and a style kit, parent pages, 
 
 | Path | What lives there |
 | --- | --- |
-| `backend/app/templates/library/[category]/[id].json` | the built-in templates |
+| `backend/app/templates/library/` | the built-in templates, one JSON file each in a folder per category |
 | `backend/app/templates/library/_themes.json` | 18 themes: palettes and font roles |
 | `backend/app/templates/library/_kits.json` | 5 style kits: paragraph and character styles by role |
 | `backend/app/templates/spec.py` | loading, resolving styles, the card the gallery and ranking use, the linter (`problems`) |
@@ -43,7 +43,7 @@ A brand kit is a palette (accent, accent2, ink, paper, dark, light, muted, tint)
 
 1. Load the `formdesign-template-creator` skill (`.claude/skills/formdesign-template-creator/`), which carries the spec, design rules and a checklist.
 2. Write the JSON, then check it with the MCP tool `validate_template`, or with the engine running: `python3 .claude/skills/formdesign-template-creator/scripts/check_template.py path/to/template.json --renders /tmp/r`. It compiles with sample content, reports problems, overset and preflight, and renders pages to look at. Built-ins can also be checked in bulk with `python -m app.templates.check [id ...] --out /tmp/renders` from `backend/` in its venv.
-3. Save it to `~/FormDesign/Templates/` (MCP `save_template`) or, for a built-in, to `backend/app/templates/library/[category]/` and run `./formdesign agents sync` so the harness skill's template list stays in step.
+3. Save it to `~/FormDesign/Templates/` (MCP `save_template`) or, for a built-in, to its category folder under `backend/app/templates/library/` and run `./formdesign agents sync` so the harness skill's template list stays in step.
 
 ## Contract
 

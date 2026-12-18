@@ -11,28 +11,29 @@ The window is a thin client in vanilla TypeScript and Vite. It draws pixels the 
 | `frontend/src/editor/editor.ts` | the Editor: open documents, layout, selection, tool, `wantsText`, `exec`, `batch`, `inspect` |
 | `frontend/src/editor/viewport.ts` | 512 px tiles cached per document and zoom level, damage invalidation, overlays, zoom and pan |
 | `frontend/src/editor/input.ts` | pointer events coalesced to one request in flight, keys routed to shortcuts or the core |
-| `frontend/src/ui/shell.ts`, `ui/workspace.ts` | the Shell: menus from the core's catalogue, the tool rail, document tabs, panels, dialogs, the status bar; the Workspace contract features use |
+| `frontend/src/ui/shell.ts`, `frontend/src/ui/workspace.ts` | the Shell: menus from the core's catalogue, the tool rail, document tabs, panels, dialogs, the status bar; the Workspace contract features use |
 | `frontend/src/ui/panel-group.ts`, `dom.ts`, `menu.ts`, `dialogs.ts`, `themes.ts`, `icons.ts` | family controls vendored from formvis |
-| `frontend/src/features/` | every panel, dialog and view, one module each, listed in `features/index.ts` |
+| `frontend/src/features/` | every panel, dialog and view, one module each, listed in `frontend/src/features/index.ts` |
+| `frontend/src/features/android.ts` | Android only: the form factor, File > Save a Copy to This Device and Send a Copy over the app's bridge, and the Termux agents and Ollama dock tabs ([[Android]]) |
 | `frontend/src/styles/` | tokens, family sheets, and one sheet per feature |
 
 ## Features
 
 | Module | Adds |
 | --- | --- |
-| `make.ts`, `make/` | the Make panel, Slots, the template gallery, brand kits |
-| `properties.ts`, `properties/` | Properties, Character, Paragraph, Swatches, the Styles tab (paragraph, character, object), the control bar |
-| `pages.ts`, `pages/` | Pages, Layers, Links |
-| `document.ts`, `document/` | New Document, Document Setup, Export, Package, Preferences, Preflight, Info |
+| `make.ts`, `frontend/src/features/make/` | the Make panel, Slots, the template gallery, brand kits |
+| `properties.ts`, `frontend/src/features/properties/` | Properties, Character, Paragraph, Swatches, the Styles tab (paragraph, character, object), the control bar |
+| `pages.ts`, `frontend/src/features/pages/` | Pages, Layers, Links |
+| `document.ts`, `frontend/src/features/document/` | New Document, Document Setup, Export, Package, Preferences, Preflight, Info, Print |
 | `rulers.ts`, `glyphs.ts`, `tabs.ts`, `table.ts`, `book.ts`, `story.ts` | rulers and guides, Glyphs, Tabs, the Table panel, Books, the Story Editor (style column from `story.paras`, overset line) |
-| `object-styles.ts`, `properties/hub.ts` | the Object view of the Styles tab: apply, New from selection, Options, Redefine, Delete over the core's `objectStyles` |
+| `object-styles.ts`, `frontend/src/features/properties/hub.ts` | the Object view of the Styles tab: apply, New from selection, Options, Redefine, Delete over the core's `objectStyles` |
 | `review.ts` | the Review group: Changes, Notes, Conditions |
 | `separations.ts` | Separations Preview (plates and the ink limit as tile options) and Overprint Preview |
 | `find.ts` | the Find/Change window over the core's `findChange`, saved queries over `/api/find/queries` |
 | `spelling.ts` | Check Spelling, Dynamic Spelling (`spellMarks` drawn by the viewport) and the document dictionary |
 | `pathtype.ts` | Type on a Path Options |
 | `floating.ts` | drag and remembered position for floating windows |
-| `document/preflight.ts` | the Preflight panel, its profiles and the Define dialog |
+| `frontend/src/features/document/preflight.ts` | the Preflight panel, its profiles and the Define dialog |
 | `interactive.ts` | the Interactive group: Object States, Buttons and Forms (with media options), Page Transitions |
 | `xml.ts` | the XML group: Structure (validate, import, export) and Tags (tagging, style mapping, DTD) |
 | `library.ts` | the Library panel over `/api/libraries`: thumbnails, Add, Place, drag onto the page |
@@ -42,7 +43,7 @@ The window is a thin client in vanilla TypeScript and Vite. It draws pixels the 
 | `dictionaries.ts` | Edit > Language Dictionaries over `/api/dictionaries` |
 | `drawmode.ts` | the status-bar chip for Draw Behind and Inside and isolation mode, from the engine's tool state |
 | `artboards.ts` | File > Export Artboards as PNG and as PDF; the viewport draws artboard outlines, the active artboard's handles and mesh grids on the highlight canvas from the overlays |
-| `../ui/dock.ts` | the two panel columns: group order and column, hidden groups, heights, the dock's width, new groups from dropped tabs |
+| `frontend/src/ui/dock.ts` | the two panel columns: group order and column, hidden groups, heights, the dock's width, new groups from dropped tabs |
 
 ## How a feature plugs in
 
@@ -62,7 +63,7 @@ These are binding; every UI change is checked against them under 4x CPU and netw
 ## Contract
 
 - No layout logic in the window. If a feature needs to know where something is, it asks the core (`inspect`, `layout`, `overlays`, `slots`).
-- New UI is a feature module registered in `features/index.ts`; the Shell is only edited for things every feature needs.
+- New UI is a feature module registered in `frontend/src/features/index.ts`; the Shell is only edited for things every feature needs.
 - A panel queries the core only while it is shown (`onShow`) and debounces on `selection` and `change` events.
 - Vite stays on 5196 with `host: false`; the window never reaches the network except the engine.
 - Read `frontend/HASHOUT_LOG.md` before editing.

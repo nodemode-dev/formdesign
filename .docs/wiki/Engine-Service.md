@@ -11,11 +11,11 @@ The engine is a FastAPI application on 127.0.0.1:8196. It supervises the layout 
 | `backend/app/engine/core.py` | the formdesign-core child process: calls, binary replies, change events, restart |
 | `backend/app/engine/documents.py` | `.fdes` packages: new, open, save, export, recent files, autosave, adopting a made layout |
 | `backend/app/intake/` | files and a brief into one content pack: `markdown.py`, `office.py`, `images.py`, `blocks.py`, `brief.py`, `pack.py`, `store.py` |
-| `backend/app/templates/` | the template spec (`spec.py`), its compiler to core commands (`compile.py`), the registry, brand kits, the checker, the 71-file `library/` |
+| `backend/app/templates/` | the template spec (`spec.py`), its compiler to core commands (`compile.py`), the registry, brand kits, the checker, the 71-file library in `backend/app/templates/library/` |
 | `backend/app/autolayout/` | the Make pass: `content.py`, `rank.py`, `make.py`, `fill.py`, `slots.py`, `tagged.py` |
 | `backend/app/services/pdfread.py` | a PDF's pages, text with boxes, search, outline, structure and images (pypdfium2), for intake and the MCP PDF tools |
 | `backend/app/services/books.py` | `.fdbook` books over the core's book commands |
-| `backend/app/services/website.py` | website export over the core's `web` method: roles from slots and style names, the split into web pages, XY cuts for rows and columns, figures, stats, the edition, embedded fonts with licences, sitemap and feed; published sites in `Published/` |
+| `backend/app/services/website.py` | website export over the core's `web` method: roles from slots and style names, the split into web pages, XY cuts for rows and columns, figures, stats, the edition, embedded fonts with licences, sitemap and feed; published sites in the data folder's Published folder |
 | `backend/app/routers/` | the HTTP surface, one module per area, and `mcp.py` |
 | `backend/app/cli.py` | `./formdesign make`, `intake`, `export`, `templates`, `check-template` |
 | `backend/formdesign_engine.py` | the PyInstaller entry for the desktop app |
@@ -31,19 +31,19 @@ The engine is a FastAPI application on 127.0.0.1:8196. It supervises the layout 
 | Templates and brands | `GET /api/templates`, `/api/templates/rank`, `/api/templates/{id}`, its `thumb.png`; `POST /api/templates/{id}/new`, `/api/templates/validate`, `/api/templates`; `GET` and `POST /api/brands` |
 | Make and slots | `POST /api/make`, `/api/make/quick`, `/api/make/preview`; `GET` and `POST /api/slots` |
 | Books | `GET /api/books`, `/api/books/info`, `/api/books/export.pdf`; `POST /api/books`, `/api/books/edit`, `/api/books/paginate`, `/api/books/sync` |
-| Find/Change queries | `GET`, `POST` and `DELETE /api/find/queries` (twelve built in, the rest one file each in `Queries/`) |
-| Preflight profiles | `GET`, `POST` and `DELETE /api/preflight/profiles` (five built in, the rest one file each in `Preflight/`) |
-| Libraries | `GET`, `POST` and `DELETE /api/libraries`; `GET`, `POST`, `PATCH` and `DELETE /api/libraries/items`; `POST /api/libraries/place` (one `.fdlib` file each in `Libraries/` or `FORMDESIGN_LIBRARIES_DIR`) |
-| Workspaces and shortcut sets | `GET`, `POST` and `DELETE /api/prefs/workspaces` and `/api/prefs/shortcuts` (one JSON file each in `Workspaces/` and `Shortcuts/`; built-in names reserved) |
-| ICC profiles | `POST /api/prefs/profiles {path}` loads a profile into the core and keeps it in `Profiles/`; every profile there loads when the engine starts |
-| Language dictionaries | `GET /api/dictionaries`; `POST /api/dictionaries/install {code}` (from the LibreOffice dictionaries repository), `POST /api/dictionaries/add {code, aff, dic}`; `DELETE /api/dictionaries?code=` (UTF-8 copies in `Dictionaries/`) |
+| Find/Change queries | `GET`, `POST` and `DELETE /api/find/queries` (twelve built in, the rest one file each in the data folder's Queries folder) |
+| Preflight profiles | `GET`, `POST` and `DELETE /api/preflight/profiles` (five built in, the rest one file each in the Preflight folder) |
+| Libraries | `GET`, `POST` and `DELETE /api/libraries`; `GET`, `POST`, `PATCH` and `DELETE /api/libraries/items`; `POST /api/libraries/place` (one `.fdlib` file each in the Libraries folder or `FORMDESIGN_LIBRARIES_DIR`) |
+| Workspaces and shortcut sets | `GET`, `POST` and `DELETE /api/prefs/workspaces` and `/api/prefs/shortcuts` (one JSON file each in the Workspaces and Shortcuts folders; built-in names reserved) |
+| ICC profiles | `POST /api/prefs/profiles {path}` loads a profile into the core and keeps it in the Profiles folder; every profile there loads when the engine starts |
+| Language dictionaries | `GET /api/dictionaries`; `POST /api/dictionaries/install {code}` (from the LibreOffice dictionaries repository), `POST /api/dictionaries/add {code, aff, dic}`; `DELETE /api/dictionaries?code=` (UTF-8 copies in the Dictionaries folder) |
 | Websites | `POST /api/documents/export {format: "web"}` (a .zip, or a folder with `path`); `GET /api/website/published` (with the active document's `active` slug), `POST /api/website/publish {options, slug?}`, `/api/website/unpublish {slug}`, `GET /api/website/zip/{slug}`; the sites themselves at `GET /sites/{slug}/...` (outside `/api`, a 404 page for anything missing) |
 | Opening things | `POST /api/system/open {url}` (http and https only) or `{path}` (folders inside the data folder only) in the system's browser or file manager |
 | MCP | `POST /mcp` (streamable HTTP, stateless JSON), `GET /api/mcp/status` |
 
 ## How documents are kept
 
-The core holds the document; the engine holds a `DocMeta` per document (template, brand, brief, content pack, slots, path). Saving writes a `.fdes` package (see [[Project-Format]]); `file.new`, `file.open`, `file.save` and `file.saveAs` sent as core commands are routed through the documents service so the metadata stays in step. Every 60 seconds, if any document has unsaved changes, the core's `file.recovery.save` writes recovery copies to `.cache/recovery/` in the data folder.
+The core holds the document; the engine holds a `DocMeta` per document (template, brand, brief, content pack, slots, path). Saving writes a `.fdes` package (see [[Project-Format]]); `file.new`, `file.open`, `file.save` and `file.saveAs` sent as core commands are routed through the documents service so the metadata stays in step. Every 60 seconds, if any document has unsaved changes, the core's `file.recovery.save` writes recovery copies to .cache/recovery in the data folder. Since v0.96.0 autosave also saves every open document that has a file and unsaved changes to that file (every 2 minutes by default, Preferences > General > Autosave), and keeps the last 30 autosaves in the document's Version History apart from named versions. On Android the engine runs inside the app through Chaquopy and its data folder is the app's private storage ([[Android]]).
 
 ## Contract
 
