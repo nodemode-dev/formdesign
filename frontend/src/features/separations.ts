@@ -41,6 +41,12 @@ export class SeparationsPanel {
     lim.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.apply(); });
     q<HTMLInputElement>(this.root, '.fsp-over').addEventListener('change', (e) => { ws.viewport.opts.overprint = (e.target as HTMLInputElement).checked; ws.viewport.invalidateAll(); });
     editor.on('docs', () => void this.loadInks());
+    let inkTimer = 0;
+    editor.on('change', (e: { docChanged?: boolean } | undefined) => {
+      if (!e?.docChanged) return;
+      window.clearTimeout(inkTimer);
+      inkTimer = window.setTimeout(() => void this.loadInks(), 400);
+    });
     this.render();
   }
 

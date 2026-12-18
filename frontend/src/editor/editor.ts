@@ -125,11 +125,11 @@ export class Editor {
       const m = this.docMeta.get(d.uid);
       return { ...d, title: m?.title ?? d.title, path: m?.path ?? d.path, template: m?.template ?? null };
     });
-    const docsKey = JSON.stringify([docs, st.active]);
+    const docsKey = JSON.stringify([docs.map((d) => ({ ...d, revision: undefined })), st.active]);
     const switched = st.active !== this.active || docs[st.active ?? -1]?.uid !== this.doc?.uid;
+    this.docs = docs;
+    this.active = st.active ?? null;
     if (docsKey !== this.docsKey) {
-      this.docs = docs;
-      this.active = st.active ?? null;
       this.docsKey = docsKey;
       this.emit('docs');
     }
