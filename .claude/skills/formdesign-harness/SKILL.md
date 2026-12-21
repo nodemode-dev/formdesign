@@ -43,7 +43,7 @@ Paths inside a SUB-SKILL.md resolve against that specialist's folder; `reference
 
 ## Where the tools are
 
-- Desktop: `./formdesign mcp`, or the installed app's engine (`formdesign-engine mcp`), over stdio; FormDesign must be running for more than `ping`.
+- Desktop: `./formdesign run mcp`, or the installed app's engine (`formdesign-engine run mcp`), over stdio; `--check` after either prints one line with its version and how many tools it lists. The lists answer with FormDesign closed; a tool call opens it.
 - Inside FormDesign: the Assistant (Preferences, AI: OpenCode, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or your own provider) calls the same tools, as do the OpenCode, Codex, Grok Build and other tabs of the agent dock.
 - Android: the stdio bridge is desktop only. Agents run in Termux (the dock's Termux agents tab), and other Form apps signed with the same key reach the engine's `/mcp` through its engine provider.
 

@@ -17,7 +17,13 @@ data=(--add-data "$FORMDESIGN_ROOT/frontend/dist${sep}frontend_dist" --add-data 
 window=()
 [ "$(fd_os)" = windows ] && [ "${FORMDESIGN_ENGINE_WINDOWED:-1}" != 0 ] && window=(--noconsole)
 rm -rf build/pyinstaller dist-engine
-pyinstaller --noconfirm --clean --onefile --name formdesign-engine ${window[@]+"${window[@]}"} \
+layout=(--onefile)
+made="dist-engine/formdesign-engine${ext}"
+if [ "$(fd_os)" = windows ]; then
+  layout=(--onedir --contents-directory formdesign-engine-files)
+  made="dist-engine/formdesign-engine/formdesign-engine${ext}"
+fi
+pyinstaller --noconfirm --clean "${layout[@]}" --name formdesign-engine ${window[@]+"${window[@]}"} \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
   "${data[@]}" \
   --collect-submodules app --collect-submodules uvicorn --collect-submodules keyring \
@@ -25,7 +31,11 @@ pyinstaller --noconfirm --clean --onefile --name formdesign-engine ${window[@]+"
   "$FORMDESIGN_ROOT/backend/formdesign_engine.py"
 mkdir -p "$FORMDESIGN_ROOT/src-tauri/binaries"
 out="$FORMDESIGN_ROOT/src-tauri/binaries/formdesign-engine-${triple}${ext}"
-cp "dist-engine/formdesign-engine${ext}" "$out"
+"$made" --selfcheck
+cp "$made" "$out"
+if [ "$(fd_os)" = windows ]; then
+  rm -rf "$FORMDESIGN_ROOT/src-tauri/binaries/formdesign-engine-files"
+  cp -R dist-engine/formdesign-engine/formdesign-engine-files "$FORMDESIGN_ROOT/src-tauri/binaries/formdesign-engine-files"
+fi
 cp "$core" "$FORMDESIGN_ROOT/src-tauri/binaries/formdesign-core-${triple}${ext}"
-"$out" --selfcheck
 fd_say "sidecars ready: $out and formdesign-core-${triple}${ext}"

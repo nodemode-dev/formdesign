@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/formdesign-engine-files": "formdesign-engine-files"
+    }
+  }
+}

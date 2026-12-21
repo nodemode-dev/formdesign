@@ -29,6 +29,8 @@ if /i "%CMD%"=="tools" ( call setup\cli.bat %* & goto :eof )
 if /i "%CMD%"=="actions" ( call setup\cli.bat %* & goto :eof )
 if /i "%CMD%"=="tool" ( call setup\cli.bat %* & goto :eof )
 if /i "%CMD%"=="cli" ( call setup\cli.bat %* & goto :eof )
+if /i "%CMD% %ARG%"=="run mcp" ( if /i "%~3"=="--check" ( goto :mcpcheck ) else ( python setup\mcp_stdio.py %3 & goto :eof ) )
+if /i "%CMD% %ARG%"=="mcp --check" goto :mcpcheck
 if /i "%CMD%"=="mcp" ( python setup\mcp_stdio.py %2 & goto :eof )
 if /i "%CMD%"=="mcpb" (
   if /i not "%ARG%"=="build" ( python setup\mcpb.py --check ) else if "%~3"=="" ( python setup\mcpb.py --build . ) else ( python setup\mcpb.py --build "%~3" )
@@ -47,9 +49,14 @@ if /i "%CMD%"=="help" ( call :usage & exit /b 0 )
 echo [formdesign] unknown command: %CMD%
 call :usage
 exit /b 2
+:mcpcheck
+set "PY=python"
+if exist backend\venv\Scripts\python.exe set "PY=backend\venv\Scripts\python.exe"
+"%PY%" backend\formdesign_engine.py run mcp --check
+exit /b %errorlevel%
 :usage
 echo formdesign.bat [command]
 echo   boot ^| install [--lite] ^| install-core ^| install-fonts ^| install-desktop ^| backend ^| frontend
-echo   build ^| serve ^| freeze ^| desktop dev ^| desktop build ^| make ^| export ^| templates ^| cmd ^| commands ^| actions ^| tools ^| tool ^| mcp [--attach] ^| mcpb check^|build DIR ^| claude ^| agents ^| build-app
+echo   build ^| serve ^| freeze ^| desktop dev ^| desktop build ^| make ^| export ^| templates ^| cmd ^| commands ^| actions ^| tools ^| tool ^| run mcp [--attach] [--check] ^| mcp ^| mcpb check^|build DIR ^| claude ^| agents ^| build-app
 echo   doctor ^| counts ^| clean [--all] ^| help
 exit /b 0

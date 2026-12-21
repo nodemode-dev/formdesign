@@ -99,7 +99,8 @@ The window, the CLI and the MCP server drive the same engine, and the MCP server
 ./formdesign templates                       # list the 71 templates
 ./formdesign tool preview '{"page": 1}'      # call any MCP tool from a shell
 ./formdesign cli list                        # the shared command catalogue; run any command by id
-./formdesign mcp                             # MCP server on stdio for Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build
+./formdesign run mcp                         # MCP server on stdio for Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build
+./formdesign run mcp --check                 # one line: the server's version and how many tools it lists
 ./formdesign mcpb build .                    # the same server as a Claude Desktop extension (.mcpb)
 ```
 
