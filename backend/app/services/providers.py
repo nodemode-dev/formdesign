@@ -30,6 +30,7 @@ OPENCODE_MESSAGES = "https://opencode.ai/inference/anthropic/v1/messages"
 SECRETS_FILE = "provider-keys.sealed"
 KEY_FILE = "provider-keys.key"
 WRAPPED_FILE = "provider-keys.wrapped"
+INDEX_FILE = "keys.json"
 SEAL_TAG = b"fdg1"
 NONCE = 12
 
@@ -57,6 +58,10 @@ PRESETS = (
 
 class ProviderError(RuntimeError):
     pass
+
+
+_known: dict[tuple[str, str], str] = {}
+_asked: set[tuple[str, str]] = set()
 
 
 def on_android() -> bool:
@@ -276,14 +281,41 @@ def key_set(pid: str, key: str) -> str:
     if ring is not None:
         try:
             ring.set_password(KEYCHAIN_SERVICE, key_ref(pid), key)
-            return "keychain"
+            if ring.get_password(KEYCHAIN_SERVICE, key_ref(pid)) == key:
+                sealed = _sealed()
+                if sealed.pop(pid, None) is not None:
+                    _seal_keys(sealed)
+                _note(pid, key, "keychain")
+                return "keychain"
         except Exception:
             pass
     _seal_keys({**_sealed(), pid: key})
+    _note(pid, key, "file")
     return "file"
 
 
+def _index() -> dict:
+    try:
+        found = json.loads((config.DATA_DIR / INDEX_FILE).read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _note(pid: str, key: str | None, where: str | None) -> None:
+    slot = (str(config.DATA_DIR), pid)
+    _asked.add(slot)
+    _known.pop(slot, None)
+    if key:
+        _known[slot] = key
+    entry = {"present": bool(key), "last4": key[-4:] if key and len(key) >= 8 else None, "kept": where}
+    known = _index()
+    if known.get(pid) != entry:
+        _private_write(config.DATA_DIR / INDEX_FILE, json.dumps({**known, pid: entry}).encode())
+
+
 def key_clear(pid: str) -> None:
+    _note(pid, None, None)
     sealed = _sealed()
     if pid in sealed:
         sealed.pop(pid)
@@ -310,12 +342,20 @@ def kept(pid: str) -> tuple[str | None, str | None]:
 
 
 def key(pid: str) -> str | None:
-    return kept(pid)[0]
+    value = _known.get((str(config.DATA_DIR), pid))
+    if value:
+        return value
+    found, where = kept(pid)
+    _note(pid, found, where)
+    return found
 
 
 def key_view(pid: str) -> dict:
-    found, where = kept(pid)
-    return {"present": bool(found), "last4": found[-4:] if found and len(found) >= 8 else None, "kept": where}
+    known = _index().get(pid)
+    if not isinstance(known, dict) or (known.get("present") is not True and (str(config.DATA_DIR), pid) not in _asked):
+        _note(pid, *kept(pid))
+        known = _index().get(pid) or {}
+    return {"present": known.get("present") is True, "last4": known.get("last4"), "kept": known.get("kept")}
 
 
 def headers(p: dict, path: str = "") -> dict:
