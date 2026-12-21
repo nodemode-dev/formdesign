@@ -1,6 +1,8 @@
 import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockAppTab, DockKind, DockChannel, DockLegacy, DockOpen, DockOwnChat, DockProgram, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
 import { engine } from './engine/client';
 import { keyHeaders, streamTicket } from './engine/window-key';
+import { dockTourDue, setDockTourSeen } from './dock-tour';
+import { anyDialogOpen } from './ui/dialogs';
 
 export const DOCK_KEY = 'formdesign.agentDock';
 export const DOCK_OLD_HEIGHT = 'formdesign.dock.height';
@@ -179,6 +181,7 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
       consentChanged: 'The saved agent permission was changed outside FormDesign, so it is back to Ask.',
       consentAlwaysAll: 'Always allow this tool, for any outside agent, until FormDesign restarts',
       grok: 'Grok Build',
+      tourClose: 'Skip',
       tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
       tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
       tourAskBody: 'If another AI program on this computer wants to change your document, or use files outside the folders agents may use, FormDesign asks you first in a box in the middle of the window, with everything the program sent. Choose Deny, Allow once or Always allow (that tool, until FormDesign restarts). Overwriting files, publishing and commands that cannot be undone are asked every time. You can block an agent under Agent Connect in the menu here.',
@@ -192,6 +195,11 @@ export function formdesignDock(deps: DockDeps): DockAdapter<OwnKind> {
     passKey: () => false,
     isDockChord: (e) => e.target instanceof Element && e.target.closest('.ft-dock') !== null && deps.isChord(e),
     chordLabel: deps.chordLabel,
+    firstRun: () => {
+      if (anyDialogOpen() || !dockTourDue()) return false;
+      setDockTourSeen(true);
+      return true;
+    },
     tabs: () => ({ builtin: android ? [] : DOCK_TABS, own: deps.own() }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-select', note: 'cv-note' },
     t: (_key, english) => english,

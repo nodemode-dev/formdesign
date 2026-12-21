@@ -43,6 +43,7 @@
 .cv-list-empty { padding: var(--space-4); color: var(--text-muted); font-size: var(--fs-11); text-align: center; }
 .cv-list-empty[hidden] { display: none; }
 .nm-theme-grid { display: grid; grid-template-columns: repeat(7, 28px); gap: var(--space-2); }
+.nm-theme-more { grid-column: 1 / -1; margin-top: var(--space-1); color: var(--text-muted); font-size: var(--fs-11); }
 .nm-theme-swatch { width: 28px; height: 28px; padding: 0; border: 2px solid transparent; border-radius: var(--radius); cursor: pointer; }
 .cv-panel-section { display: grid; gap: var(--space-3); }
 .cv-panel-section[hidden] { display: none; }
@@ -83,6 +84,14 @@
 .cv-prefs-fold:hover { color: var(--text-primary); background: var(--bg-hover); }
 .cv-prefs-fold .icon { transition: rotate 180ms ease; }
 .cv-prefs-dlg.is-rail-collapsed .cv-prefs-fold .icon { rotate: 180deg; }
+@media (max-width: 900px) {
+  .cv-dialog.cv-prefs-dlg { width: calc(100vw - 140px); margin-left: 100px; }
+  .cv-prefs-dlg .cv-prefs-rail { width: 76px; }
+  .cv-prefs-dlg .cv-prefs-nav { align-items: center; }
+  .cv-prefs-dlg .cv-prefs-tablabel { display: none; }
+  .cv-prefs-dlg .cv-prefs-railtab { justify-content: center; width: 44px; height: 44px; padding: 0; }
+  .cv-prefs-dlg .cv-prefs-fold { display: none; }
+}
 .cv-prefs-wire { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: var(--z-base); }
 .cv-prefs-wire path { fill: none; stroke-linecap: round; }
 .cv-prefs-wire-shade { stroke: var(--shadow-ink); stroke-opacity: 0.45; stroke-width: 6px; transform: translateY(3px); }

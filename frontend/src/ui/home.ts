@@ -21,11 +21,14 @@ const TILES: HomeTile[] = [
 const FORMATS = ['FDES', 'IDML', 'PDF', 'MD', 'DOCX', 'HTML', 'TXT', 'CSV', 'PNG', 'JPEG'];
 const NAV_KEY = 'formdesign.homeNav';
 const HIDDEN_KEY = 'formdesign.homeNavHidden';
+const NAV_MIN = 180, NAV_MAX = 420, NAV_DEFAULT = 232;
 
 export interface HomeDeps {
   run: (command: string, params?: Record<string, unknown>) => void;
   recent: () => RecentItem[];
   openRecent: (path: string) => void;
+  openDocs: () => Array<{ id: string; name: string }>;
+  openDoc: (id: string) => void;
 }
 
 export class HomeScreen {
@@ -44,17 +47,18 @@ export class HomeScreen {
     const pages = `${page('start', 'canvasGrid', 'Start', false)}${page('recent', 'history', 'Recent')}${page('templates', 'newFile', 'Templates')}`;
     const tiles = (counts: boolean): string => TILES.map((t) => `<button class="cv-home-tile" type="button" data-category="${t.category}" title="${t.title}">${icon(t.icon, 28)}<span class="cv-home-tile-label">${t.label}</span><span class="cv-home-tile-line">${t.note}</span>${counts ? `<span class="cv-home-tile-count" data-cat="${t.category}"></span>` : ''}</button>`).join('');
     this.root.innerHTML = `<nav class="cv-home-nav" aria-label="Home">
-      <div class="cv-home-brand">${brandMark(26)}<span class="cv-home-brand-text">formdesign <span translate="no">by nodemode.ai</span></span></div>
+      <div class="cv-home-brand">${brandMark(26)}<span class="cv-home-brand-text" translate="no"><b>formdesign</b><span>by nodemode.ai</span></span></div>
       ${pages}
+      <div class="cv-home-open" hidden><div class="cv-home-nav-sep"></div><div class="cv-home-nav-title">Open documents</div><div class="cv-home-open-list"></div></div>
       <div class="cv-home-nav-sep"></div>
       <div class="cv-home-nav-title">Create</div>
       ${run('ui.make', 'makeLayout', 'Make a layout…')}${run('ui.templates', 'newFile', 'New from template…')}${run('ui.open', 'folderOpen', 'Open…')}
       <div class="cv-home-nav-sep"></div>
       <div class="cv-home-nav-title">Agents</div>
       ${run('ui.terminal.claude', 'agent', 'Claude Code')}${run('ui.claude', 'agentChat', 'Ask Claude', 'Describe what you want and Claude lays it out')}${run('ui.terminal.toggle', 'terminal', 'Terminal')}
-      <div class="cv-home-nav-foot"><button class="cv-home-nav-item" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to document</span></button>${run('ui.prefs', 'settings', 'Preferences')}${run('ui.shortcuts', 'info', 'Help')}</div>
+      <div class="cv-home-nav-foot"><button class="cv-home-nav-item" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to document</span></button>${run('ui.shortcuts', 'info', 'Help')}<button class="cv-home-nav-item" type="button" data-run="ui.prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button></div>
     </nav>
-    <div class="cv-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
+    <div class="cv-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420" aria-valuenow="232" title="Drag to resize, double-click to reset"></div>
     <button class="cv-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
     <button class="cv-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
     <div class="cv-home-main">
@@ -72,8 +76,8 @@ export class HomeScreen {
             <button class="cv-home-action is-ghost" type="button" data-run="ui.templates">${icon('newFile', 16)}<span class="cv-home-label">New from template…</span></button>
           </div>
         </div>
-        <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Demos</h2><span class="cv-home-note">Each opens as a new document. Nothing of yours is changed.</span></div><div class="cv-home-demos">${DEMOS.map((m) => `<button class="cv-home-demo" type="button" data-run="${m.command}" data-demo="${m.id}" aria-busy="false"><span class="cv-home-demo-pic"><img data-src="${demoCover(m)}" alt="" width="320" height="180" decoding="async" draggable="false"></span><span class="cv-home-demo-title">${m.title}</span><span>${m.description}</span></button>`).join('')}</div></section>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Recent</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="recent">See all</button></div><div class="cv-home-files" data-files="start"></div><p class="cv-home-empty" data-empty="start">Documents you open appear here.</p></section>
+        <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Demos</h2><span class="cv-home-note">Each opens as a new document. Nothing of yours is changed.</span></div><div class="cv-home-demos">${DEMOS.map((m) => `<button class="cv-home-demo" type="button" data-run="${m.command}" data-demo="${m.id}" aria-busy="false"><span class="cv-home-demo-pic"><img data-src="${demoCover(m)}" alt="" width="320" height="180" decoding="async" draggable="false"></span><span class="cv-home-demo-title">${m.title}</span><span>${m.description}</span></button>`).join('')}</div></section>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Start with</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="templates">See all</button></div><div class="cv-home-tiles">${tiles(false)}</div></section>
       </div>
       <div class="cv-home-page" data-page="recent" hidden><div class="cv-home-head"><div><h1 class="cv-home-title">Recent</h1><p class="cv-home-sub">Documents you opened or saved, newest first.</p></div></div><div class="cv-home-files" data-files="recent"></div><p class="cv-home-empty" data-empty="recent">Documents you open appear here.</p></div>
@@ -88,6 +92,8 @@ export class HomeScreen {
       if (cmd) { this.d.run(cmd); return; }
       const cat = (t.closest('[data-category]') as HTMLElement | null)?.dataset.category;
       if (cat) { this.d.run('ui.templates', { category: cat }); return; }
+      const open = (t.closest('[data-open-id]') as HTMLElement | null)?.dataset.openId;
+      if (open) { this.d.openDoc(open); this.forced = false; this.sync(this.docs); return; }
       const path = (t.closest('[data-path]') as HTMLElement | null)?.dataset.path;
       if (path) this.d.openRecent(path);
     });
@@ -109,6 +115,7 @@ export class HomeScreen {
   sync(docs: number): void {
     if (docs > this.docs) this.forced = false;
     this.docs = docs;
+    this.openList();
     const on = this.forced || docs === 0;
     if (on && this.root.hidden) this.paint();
     if (on) { this.fill(); this.templates(); }
@@ -167,9 +174,39 @@ export class HomeScreen {
     }, () => { this.tplAsked = false; });
   }
 
+  private openList(): void {
+    const box = this.root.querySelector('.cv-home-open') as HTMLElement, open = this.d.openDocs();
+    patchList(this.root.querySelector('.cv-home-open-list') as HTMLElement, open, {
+      key: (p) => p.id,
+      create: (p) => {
+        const row = el<HTMLButtonElement>(`<button class="cv-home-nav-item" type="button">${icon('fileImage', 16)}<span translate="no" data-no-i18n></span></button>`);
+        row.dataset.openId = p.id;
+        return row;
+      },
+      update: (row, p) => { setText(row.querySelector('span:last-child'), p.name); if (row.title !== p.name) row.title = p.name; },
+    });
+    setHidden(box, !open.length);
+  }
+
   private sidePanel(): void {
     const root = this.root;
     const bar = root.querySelector('.cv-home-resizer') as HTMLElement;
+    const paint = (w: number): void => {
+      const width = Math.round(Math.max(NAV_MIN, Math.min(NAV_MAX, w)));
+      setStyleVar(root, '--fd-home-nav-w', `${width}px`);
+      bar.setAttribute('aria-valuenow', String(width));
+    };
+    const now = (): number => parseFloat(root.style.getPropertyValue('--fd-home-nav-w')) || NAV_DEFAULT;
+    bar.addEventListener('dblclick', () => { paint(NAV_DEFAULT); save(); });
+    bar.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 32 : 8;
+      const to = e.key === 'ArrowRight' ? now() + step : e.key === 'ArrowLeft' ? now() - step : e.key === 'Home' ? NAV_MIN : e.key === 'End' ? NAV_MAX : e.key === 'Enter' ? NAV_DEFAULT : NaN;
+      if (Number.isNaN(to)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      paint(to);
+      save();
+    });
     const save = (): void => {
       try {
         localStorage.setItem(NAV_KEY, root.style.getPropertyValue('--fd-home-nav-w'));
@@ -179,11 +216,12 @@ export class HomeScreen {
     const hide = (on: boolean): void => { setClass(root, 'is-nav-hidden', on); save(); };
     try {
       const w = localStorage.getItem(NAV_KEY);
-      if (w && /^\d+px$/.test(w.trim())) root.style.setProperty('--fd-home-nav-w', w.trim());
+      if (w && /^\d+px$/.test(w.trim())) paint(parseFloat(w));
       if (localStorage.getItem(HIDDEN_KEY) === '1') root.classList.add('is-nav-hidden');
     } catch { void 0; }
-    root.querySelector('.cv-home-nav-hide')?.addEventListener('click', () => hide(true));
-    root.querySelector('.cv-home-nav-show')?.addEventListener('click', () => hide(false));
+    const hideBtn = root.querySelector('.cv-home-nav-hide') as HTMLElement, showBtn = root.querySelector('.cv-home-nav-show') as HTMLElement;
+    hideBtn.addEventListener('click', () => { hide(true); showBtn.focus({ preventScroll: true }); });
+    showBtn.addEventListener('click', () => { hide(false); hideBtn.focus({ preventScroll: true }); });
     bar.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const x0 = e.clientX;
@@ -193,7 +231,7 @@ export class HomeScreen {
         const raw = start + ev.clientX - x0;
         const collapse = raw < 120;
         setClass(root, 'is-nav-hidden', collapse);
-        if (!collapse) setStyleVar(root, '--fd-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);
+        paint(collapse ? start : raw);
       };
       const up = (): void => {
         setClass(bar, 'is-dragging', false);
