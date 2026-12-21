@@ -17,6 +17,7 @@
     "core:window:allow-start-resize-dragging",
     "allow-titlebar-get",
     "allow-titlebar-set",
+    "allow-window-store-set",
     "core:window:allow-set-title",
     "allow-set-window-title",
     "allow-app-ready",
