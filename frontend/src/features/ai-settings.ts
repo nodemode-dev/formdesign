@@ -33,7 +33,7 @@ export class AiPage {
       <p class="cv-note">OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama and LM Studio are ready to use, and Add a provider takes any other that speaks the OpenAI chat API. OpenCode sends each model to the endpoint it answers on. Ollama and LM Studio run on this computer or at any address you give. Alt text needs a model that can read images.</p>
       <label class="fa-row"><span>Provider</span><select class="cv-select fa-provider" aria-label="Provider"></select></label>
       <label class="fa-row fa-namerow" hidden><span>Name</span><input class="cv-input fa-name" type="text" autocomplete="off" spellcheck="false"></label>
-      <label class="fa-row"><span>Model</span><span class="fa-keywrap"><input class="cv-input fa-model" type="text" autocomplete="off" spellcheck="false" list="fa-models"><button class="cv-btn fa-list" type="button">List models</button></span></label>
+      <label class="fa-row"><span>Model</span><span class="fa-keywrap"><input class="cv-input fa-model" type="text" autocomplete="off" spellcheck="false" list="fa-models"><button class="cv-btn fa-ask-models" type="button">List models</button></span></label>
       <datalist id="fa-models"></datalist>
       <label class="fa-row"><span>Base URL</span><input class="cv-input fa-url" type="text" autocomplete="off" spellcheck="false"></label>
       <label class="fa-row"><span>API key</span><span class="fa-keywrap"><input class="cv-input fa-key" type="password" autocomplete="new-password" spellcheck="false"><span class="fa-keystate"></span><button class="cv-btn fa-keyclear" type="button">Remove</button></span></label>
@@ -66,7 +66,7 @@ export class AiPage {
     q(this.root, '.fa-keyclear').addEventListener('click', () => void this.save({ provider: { id: this.shown, clearKey: true } }, true));
     q(this.root, '.fa-ikeyclear').addEventListener('click', () => void this.save({ image: { clearKey: true } }, true));
     q(this.root, '.fa-test').addEventListener('click', () => void this.test());
-    q(this.root, '.fa-list').addEventListener('click', () => void this.models());
+    q(this.root, '.fa-ask-models').addEventListener('click', () => void this.models());
     q(this.root, '.fa-add').addEventListener('click', () => void this.save({ ...this.form(), addCustom: { name: 'My provider' } }, false));
     q(this.root, '.fa-remove').addEventListener('click', () => void this.save({ removeCustom: this.shown }, true));
   }

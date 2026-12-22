@@ -1,7 +1,9 @@
 import type { DockAppTab } from '../dock/adapter';
 import { Dock } from '../dock/dock';
 import { formdesignDock, type ChatView, type OwnKind } from '../dock-adapter';
+import { loadDockTour, setDockTourSeen } from '../dock-tour';
 import { editor } from '../editor/editor';
+import { api } from '../engine/client';
 import { formatKeys } from '../ui/commands';
 import { setClass } from '../ui/dom';
 import type { Workspace } from '../ui/workspace';
@@ -34,6 +36,15 @@ export function documentContext(ws: Workspace): string {
 export function registerChat(make: () => ChatView): void { makeChat = make; }
 
 export async function openChat(): Promise<void> { await dock?.show('chat'); }
+
+export const dockOpen = (): boolean => dock?.isOpen() === true;
+
+export function tourAgain(): boolean {
+  const now = dockOpen();
+  setDockTourSeen(now);
+  if (now) void dock?.guide();
+  return now;
+}
 
 export function installTerminal(ws: Workspace): void {
   const main = ws.root.querySelector<HTMLElement>('.cv-main');
@@ -88,4 +99,8 @@ export function installTerminal(ws: Workspace): void {
     window.dispatchEvent(new CustomEvent('fd-dock', { detail: { open: wasOpen } }));
   };
   d.mount(main);
+  void loadDockTour({
+    read: async () => (await api<{ seen?: unknown }>('/claude/tour')).seen === true,
+    write: (seen) => api('/claude/tour', { json: { seen } }),
+  });
 }

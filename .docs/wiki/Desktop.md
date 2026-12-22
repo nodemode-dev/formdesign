@@ -12,7 +12,9 @@ The desktop app is a Tauri 2 shell around the same engine and window the browser
 | `src-tauri/capabilities/default.json` | core permissions only; the window talks HTTP and WebSocket to its engine |
 | `src-tauri/entitlements.plist` | macOS hardened-runtime entitlements for the frozen Python engine |
 | `src-tauri/icons/` | resizes of the owner's master `assets/formdesign_icon_macos.png`, as are the `assets/formdesign_*.png` icons and the window's favicons; `assets/icon_src/README.txt` gives the derivation (its older generator scripts draw the previous icon and are not run) |
-| `src-tauri/binaries/` | `formdesign-engine-[triple]` and `formdesign-core-[triple]`, written by `./formdesign freeze` (ignored by git) |
+| `src-tauri/binaries/` | `formdesign-engine-[triple]` and `formdesign-core-[triple]`, written by `./formdesign freeze` (ignored by git). On Windows also the folder `formdesign-engine-files`: the engine there is one folder and does not unpack itself at each start |
+| `src-tauri/tauri.windows.conf.json` | merged in on Windows only: ships `formdesign-engine-files` beside the engine |
+| `src-tauri/src/window_store.rs` | keeps the main window's saved settings when the engine starts on another port |
 | `backend/formdesign_engine.py` | the engine's frozen entry and `--selfcheck` |
 | `setup/freeze_backend`, `setup/install_desktop`, `setup/desktop_dev`, `setup/desktop_build` (and their Windows batch twins) | the build scripts |
 | `frontend/public/splash.html` | the splash shown while the engine starts |

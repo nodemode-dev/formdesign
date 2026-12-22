@@ -40,6 +40,20 @@ async def prefs(request: Request):
     return claude_code.status()
 
 
+@router.get("/claude/tour")
+async def tour(request: Request):
+    window_key.require(request)
+    return {"seen": claude_code.tour_seen()}
+
+
+@router.post("/claude/tour")
+async def set_tour(request: Request):
+    _guard(request)
+    seen = (await _body(request)).get("seen") is True
+    claude_code.keep_tour(seen)
+    return {"seen": seen}
+
+
 @router.get("/claude/chat")
 async def chat_state(request: Request):
     window_key.require(request)

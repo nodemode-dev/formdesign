@@ -28,7 +28,7 @@ const SHELL = `<div class="cv-app fd-app">
 <button class="cv-btn fd-make-btn" type="button" data-cmd="make" title="Make a layout from files and a brief">${icon('makeLayout', 14)}<span>Make</span></button>
 <button class="cv-icon-btn" type="button" data-cmd="claude" title="Claude Code (${mod}+Shift+J)" aria-label="Claude Code">${icon('agent', 16)}</button>
 <button class="cv-icon-btn" type="button" data-cmd="terminal" title="Terminal (${mod}+J)" aria-label="Terminal">${icon('terminal', 16)}</button>
-<button class="cv-icon-btn" type="button" data-cmd="settings" title="Preferences">${icon('settings', 16)}</button>
+<button class="cv-icon-btn" type="button" data-cmd="settings" data-prefs-open title="Preferences" aria-label="Preferences" aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}</button>
 </div>
 </header>
 <div class="cv-main">

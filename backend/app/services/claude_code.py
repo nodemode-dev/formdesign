@@ -20,6 +20,7 @@ OTHERWISE = "give its path in Preferences"
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 PREFS = config.DATA_DIR / "claude.json"
+TOUR_FILE = "dock-tour.json"
 OLD_MCP_FILE = config.DATA_DIR / "claude-mcp.json"
 TOKEN_DIR = config.DATA_DIR / "AgentTokens"
 TOKENS: dict[str, Path | None] = {}
@@ -50,6 +51,17 @@ def raw_prefs() -> dict:
     except (OSError, ValueError):
         return {}
     return {k: str(d.get(k) or "").strip() for k in FIELDS} if isinstance(d, dict) else {}
+
+
+def tour_seen() -> bool:
+    try:
+        return json.loads((config.DATA_DIR / TOUR_FILE).read_text(encoding="utf-8")).get("seen") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def keep_tour(seen: bool) -> None:
+    (config.DATA_DIR / TOUR_FILE).write_text(json.dumps({"seen": seen}), encoding="utf-8")
 
 
 def write_bins(values: dict) -> None:

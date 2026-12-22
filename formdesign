@@ -27,7 +27,8 @@ usage: ./formdesign [command] [options]
   actions [--q T]     every action in one list: engine commands, tools, window actions, MCP tools
   tools | tool NAME   list the MCP tools, or call one: ./formdesign tool preview '{"page": 1}'
   cli list|describe|run  the shared command catalogue (engine and window commands): ./formdesign cli run path.offset offset=6
-  mcp [--attach]      FormDesign over MCP's stdio transport, for Claude Desktop and other MCP clients
+  run mcp [--attach]  FormDesign over MCP's stdio transport, for Claude Desktop and other MCP clients (--check: print one line and stop)
+  mcp                 the same as run mcp
   mcpb check|build DIR  validate the Claude Desktop extension manifest, or write formdesign-VERSION.mcpb into DIR
   claude [args]       Claude Code connected to FormDesign's tools (starts the engine when needed)
   build-app [flags]   compile the desktop app in one step (same as ./build_app)
@@ -41,6 +42,12 @@ EOF
 }
 cmd="${1:-boot}"
 [ $# -gt 0 ] && shift
+if [ "$cmd" = run ] && [ "${1:-}" = mcp ]; then cmd=mcp; shift; fi
+if [ "$cmd" = mcp ] && [ "${1:-}" = --check ]; then
+  py=python3
+  [ -x backend/venv/bin/python ] && py=backend/venv/bin/python
+  exec "$py" backend/formdesign_engine.py run mcp --check
+fi
 case "$cmd" in
   boot|dev) exec setup/boot_all "$@" ;;
   install) exec setup/install_all "$@" ;;

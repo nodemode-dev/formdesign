@@ -1,5 +1,7 @@
 import { api } from '../../engine/client';
+import { dockOpen, tourAgain } from '../agent-dock';
 import { AiPage } from '../ai-settings';
+import { prefsFrame, type PrefsFrame } from '../../ui/prefs-frame';
 import { thirdPartyNotices } from '../notices';
 import { confirmAction, Dialog } from '../../ui/dialogs';
 import { el, q, setChecked, setClass, setHidden, setText, setTitle, setValue } from '../../ui/dom';
@@ -65,7 +67,7 @@ export class PreferencesDialog {
   private readonly lines = new Map<string, HTMLElement>();
   private readonly refs = el('<div class="fd-pr-refs"></div>');
   private readonly ai = new AiPage();
-  private readonly done: HTMLButtonElement;
+  private readonly held: PrefsFrame;
 
   constructor() {
     const frame = q<HTMLElement>(this.d.scrim, '.cv-dialog');
@@ -104,14 +106,16 @@ export class PreferencesDialog {
     this.pages.addEventListener('scroll', () => this.queueSpy(), { passive: true });
     new ResizeObserver(() => this.queueWire()).observe(frame);
     window.addEventListener('resize', () => this.queueWire());
-    this.done = this.d.button('Done', 'primary', () => this.d.close());
+    this.d.button('Done', 'primary', () => this.d.close());
+    this.held = prefsFrame({ scrim: this.d.scrim, frame, head: q<HTMLElement>(this.d.scrim, '.cv-dialog-head'), nav: this.nav, spotKey: 'formdesign.prefsSpot', close: () => this.d.close() });
+    this.d.onClose = () => this.held.closed();
     document.addEventListener('nm:ui-settings-changed', () => { if (this.d.isOpen) this.sync(); });
   }
 
   open(page?: Page): void {
     if (page) this.page = page;
     this.sync();
-    this.d.open(this.done);
+    if (!this.d.isOpen) { this.markSection(this.current || 'General'); this.d.open(this.nav.querySelector<HTMLElement>('.is-active')); this.held.opened(); }
     if (page) { this.markSection(SECTION_OF[page]); this.scrollToSection(SECTION_OF[page], 'auto'); }
     else this.markSection(this.current || 'General');
     this.queueWire();
@@ -148,7 +152,7 @@ export class PreferencesDialog {
     if (this.current === name) return;
     this.current = name;
     for (const [n, page] of this.sections) setClass(page, 'is-current', n === name);
-    for (const tab of Array.from(this.nav.children) as HTMLElement[]) { const on = tab.dataset.section === name; setClass(tab, 'is-active', on); tab.setAttribute('aria-selected', String(on)); }
+    for (const tab of Array.from(this.nav.children) as HTMLElement[]) { const on = tab.dataset.section === name; setClass(tab, 'is-active', on); tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1; }
     this.queueWire();
   }
 
@@ -412,6 +416,7 @@ export class PreferencesDialog {
       .catch((e) => { toast((e as Error).message, 'error'); this.agentsOn.checked = !this.agentsOn.checked; }));
     access.appendChild(toggle);
     out.push(this.claudeSection(), access, mcp);
+    if (window.__FORM_PLATFORM__?.os !== 'android') out.push(this.tourGroup());
     const rows: Array<{ id: string; title: string; note: string }> = [
       { id: 'claude', title: 'Claude Code', note: 'Adds FormDesign as an MCP server over stdio.' },
       { id: 'codex', title: 'Codex', note: 'Run in the FormDesign folder: installs the MCP server and the skill.' },
@@ -427,6 +432,17 @@ export class PreferencesDialog {
       out.push(s);
     }
     return out;
+  }
+
+  private tourGroup(): HTMLElement {
+    const g = this.group('Agent dock tour', 'The short tour of the agent dock shows once, the first time you open the dock.');
+    const again = el<HTMLButtonElement>('<button class="cv-btn" type="button">Show agent dock tour again</button>');
+    again.addEventListener('click', () => {
+      if (dockOpen()) this.d.close();
+      if (!tourAgain()) toast('The tour starts the next time you open the agent dock.');
+    });
+    g.appendChild(again);
+    return g;
   }
 
   private claudeSection(): HTMLElement {

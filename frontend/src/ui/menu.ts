@@ -1,6 +1,8 @@
 import { el, q, setClass, setDisabled, setText } from './dom';
 import { icon } from './icons';
-import type { Commands } from './commands';
+import { comboOf, type Commands } from './commands';
+import { anyDialogOpen } from './dialogs';
+import { MenuBarKeys, standaloneKeys } from './menu-keys';
 import { rootZoom } from './ui-scale';
 
 /** A command id, a separator, or a submenu of further items. */
@@ -24,6 +26,7 @@ export class PopupMenu {
   private openSub: PopupMenu | null = null;
   private subTop = 0;
   private floor: number | null = null;
+  private readonly focusBack: (() => void) | null = null;
   onClose: (() => void) | null = null;
 
   constructor(private readonly commands: Commands, private readonly parent: PopupMenu | null = null, standalone = false) {
@@ -36,6 +39,7 @@ export class PopupMenu {
     // A menu opened on its own (the layers' right-click menu) closes on a press anywhere outside it; the menubar's
     // menus are closed by the menubar, which also owns their buttons.
     if (standalone) document.addEventListener('pointerdown', (e) => { if (this.isOpen && !this.contains(e.target as Node)) this.close(); }, true);
+    if (standalone) this.focusBack = standaloneKeys(this);
   }
 
   get isOpen(): boolean { return !this.panel.hidden; }
@@ -53,8 +57,6 @@ export class PopupMenu {
     this.rows = [];
     this.subs = [];
     this.seps = [];
-    // A tick column only where a tick can show, as the target's menus (its Filter menu has none; Window's panels do).
-    this.panel.classList.toggle('has-checks', items.some((i) => typeof i === 'string' && i !== '-' && !!this.commands.get(i)?.checked));
     for (const item of items) {
       if (item === '-') { const s = el('<div class="cv-menu-sep"></div>'); this.seps.push(s); this.list.appendChild(s); continue; }
       if (isSub(item)) {
@@ -77,6 +79,26 @@ export class PopupMenu {
       this.rows.push({ id: item, node });
       this.list.appendChild(node);
     }
+  }
+
+  items(): HTMLButtonElement[] { return Array.from(this.list.children).filter((n): n is HTMLButtonElement => n instanceof HTMLButtonElement && !n.disabled); }
+
+  deepest(): PopupMenu { let m: PopupMenu = this; while (m.openSub?.isOpen) m = m.openSub; return m; }
+
+  openSubAt(row: HTMLElement): PopupMenu | null {
+    const s = this.subs.find((x) => x.node === row);
+    if (!s) return null;
+    this.showSub(s.menu, row);
+    return s.menu;
+  }
+
+  leave(): boolean {
+    const p = this.parent;
+    if (!p) return false;
+    const row = p.subs.find((x) => x.menu === this)?.node;
+    p.closeSub();
+    row?.focus();
+    return true;
   }
 
   private root(): PopupMenu { let m: PopupMenu = this; while (m.parent) m = m.parent; return m; }
@@ -182,6 +204,7 @@ export class PopupMenu {
     this.closeSub();
     if (this.panel.hidden) return;
     this.panel.hidden = true;
+    this.focusBack?.();
     this.onClose?.();
   }
 }
@@ -194,6 +217,7 @@ const itemsOf = (def: MenuDef): MenuItem[] => (typeof def.items === 'function' ?
 export class MenuBar {
   private readonly menus: Array<{ btn: HTMLButtonElement; menu: PopupMenu; def: MenuDef }> = [];
   private openIndex = -1;
+  private readonly keys: MenuBarKeys;
 
   constructor(host: HTMLElement, commands: Commands, defs: MenuDef[]) {
     defs.forEach((def, i) => {
@@ -202,7 +226,7 @@ export class MenuBar {
       host.appendChild(btn);
       const menu = new PopupMenu(commands);
       menu.setItems(itemsOf(def));
-      menu.onClose = () => { if (this.openIndex === i) { this.openIndex = -1; setClass(btn, 'is-open', false); } };
+      menu.onClose = () => { if (this.openIndex === i) { this.openIndex = -1; setClass(btn, 'is-open', false); } this.keys.closed(); };
       btn.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); if (this.openIndex === i) this.close(); else this.open(i); });
       btn.addEventListener('pointerenter', () => { if (this.openIndex >= 0 && this.openIndex !== i) this.open(i); });
       this.menus.push({ btn, menu, def });
@@ -215,6 +239,15 @@ export class MenuBar {
     }, true);
     window.addEventListener('blur', () => this.close());
     window.addEventListener('resize', () => this.close());
+    this.keys = new MenuBarKeys({
+      buttons: () => this.menus.map((m) => m.btn),
+      openIndex: () => this.openIndex,
+      menu: (i) => this.menus[i].menu,
+      open: (i) => this.open(i),
+      close: () => this.close(),
+      blocked: anyDialogOpen,
+      taken: (e) => !!commands.forCombo(comboOf(e)),
+    });
   }
 
   get isOpen(): boolean { return this.openIndex >= 0; }

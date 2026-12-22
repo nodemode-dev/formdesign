@@ -7,7 +7,7 @@ FormDesign is built to be driven by agents as much as by hand. Claude Code, Code
 | Transport | How | When |
 | --- | --- | --- |
 | Streamable HTTP | `POST http://127.0.0.1:8196/mcp`, stateless JSON, Origin checked | the engine is already running |
-| Standard input and output | `./formdesign mcp` (`setup/mcp_stdio.py`), which starts the engine if it is not running; since v0.97.0 the installed desktop app also answers `formdesign-engine mcp` on stdio, so an agent can start the server without the source folder | Claude Desktop, Claude Code, Codex, Cursor, OpenCode, Antigravity |
+| Standard input and output | `./formdesign run mcp` (`setup/mcp_stdio.py`), which starts the engine if it is not running. The installed desktop app answers `formdesign-engine run mcp`: the tool list comes at once with FormDesign closed, and a tool call opens it. `mcp` alone still works, and `run mcp --check` prints one line of JSON and exits | Claude Desktop, Claude Code, Codex, Cursor, OpenCode, Antigravity |
 | Desktop extension | `./formdesign mcpb build DIR` writes `formdesign-VERSION.mcpb` (`setup/mcpb.py`, `setup/mcpb/manifest.json`); it runs `mcp_stdio.py --attach`, which never starts the engine and offers only `ping` until FormDesign answers | Claude Desktop |
 
 The catalogue lives in `backend/app/routers/mcp.py` (`TOOLS`), with a `layout_strategy` prompt. The 38 tools (`agents/manifest.json` lists them, with the 16 that only read and the 7 that can wait for the person's approval), by group:

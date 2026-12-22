@@ -130,6 +130,13 @@ def dock_problems(folder: Path = DOCK_FOLDER) -> list[str]:
     return said
 
 
+def packaged_launch() -> dict:
+    bins = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["externalBin"]
+    entry = (ROOT / "backend" / "formdesign_engine.py").read_text(encoding="utf-8")
+    engine = next((Path(b).name for b in bins if Path(b).name == f"{APP}-engine"), None)
+    return {"launch": {"binary": engine, "args": ["run", "mcp"]}} if engine and "engine_start.prepare()" in entry else {}
+
+
 def manifest() -> str:
     sys.path.insert(0, str(ROOT / "backend"))
     from app.routers import mcp as server
@@ -138,7 +145,7 @@ def manifest() -> str:
     transports = [t for t, there in (("stdio", (ROOT / "setup" / "mcp_stdio.py").is_file()), ("http", any(getattr(r, "path", "") == "/mcp" for r in server.router.routes))) if there]
     skills = [{"name": d.name, "sub_skills": sorted(s.name for s in (d / "sub-skills").iterdir() if s.is_dir()) if (d / "sub-skills").is_dir() else []} for d in sorted(SRC.iterdir()) if d.is_dir()]
     doc = {"format": "form-agent-manifest", "version": 1, "app": APP,
-           "mcp": {"tools": names, "read_only": [t["name"] for t in server.TOOLS if t["annotations"]["readOnlyHint"]], "approval_gated": [t["name"] for t in server.TOOLS if not t["annotations"]["readOnlyHint"]], "transports": transports},
+           "mcp": {"tools": names, "read_only": [t["name"] for t in server.TOOLS if t["annotations"]["readOnlyHint"]], "approval_gated": [t["name"] for t in server.TOOLS if not t["annotations"]["readOnlyHint"]], "transports": transports, **packaged_launch()},
            "skills": skills, "dock": DOCK, "extensions": None}
     return json.dumps(doc, indent=2) + "\n"
 

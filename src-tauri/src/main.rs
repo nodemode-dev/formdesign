@@ -14,6 +14,7 @@ mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
 mod win_job;
+mod window_store;
 
 use std::sync::Mutex;
 
@@ -213,7 +214,8 @@ fn main() {
             session_guard::quit_now,
             session_guard::window_ready,
             titlebar::titlebar_get,
-            titlebar::titlebar_set
+            titlebar::titlebar_set,
+            window_store::window_store_set
         ])
         .setup(|app| {
             session_guard::offer(app.handle(), session_guard::from_args());
@@ -329,6 +331,7 @@ fn main() {
                             .transparent(true)
                             .visible(reveal::BUILD_VISIBLE)
                             .background_color(reveal::BACKGROUND)
+                            .initialization_script(window_store::script(&handle, &origin))
                             .initialization_script(preset)
                             .initialization_script(key_script)
                             .initialization_script(titlebar::script(&handle))

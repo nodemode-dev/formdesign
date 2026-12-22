@@ -80,6 +80,8 @@ export class Shell implements Workspace {
       run: (cmd, params) => this.commands.run(cmd, params),
       recent: () => this.recent,
       openRecent: (path) => void this.openPath(path),
+      openDocs: () => editor.docs.map((d) => ({ id: String(d.uid), name: d.title || 'Untitled' })),
+      openDoc: (id) => { const i = editor.docs.findIndex((d) => String(d.uid) === id); if (i >= 0 && i !== editor.active) void editor.activate(i); },
     });
     this.captionButtons = new CaptionButtons(q(root, '.cv-titlebar'));
     this.uiCommands();
