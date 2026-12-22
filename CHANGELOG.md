@@ -2,6 +2,30 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.99.0 · 2026-12-21
+
+Added
+
+- An AI agent can list FormDesign's tools while its window is closed: `formdesign-engine run mcp`, or `./formdesign run mcp` from a source copy. A tool that needs the window opens FormDesign. `run mcp --check` prints one line that says it works. The older `mcp` still works.
+- Menus work from the keyboard: Alt goes to the menu bar, Alt with a letter opens a menu, the arrow keys move, Enter chooses and Escape closes. Right-click menus take the same keys.
+- All 26 themes of the Form apps; FormDesign's own looks follow under More looks.
+- Home: open documents are listed in the side panel, recent files come before the demos, and Help and Preferences are at the foot. Double-click the panel's edge to reset its width.
+- Preferences has "Show agent dock tour again".
+
+Changed
+
+- Preferences: drag either of the two joined panels, move through the sections with the arrow keys, and press Ctrl+comma (Cmd+comma on a Mac) to close it again.
+- The agent dock's tour shows once, the first time you open the dock, and stays away after restarts and updates.
+- Looking at the AI settings no longer reads your saved keys from the system's password store each time.
+
+Fixed
+
+- Windows: two ways a start could hang are closed. The engine no longer asks the system information service (WMI), which may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormDesign. The engine is installed as a folder that does not unpack itself at every start.
+- The desktop app keeps your theme, panels and other window settings when its engine starts on another port.
+- The List models button in the AI settings was drawn over the head of Preferences.
+
+Not verified: the Windows changes on a real Windows PC, macOS, and an installed package.
+
 ## 0.98.1 · 2026-12-17
 
 Fixed
