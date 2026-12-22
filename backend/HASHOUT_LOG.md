@@ -13,6 +13,8 @@ Last updated: 2026-12-21 · 0.99.0: no WMI question at start, formdesign-engine 
 - kind: fix
 - logged: v0.99.0 · 2026-12-21
 
+**The pipe from the window (2026-12-21).** `own_stdin()`, called by `prepare()`, moves stdin to a private descriptor and gives 0 the null device before anything loads. On Windows the C runtime locks descriptor 0 while a read waits; NumPy's OpenBLAS (its Fortran runtime looks at stdin as it loads), or a program that inherits the pipe, then waits for ever. This, not WMI, is what stopped FormWav 2.48.5: no report has shown the WMI hang described below, so that part is a precaution. GFORTRAN_STDIN_UNIT=-1 is set with `os.putenv`, so programs given a copy of `os.environ` do not get it. Checked on Linux with a shim that adds Windows' lock; not run on Windows.
+
 Python 3.12's `platform` asks WMI with no time limit, so on a PC whose WMI never answers the engine hung before its first log line. `prepare()` is the entry's first call, before any `app` import. The bridge answered only while the window was open; now the lists come from the MCP route inside the engine when no app runs, and a tool call opens the app. The app ships two sidecars, `formdesign-engine` and `formdesign-core`; only the engine speaks MCP, so `packaged_launch` picks it by name. On Windows the engine is one folder, because a one-file engine unpacks into %TEMP% at every start.
 
 ---
