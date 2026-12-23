@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser_menu;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -335,6 +336,7 @@ fn main() {
                             .initialization_script(preset)
                             .initialization_script(key_script)
                             .initialization_script(titlebar::script(&handle))
+                            .initialization_script_for_all_frames(browser_menu::FRAMES)
                             .decorations(titlebar::decorated(&handle))
                             .title("FormDesign")
                             .inner_size(width, height)
