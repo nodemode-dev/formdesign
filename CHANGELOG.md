@@ -2,6 +2,13 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.99.1 · 2026-12-23
+
+Fixed
+
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormDesign's own right-click menus work as before.
+- The same goes for the inside of a plug-in's panel in the desktop app.
+
 ## 0.99.0 · 2026-12-21
 
 Added
