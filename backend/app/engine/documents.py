@@ -3,6 +3,8 @@ import base64
 import io
 import json
 import logging
+import os
+import secrets
 import time
 import zipfile
 from dataclasses import asdict, dataclass, field, replace
@@ -306,13 +308,30 @@ class Documents:
                 return woven
         if fmt in ("txt", "rtf"):
             options.setdefault("format", fmt)
+        part = None
         if path:
             options["path"] = str(Path(path).expanduser())
-        result = await core.exec(command, options, source=source)
-        if fmt == "pdf" and isinstance(result, dict):
-            # Transitions, form fields, media and the PDF/X identity are pypdf work on the finished file (services/pdfpost.py).
-            from app.services import pdfpost
-            result = await pdfpost.apply(result, options, options.get("path"), source)
+            if fmt == "pdf":
+                final = Path(options["path"]).resolve()
+                part = final.with_name(f".{final.stem}.{secrets.token_hex(4)}.part.pdf")
+                options["path"] = str(part)
+        try:
+            result = await core.exec(command, options, source=source)
+            if fmt == "pdf" and isinstance(result, dict):
+                # Transitions, form fields, media and the PDF/X identity are pypdf work on the finished file (services/pdfpost.py).
+                from app.services import pdfpost
+                result = await pdfpost.apply(result, options, options.get("path"), source)
+            if part is not None and part.is_file():
+                os.replace(part, final)
+                if isinstance(result, dict) and result.get("path") == str(part):
+                    result = {**result, "path": str(Path(path).expanduser())}
+        except Exception as exc:
+            if part is None:
+                raise
+            raise CoreError(f"nothing was written to {final.name}: {exc}") from exc
+        finally:
+            if part is not None:
+                part.unlink(missing_ok=True)
         if path:
             return result, None, mime
         data = base64.b64decode(result.get("base64", "")) if isinstance(result, dict) and result.get("base64") else None
