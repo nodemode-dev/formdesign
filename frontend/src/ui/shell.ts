@@ -18,10 +18,11 @@ import { onLanguage } from './i18n';
 import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { PanelGroup, type GroupTab } from './panel-group';
 import { toast } from './toast';
+import { checkForUpdates } from './updates';
 import { PICTURE_ACCEPT, pickPaths } from './native-pick';
 import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign, openForeignPath } from './open-layout';
 import { toolIcon } from './tool-icons';
-import { readScale, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
+import { readScale, rootZoom, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
 import type { MenuAddition, MenuName, PanelSpec, Workspace } from './workspace';
 import { VERSION } from '../version';
 
@@ -247,6 +248,7 @@ export class Shell implements Workspace {
       { id: 'ui.panels', label: 'Hide Panels', keys: ['Tab'], run: () => this.root.classList.toggle('is-panels-hidden') },
       { id: 'ui.desktopTitlebar', label: "Use the Desktop's Titlebar", enabled: onLinuxDesktop, checked: () => !this.captionButtons.active, run: () => void this.captionButtons.useDesktopTitlebar(this.captionButtons.active) },
       { id: 'ui.about', label: 'About FormDesign', run: () => toast(`FormDesign ${VERSION} · layout core ${editor.coreVersion || 'offline'} · Apache-2.0`) },
+      { id: 'ui.checkUpdates', label: 'Check for Updates…', enabled: inDesktop, run: () => void checkForUpdates(() => this.desktopHooks().quit()) },
       { id: 'ui.search', label: 'Search…', keys: ['Mod+K'], run: () => { this.palette ??= new CommandPalette(this.commands, () => MENUS.map((m) => ({ label: m, items: () => this.menuItems(m) }))); this.palette.show(); } },
       { id: 'ui.collapseLeft', keys: ['Alt+Shift+Mod+L'], label: () => (this.dock?.isCollapsed('left') ? 'Expand Left Panels' : 'Collapse Left Panels to Minirail'), run: () => this.dock?.setCollapsed('left', !this.dock.isCollapsed('left')) },
       { id: 'ui.collapseRight', keys: ['Shift+Tab'], label: () => (this.dock?.isCollapsed('dock') ? 'Expand Right Panels' : 'Collapse Right Panels to Icons'), run: () => { const on = !this.dock?.isCollapsed('dock'); this.dock?.setCollapsed('side', on); this.dock?.setCollapsed('dock', on); } },
@@ -318,7 +320,7 @@ export class Shell implements Workspace {
       case 'Edit': return { pre: ['ui.undo', 'ui.redo'], post: ['ui.search', 'ui.shortcuts'] };
       case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', { label: 'Interface Size', items: ['ui.scale.in', 'ui.scale.out', 'ui.scale.reset'] }, '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: onLinuxDesktop() ? ['ui.desktopTitlebar'] : [] };
       case 'Window': return { pre: this.panels.map((p) => `ui.panel.${p.id}`), post: ['ui.collapseLeft', 'ui.collapseRight', 'ui.panels', 'ui.home'] };
-      case 'Help': return { pre: ['ui.about'], post: [] };
+      case 'Help': return { pre: inDesktop() ? ['ui.about', 'ui.checkUpdates'] : ['ui.about'], post: [] };
       default: return { pre: [], post: [] };
     }
   }
@@ -745,9 +747,9 @@ export class Shell implements Workspace {
       f.appendChild(it);
     }
     document.getElementById('overlay-root')?.appendChild(f);
-    const r = btn.getBoundingClientRect();
-    f.style.left = `${Math.round(r.right + 6)}px`;
-    f.style.top = `${Math.round(r.top)}px`;
+    const r = btn.getBoundingClientRect(), z = rootZoom();
+    f.style.left = `${Math.round(r.right / z + 6)}px`;
+    f.style.top = `${Math.round(r.top / z)}px`;
     this.flyout = f;
     const away = (e: PointerEvent) => { if (!f.contains(e.target as Node)) { f.remove(); this.flyout = null; document.removeEventListener('pointerdown', away, true); } };
     window.setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
