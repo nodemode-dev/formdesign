@@ -618,14 +618,14 @@ export class Shell implements Workspace {
     const doc = editor.doc;
     if (!doc) return false;
     let path: string | undefined;
-    if (as || !doc.path || !/\.fdes$/i.test(doc.path)) {
+    if (as || !doc.path || !/\.(fdes|fdoc)$/i.test(doc.path)) {
       const d = new Dialog(as ? 'Save As' : 'Save', 460);
       d.body.append(el('<label class="fd-field"><span>Save to</span><input class="cv-search-input fd-save-path" type="text" spellcheck="false"></label><p class="fd-note">A .fdes file keeps the layout, its slots and the content it was made from. End the name with .idml for an IDML package or .fdoc for the bare layout.</p>'));
       const inp = q<HTMLInputElement>(d.body, '.fd-save-path');
       let dir = '';
       try { dir = ((await api<{ paths: { projects: string } }>('/capabilities')).paths?.projects) ?? ''; } catch { }
       const base = (doc.title || 'Untitled').replace(/\.(fdes|fdoc|idml)$/i, '');
-      inp.value = doc.path && /\.fdes$/i.test(doc.path) ? doc.path : `${dir ? dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/') : ''}${base}.fdes`;
+      inp.value = doc.path && /\.(fdes|fdoc)$/i.test(doc.path) ? doc.path : `${dir ? dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/') : ''}${base}.fdes`;
       const ok = el<HTMLButtonElement>('<button class="cv-btn cv-btn-primary" type="button">Save</button>');
       const cancel = el<HTMLButtonElement>('<button class="cv-btn" type="button">Cancel</button>');
       d.foot.append(cancel, ok);
@@ -639,8 +639,15 @@ export class Shell implements Workspace {
       if (!answer) return false;
       path = answer;
     }
+    const send = (overwrite: boolean): Promise<{ path: string }> => api<{ path: string }>('/documents/save', { json: { ...(path ? { path } : {}), ...(overwrite ? { overwrite } : {}) } });
     try {
-      const r = await api<{ path: string }>('/documents/save', { json: path ? { path } : {} });
+      let r: { path: string };
+      try { r = await send(false); } catch (err) {
+        const taken = (err as Error).message;
+        if (!/ already exists in /.test(taken)) throw err;
+        if (!(await confirmAction('Replace file?', `${taken}. Replace it?`, 'Replace', true))) return false;
+        r = await send(true);
+      }
       toast(`Saved ${r.path}`);
       editor.refreshMeta();
       return true;
