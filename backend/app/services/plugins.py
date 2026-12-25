@@ -187,8 +187,11 @@ def set_catalogue(url: str) -> str:
 
 def catalogue() -> dict:
     url = catalogue_url()
+    if url.startswith(LOCAL_PREFIX) and not REPO_PLUGINS.is_dir():
+        raise PluginError("this build of FormDesign is missing its bundled plug-ins")
+    raw = _fetch(url, 2 * 1024 * 1024)
     try:
-        data = json.loads(_fetch(url, 2 * 1024 * 1024))
+        data = json.loads(raw)
     except ValueError as exc:
         raise PluginError("the catalogue is not valid JSON") from exc
     items = []
