@@ -138,7 +138,9 @@ async def upload(file: UploadFile = File(...)):
 @router.post("/documents/save")
 async def save(body: dict = Body(default={})):
     try:
-        return await documents.save(body.get("path"), source="window")
+        return await documents.save(body.get("path"), source="window", overwrite=body.get("overwrite") is True)
+    except docs_engine.FileExists as exc:
+        raise HTTPException(409, str(exc)) from exc
     except CoreError as exc:
         raise _fail(exc) from exc
 

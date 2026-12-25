@@ -2,10 +2,10 @@ import asyncio
 import json
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from app.core import config
 
@@ -15,6 +15,18 @@ log = logging.getLogger("formdesign.core")
 # carry it as `turn`, and the core folds one turn's changes into one undo entry.
 turn_var: ContextVar[str | None] = ContextVar("formdesign_turn", default=None)
 TURN_METHODS = ("exec", "batch", "text", "key", "pointer", "findChange")
+holding_var: ContextVar[bool] = ContextVar("formdesign_holding", default=False)
+SWITCH_COMMANDS = ("file.new", "file.open", "file.openBytes", "file.openIdml", "file.close", "file.recovery.open")
+
+
+def _switches_document(method: str, params: dict) -> bool:
+    if method in ("docs.activate", "docs.close"):
+        return True
+    if method == "exec":
+        return params.get("command") in SWITCH_COMMANDS
+    if method == "batch":
+        return any(isinstance(c, dict) and c.get("command") in SWITCH_COMMANDS for c in params.get("commands") or [])
+    return False
 
 
 class CoreError(Exception):
@@ -41,6 +53,23 @@ class Core:
         self._stderr_task: asyncio.Task | None = None
         self.restarts = 0
         self.guard = None
+        self.on_restart: Callable[[list], None] | None = None
+        self.held = False
+
+    @contextmanager
+    def hold_document(self):
+        if holding_var.get():
+            yield
+            return
+        if self.held:
+            raise CoreError("a layout is already being made; try again when it has finished")
+        self.held = True
+        token = holding_var.set(True)
+        try:
+            yield
+        finally:
+            holding_var.reset(token)
+            self.held = False
 
     async def start(self) -> None:
         binary = config.core_binary()
@@ -94,18 +123,7 @@ class Core:
 
             class Held:
                 async def call(self, method: str, params: dict | None = None) -> Reply:
-                    holder.next_id += 1
-                    req = json.dumps({"id": holder.next_id, "method": method, "params": params or {}}, separators=(",", ":"))
-                    holder.proc.stdin.write(req.encode() + b"\n")
-                    await holder.proc.stdin.drain()
-                    while True:
-                        line = await asyncio.wait_for(holder.proc.stdout.readline(), 300)
-                        if not line:
-                            raise CoreError("the layout core closed its output")
-                        head = json.loads(line)
-                        data = await holder.proc.stdout.readexactly(head["bin"]) if head.get("bin") else None
-                        if head.get("id") in (None, holder.next_id):
-                            break
+                    head, data = await holder._round_trip(method, params, 300)
                     last.update({k: head.get(k) for k in ("rev", "selRev", "changed", "damage") if k in head})
                     if not head.get("ok"):
                         raise CoreError(head.get("error") or f"{method} failed")
@@ -118,6 +136,8 @@ class Core:
         await self._notify(last, "engine", "exclusive")
 
     async def call(self, method: str, params: dict | None = None, *, source: str = "engine", timeout: float = 300) -> Reply:
+        if self.held and not holding_var.get() and _switches_document(method, params or {}):
+            raise CoreError("a layout is being made; switch, open or close documents when it has finished")
         if self.guard is not None and source != "guard" and method in ("exec", "batch", "text", "key", "pointer", "findChange"):
             await self.guard(method, params or {}, source)
         turn = turn_var.get()
@@ -131,23 +151,8 @@ class Core:
                     await self._restart_unlocked()
                 else:
                     raise CoreError("the layout core is not running")
-            self.next_id += 1
-            req = json.dumps({"id": self.next_id, "method": method, "params": params or {}}, separators=(",", ":"))
-            try:
-                self.proc.stdin.write(req.encode() + b"\n")
-                await self.proc.stdin.drain()
-                while True:
-                    line = await asyncio.wait_for(self.proc.stdout.readline(), timeout)
-                    if not line:
-                        raise CoreError("the layout core closed its output")
-                    head = json.loads(line)
-                    data = await self.proc.stdout.readexactly(head["bin"]) if head.get("bin") else None
-                    if head.get("id") in (None, self.next_id):
-                        break
-                    log.warning("formdesign-core: skipped the late reply to request %s", head.get("id"))
-            except (BrokenPipeError, ConnectionResetError, asyncio.IncompleteReadError) as exc:
-                raise CoreError(f"the layout core stopped while answering {method}: {exc}") from exc
-        meta = {k: head.get(k) for k in ("rev", "selRev", "changed", "damage", "requests") if k in head}
+            head, data = await self._round_trip(method, params, timeout)
+        meta ={k: head.get(k) for k in ("rev", "selRev", "changed", "damage", "requests") if k in head}
         await self._notify(meta, source, method)
         if not head.get("ok"):
             raise CoreError(head.get("error") or f"{method} failed")
@@ -164,11 +169,55 @@ class Core:
             env=env, limit=1 << 30)
         self._stderr_task = asyncio.create_task(self._drain_stderr())
         recovery = config.CACHE_DIR / "recovery"
+        opened: list = []
         if recovery.is_dir():
-            self.next_id += 1
-            self.proc.stdin.write(json.dumps({"id": self.next_id, "method": "exec", "params": {"command": "file.recovery.open", "params": {"dir": str(recovery)}}}).encode() + b"\n")
-            await self.proc.stdin.drain()
-            await self.proc.stdout.readline()
+            head, _ = await self._round_trip("exec", {"command": "file.recovery.open", "params": {"dir": str(recovery)}}, 300)
+            if head.get("ok"):
+                opened = (head.get("result") or {}).get("documents") or []
+            else:
+                log.error("recovery after the restart failed: %s", head.get("error"))
+        if self.on_restart is not None:
+            self.on_restart(opened)
+
+    async def _round_trip(self, method: str, params: dict | None, timeout: float) -> tuple[dict, bytes | None]:
+        """One request and its whole reply, with the lock held. A cancelled caller still reads the reply to its end, and a
+        stream that cannot be read ends the core, so the next request never reads what was left of this one."""
+        self.next_id += 1
+        proc = self.proc
+        io = asyncio.ensure_future(self._exchange(self.next_id, method, params, timeout))
+        try:
+            return await asyncio.shield(io)
+        except asyncio.CancelledError:
+            while not io.done():
+                with suppress(asyncio.CancelledError):
+                    await asyncio.wait({io})
+            if not io.cancelled() and io.exception() is not None:
+                await self._drop(proc)
+            raise
+        except Exception as exc:
+            await self._drop(proc)
+            why = str(exc) or ("no answer in time" if isinstance(exc, asyncio.TimeoutError) else type(exc).__name__)
+            raise CoreError(f"the layout core stopped while answering {method}: {why}") from exc
+
+    async def _exchange(self, req_id: int, method: str, params: dict | None, timeout: float) -> tuple[dict, bytes | None]:
+        req = json.dumps({"id": req_id, "method": method, "params": params or {}}, separators=(",", ":"))
+        self.proc.stdin.write(req.encode() + b"\n")
+        await self.proc.stdin.drain()
+        while True:
+            line = await asyncio.wait_for(self.proc.stdout.readline(), timeout)
+            if not line:
+                raise CoreError("the layout core closed its output")
+            head = json.loads(line)
+            data = await asyncio.wait_for(self.proc.stdout.readexactly(head["bin"]), timeout) if head.get("bin") else None
+            if head.get("id") in (None, req_id):
+                return head, data
+            log.warning("formdesign-core: skipped the late reply to request %s", head.get("id"))
+
+    async def _drop(self, proc: asyncio.subprocess.Process) -> None:
+        if proc.returncode is None:
+            with suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
 
     async def _notify(self, meta: dict, source: str, method: str) -> None:
         rev, sel = meta.get("rev", self.rev), meta.get("selRev", self.sel_rev)

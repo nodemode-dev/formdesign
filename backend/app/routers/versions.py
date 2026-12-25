@@ -9,8 +9,10 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 
+from app.core.files import write_atomic
 from app.engine.core import CoreError, core
 from app.engine.documents import documents
+from app.intake.store import packs
 from app.services import versions
 
 router = APIRouter()
@@ -44,12 +46,12 @@ async def list_versions():
 @router.post("/documents/versions/save")
 async def save_version(body: dict = Body(default={})):
     comment = str(body.get("comment") or "").strip()[:300]
+    path, title = await _active()
     try:
-        await documents.save(None, source="window", comment=comment or "Saved version")
+        path = (await documents.save(None, source="window", comment=comment or "Saved version"))["path"]
     except CoreError as exc:
         raise _fail(exc) from exc
-    path, title = await _active()
-    return {"path": path, "title": title, "versions": versions.listing(path)}
+    return {"path": path, "title": Path(path).stem, "versions": versions.listing(path)}
 
 
 @router.get("/documents/versions/{vid}/thumb")
@@ -90,10 +92,13 @@ async def restore(body: dict = Body(...)):
         raise _fail(exc, 404) from exc
     try:
         # What is open now is kept first, so a restore can itself be undone from the list.
-        versions.keep(path, await documents.serialize_fdes(), "Before restoring a version", "save")
-        Path(path).write_bytes(data)
-        st = await core.state()
-        await core.call("docs.close", {"index": st["active"]}, source="window")
+        m = await documents.meta_for_active()
+        if m is None or m.path != path:
+            raise CoreError("another document became active; try the restore again")
+        pack = packs.get(m.pack_id) if m.pack_id else None
+        versions.keep(path, await documents.serialize_fdes(pack, uid=m.uid), "Before restoring a version", "save")
+        write_atomic(Path(path), data)
+        await core.call("docs.close", {"index": await documents.index_of(m.uid)}, source="window")
         return await documents.open_path(path, source="window")
     except (CoreError, OSError) as exc:
         raise _fail(exc) from exc

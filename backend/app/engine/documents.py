@@ -5,7 +5,7 @@ import json
 import logging
 import time
 import zipfile
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from app import __version__
@@ -54,6 +54,18 @@ class Documents:
         self.meta: dict[int, DocMeta] = {}
         self.recent_file = config.DATA_DIR / "recent.json"
         self._autosave: asyncio.Task | None = None
+
+    def rebind(self, opened: list[dict]) -> None:
+        """A restarted core numbers documents from 1 again, so what was known under an old number goes to the new one."""
+        old = dict(self.meta)
+        self.meta.clear()
+        for d in opened:
+            uid, was, path = d.get("uid"), d.get("from"), d.get("path")
+            if uid is None:
+                continue
+            if path and Path(path).suffix.lower() not in (config.FDES_EXT, ".fdoc"):
+                path = None
+            self.meta[uid] = replace(old[was], uid=uid) if was in old else DocMeta(uid, path=path)
 
     async def active_uid(self) -> int | None:
         st = await core.state()
@@ -104,6 +116,13 @@ class Documents:
         p = Path(path).expanduser()
         if not p.is_file():
             raise CoreError(f"no file at {p}")
+        real = p.resolve()
+        st = await core.state()
+        for i, d in enumerate(st.get("docs", [])):
+            m = self.meta.get(d.get("uid"))
+            if m and m.path and Path(m.path).expanduser().resolve() == real:
+                await core.call("docs.activate", {"index": i}, source=source)
+                return await self.overview()
         from app.services import agent_paths
         return await self.open_bytes(p.name, agent_paths.read_bytes(p), path=str(p), source=source)
 
@@ -119,11 +138,13 @@ class Documents:
                     member = _meta_member(z.namelist())
                     if member:
                         meta_json = json.loads(z.read(member))
+                    pack = json.loads(z.read("content/pack.json")) if "content/pack.json" in z.namelist() else None
             except (zipfile.BadZipFile, ValueError) as exc:
                 raise CoreError(f"{name} is not a readable FormDesign file") from exc
             if not isinstance(meta_json, dict):
                 raise CoreError(f"{name} is not a readable FormDesign file")
             await core.call("exec", {"command": "file.openBytes", "params": {"name": Path(name).stem + ".fdoc", "base64": base64.b64encode(inner).decode()}}, source=source)
+            _keep_pack(pack, meta_json.get("pack"))
         elif ext == ".idml":
             await core.call("exec", {"command": "file.openIdml", "params": {"base64": base64.b64encode(data).decode(), "name": name}}, source=source)
         elif ext == ".fdoc" or data[:2] == b"PK":
@@ -150,13 +171,34 @@ class Documents:
                 self.remember(path)
         return await self.overview()
 
-    async def serialize_fdes(self, pack: dict | None = None, index: int | None = None) -> bytes:
-        """The document as a .fdes: the active one, or the open document at `index` (autosave writes documents in the
-        background without switching to them). The core remembers what it serialized, so docs.saved with the uid
-        marks exactly that state saved."""
-        r = await core.call("serialize", {} if index is None else {"index": index})
+    async def index_of(self, uid: int) -> int:
+        st = await core.state()
+        for i, d in enumerate(st.get("docs", [])):
+            if d.get("uid") == uid:
+                return i
+        raise CoreError("that document is no longer open")
+
+    async def _core_write(self, m: DocMeta, command: str, path: str, source: str) -> None:
+        """A write the core does from its active document, held so no other document can become active in between."""
+        params = {"path": path}
+        if core.guard is not None:
+            await core.guard("exec", {"command": command, "params": params}, source)
+        async with core.exclusive() as held:
+            st = (await held.call("state")).result
+            i = st.get("active")
+            if i is None or st["docs"][i]["uid"] != m.uid or self.meta.get(m.uid) is not m:
+                raise CoreError("another document became active while saving; save again")
+            await held.call("exec", {"command": command, "params": params})
+
+    async def serialize_fdes(self, pack: dict | None = None, uid: int | None = None) -> bytes:
+        """The document as a .fdes: the active one, or the open document `uid`, without switching to it. The core
+        remembers what it serialized, so docs.saved with the uid marks exactly that state saved."""
+        want = uid
+        r = await core.call("serialize", {} if want is None else {"index": await self.index_of(want)})
         uid = r.result.get("uid")
-        m = self.meta.setdefault(uid, DocMeta(uid)) if uid is not None else await self.meta_for_active()
+        if want is not None and uid != want:
+            raise CoreError("the open documents changed while saving; save again")
+        m =self.meta.setdefault(uid, DocMeta(uid)) if uid is not None else await self.meta_for_active()
         if m is None:
             raise CoreError("no document open")
         m.modified = time.time()
@@ -164,13 +206,14 @@ class Documents:
                 "template": m.template, "brand": m.brand, "brief": m.brief, "pack": m.pack_id, "slots": m.slots,
                 "created": m.created, "modified": m.modified, "motion": m.motion, "workflow": m.workflow}
         thumb = None
-        st = await core.state()
-        if index is None or index == st.get("active"):
+        if await self.active_uid() == uid:
             try:
                 thumb = (await core.call("page.png", {"page": 0, "maxSide": 512})).bin
             except CoreError:
                 pass
-        elif m.path:
+            if await self.active_uid() != uid:
+                thumb = None
+        if thumb is None and m.path:
             thumb = _old_thumb(Path(m.path))
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
@@ -195,24 +238,28 @@ class Documents:
         p = Path(target).expanduser()
         return p if p.suffix.lower() in (".fdoc", ".idml", config.FDES_EXT) else p.with_suffix(config.FDES_EXT)
 
-    async def save(self, path: str | None = None, *, source: str = "engine", comment: str = "") -> dict:
+    async def save(self, path: str | None = None, *, source: str = "engine", comment: str = "", overwrite: bool = True) -> dict:
         m = await self.meta_for_active()
         p = await self.save_target(path)
         if m is None or p is None:
             raise CoreError("no document open")
+        if not overwrite and p.exists() and not (m.path and Path(m.path).expanduser().resolve() == p.resolve()):
+            raise FileExists(f"{p.name} already exists in {p.parent}")
         ext = p.suffix.lower()
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise CoreError(f"cannot save to {p}: the folder {p.parent} cannot be made ({exc.strerror or exc})") from exc
-        if ext == ".fdoc":
-            await core.call("exec", {"command": "file.saveAs", "params": {"path": str(p)}}, source=source)
-        elif ext == ".idml":
-            await core.call("exec", {"command": "file.exportIdml", "params": {"path": str(p)}}, source=source)
+        if ext in (".fdoc", ".idml"):
+            await self._core_write(m, "file.saveAs" if ext == ".fdoc" else "file.exportIdml", str(p), source)
+            if ext == ".fdoc":
+                m.path = str(p)
         else:
             from app.intake.store import packs
             pack = packs.get(m.pack_id) if m.pack_id else None
-            data = await self.serialize_fdes(pack)
+            data = await self.serialize_fdes(pack, uid=m.uid)
+            if self.meta.get(m.uid) is not m:
+                raise CoreError("the layout core restarted while saving; save again")
             try:
                 write_atomic(p, data)
             except OSError as exc:
@@ -280,7 +327,7 @@ class Documents:
         items.insert(0, {"name": p.name, "path": path, "modified": int(time.time() * 1000)})
         try:
             self.recent_file.parent.mkdir(parents=True, exist_ok=True)
-            self.recent_file.write_text(json.dumps(items[:20], indent=1))
+            write_atomic(self.recent_file, json.dumps(items[:20], indent=1).encode())
         except OSError as exc:
             log.warning("recent list not written: %s", exc)
 
@@ -326,7 +373,7 @@ class Documents:
         from app.services import versions
         st = await core.state()
         saved: list[str] = []
-        for i, d in enumerate(st.get("docs", [])):
+        for d in st.get("docs", []):
             m = self.meta.get(d.get("uid"))
             if not d.get("dirty") or m is None or not m.path or Path(m.path).suffix.lower() != config.FDES_EXT:
                 continue
@@ -334,7 +381,13 @@ class Documents:
             if not p.parent.is_dir():
                 log.warning("autosave skipped %s: its folder is not there (a drive that is not connected?)", p)
                 continue
-            data = await self.serialize_fdes(packs.get(m.pack_id) if m.pack_id else None, index=i)
+            try:
+                data = await self.serialize_fdes(packs.get(m.pack_id) if m.pack_id else None, uid=m.uid)
+            except CoreError as exc:
+                log.warning("autosave of %s skipped: %s", p, exc)
+                continue
+            if self.meta.get(m.uid) is not m:
+                continue
             try:
                 write_atomic(p, data)
             except OSError as exc:
@@ -357,6 +410,21 @@ def _page_index(value: object) -> int:
     if n < 1:
         raise CoreError("`page` is 1-based: the first page is 1")
     return n - 1
+
+
+def _keep_pack(pack: object, pack_id: object) -> None:
+    """The content a .fdes carries goes back into the intake store, so the next save still holds it."""
+    from app.intake.store import packs
+    if not isinstance(pack, dict) or not isinstance(pack_id, str) or pack.get("id") != pack_id or packs.get(pack_id):
+        return
+    try:
+        packs.put(pack)
+    except OSError as exc:
+        log.warning("content pack not kept: %s", exc)
+
+
+class FileExists(CoreError):
+    pass
 
 
 def _meta_member(names: list[str]) -> str | None:
@@ -465,6 +533,7 @@ def _is_fdes(data: bytes) -> bool:
 
 
 documents = Documents()
+core.on_restart = documents.rebind
 
 
 def meta_dict(m: DocMeta) -> dict:

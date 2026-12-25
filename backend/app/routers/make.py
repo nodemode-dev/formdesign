@@ -20,10 +20,11 @@ router = APIRouter()
 
 async def make_one(pack: dict, template: str | None, brand, fills: dict | None, options: dict) -> dict:
     b = brands.resolve(brand)
-    rep = await M.make(core, pack, template, brand=b, fills=fills, options=options, source="rest")
-    t = registry.get(rep["template"]) or {}
-    await documents.adopt(template={"id": rep["template"], "name": t.get("name")}, brand=b, brief=(pack.get("brief") or {}).get("text", ""),
-                          pack_id=pack["id"], slots=rep.pop("slots", {}))
+    with core.hold_document():
+        rep = await M.make(core, pack, template, brand=b, fills=fills, options=options, source="rest")
+        t = registry.get(rep["template"]) or {}
+        await documents.adopt(template={"id": rep["template"], "name": t.get("name")}, brand=b, brief=(pack.get("brief") or {}).get("text", ""),
+                              pack_id=pack["id"], slots=rep.pop("slots", {}))
     return rep
 
 
