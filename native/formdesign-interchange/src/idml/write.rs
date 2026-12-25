@@ -9,7 +9,7 @@ use formdesign_model::geom::{Affine, BezPath, Point};
 use kurbo::PathEl;
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{AutoSize, FirstBaseline, Item, ItemKind, Shape, StrokeAlign, VJust, WrapMode};
-use formdesign_model::story::{Inline, Marker, Para, Seg, Table};
+use formdesign_model::story::{BreakKind, Inline, Marker, Para, Seg, Table};
 use formdesign_model::style::{BASIC_PARA, NO_CHAR, StyleKind};
 use serde_json::Value;
 
@@ -628,7 +628,19 @@ impl W<'_> {
             };
             let top = names.last().cloned();
             let cs = top.as_deref().unwrap_or(NO_CHAR);
-            let _ = write!(out, "<CharacterStyleRange AppliedCharacterStyle=\"{}\"{ca}>{}", esc(&style_ref(StyleKind::Character, cs)), props_wrap(&cp));
+            let kind = match seg {
+                Seg::Inline { inline: Inline::Break { brk }, .. } => match brk {
+                    BreakKind::Column => " ParagraphBreakType=\"NextColumn\"",
+                    BreakKind::Frame => " ParagraphBreakType=\"NextFrame\"",
+                    BreakKind::Page => " ParagraphBreakType=\"NextPage\"",
+                    BreakKind::OddPage => " ParagraphBreakType=\"NextOddPage\"",
+                    BreakKind::EvenPage => " ParagraphBreakType=\"NextEvenPage\"",
+                },
+                Seg::Inline { inline: Inline::Marker { marker: Marker::NextPageNumber }, .. } => " PageNumberType=\"NextPageNumber\"",
+                Seg::Inline { inline: Inline::Marker { marker: Marker::PrevPageNumber }, .. } => " PageNumberType=\"PreviousPageNumber\"",
+                _ => "",
+            };
+            let _ = write!(out, "<CharacterStyleRange AppliedCharacterStyle=\"{}\"{ca}{kind}>{}", esc(&style_ref(StyleKind::Character, cs)), props_wrap(&cp));
             match seg {
                 Seg::Text { text, .. } => {
                     if !text.is_empty() {
@@ -637,7 +649,7 @@ impl W<'_> {
                 }
                 Seg::Inline { inline, .. } => self.inline(inline, out),
             }
-            if last || i + 1 < n {
+            if last || i + 1 < n || matches!(seg, Seg::Inline { inline: Inline::Break { .. }, .. }) {
                 out.push_str("</CharacterStyleRange>");
             } else {
                 out.push_str("<Br/></CharacterStyleRange>");

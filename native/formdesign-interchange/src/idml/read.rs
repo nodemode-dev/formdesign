@@ -9,7 +9,7 @@ use formdesign_model::geom::{Affine, BezPath, Edges, Point, Rect};
 use formdesign_model::ids::{AssetId, ItemId, LayerId, ParentId, StoryId};
 use formdesign_model::item::{Asset, AutoSize, Corner, FirstBaseline, Graphic, Item, ItemKind, PathText, Shape, Stroke, StrokeAlign, TextFrame, TextWrap, VJust, WrapMode};
 use formdesign_model::page::{Layer, Page, Parent, Section, Spread};
-use formdesign_model::story::{Inline, Marker, Para, Seg, Table, TableCell};
+use formdesign_model::story::{BreakKind, Inline, Marker, Para, Seg, Table, TableCell};
 use formdesign_model::style::{BASIC_PARA, NamedStyle, StyleKind};
 use serde_json::{Value, json};
 
@@ -670,7 +670,13 @@ fn paragraph_range(c: &mut Ctx, doc: &mut Doc, sid: StoryId, psr: &El, paras: &m
                             Node::Pi(pi) => {
                                 let code: String = pi.chars().filter(|ch| ch.is_ascii_digit()).collect();
                                 let inline = match code.as_str() {
-                                    "18" => Some(Inline::Marker { marker: Marker::PageNumber }),
+                                    "18" => Some(Inline::Marker {
+                                        marker: match csr.attr("PageNumberType") {
+                                            Some("NextPageNumber") => Marker::NextPageNumber,
+                                            Some("PreviousPageNumber") => Marker::PrevPageNumber,
+                                            _ => Marker::PageNumber,
+                                        },
+                                    }),
                                     "19" => Some(Inline::Marker { marker: Marker::SectionName }),
                                     "7" => Some(Inline::IndentHere),
                                     "8" => Some(Inline::RightTab),
@@ -685,6 +691,17 @@ fn paragraph_range(c: &mut Ctx, doc: &mut Doc, sid: StoryId, psr: &El, paras: &m
                     }
                 }
                 "Br" => {
+                    let brk = match csr.attr("ParagraphBreakType") {
+                        Some("NextColumn") => Some(BreakKind::Column),
+                        Some("NextFrame") => Some(BreakKind::Frame),
+                        Some("NextPage") => Some(BreakKind::Page),
+                        Some("NextOddPage") => Some(BreakKind::OddPage),
+                        Some("NextEvenPage") => Some(BreakKind::EvenPage),
+                        _ => None,
+                    };
+                    if let Some(brk) = brk {
+                        push_inline(paras, Inline::Break { brk });
+                    }
                     let p = cur(paras, &style, &pover);
                     if p.segs.is_empty() {
                         p.segs.push(Seg::text(""));
