@@ -2016,7 +2016,7 @@ fn next_char(text: &str, at: usize) -> usize {
 }
 
 /// The page a named text anchor is laid out on, in body text or in a table cell.
-fn anchor_page(doc: &Doc, lay: &DocLayout, name: &str) -> Option<usize> {
+pub fn anchor_page(doc: &Doc, lay: &DocLayout, name: &str) -> Option<usize> {
     let here = |s: &Seg| matches!(s, Seg::Inline { inline: Inline::Anchor { name: n }, .. } if n == name);
     for (sid, st) in &doc.stories {
         let Some(sl) = lay.stories.get(sid) else { continue };

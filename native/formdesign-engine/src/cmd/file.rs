@@ -12,7 +12,7 @@ use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{Graphic, ItemKind, TextFrame};
 use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::{BASIC_PARA, StyleKind, style_key};
-use formdesign_render::scene::{Brush, LinkTarget, Op, PageScene, SceneOpts, page_scene};
+use formdesign_render::scene::{Brush, LinkTarget, Op, PageScene, SceneOpts, anchor_page, page_scene};
 use serde_json::{Value, json};
 
 use crate::cmd::object::fit_content;
@@ -554,8 +554,25 @@ fn interactive_info(c: &mut Ctx, p: &Value) -> Result<Value> {
 
 fn export_idml(c: &mut Ctx, p: &Value) -> Result<Value> {
     let (bytes, lost) = formdesign_interchange::idml::write::write_counted(c.doc()?).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
-    let warnings: Vec<String> = (lost > 0).then(|| format!("links that overlap another link, or lead nowhere, are not written ({lost})")).into_iter().collect();
+    let mut warnings: Vec<String> = (lost > 0).then(|| format!("links that overlap another link, or lead nowhere, are not written ({lost})")).into_iter().collect();
+    let refs: usize = c.doc()?.stories.values().map(|s| cross_references(&s.paras)).sum();
+    if refs > 0 {
+        warnings.push(format!("cross-references are written as plain text and no longer update ({refs})"));
+    }
     deliver(p, bytes, json!({"warnings": warnings}))
+}
+
+fn cross_references(paras: &[Para]) -> usize {
+    paras
+        .iter()
+        .flat_map(|p| &p.segs)
+        .map(|seg| match seg {
+            Seg::Inline { inline: Inline::Xref { text, .. }, .. } => usize::from(!text.is_empty()),
+            Seg::Inline { inline: Inline::Footnote { paras }, .. } => cross_references(paras),
+            Seg::Inline { inline: Inline::Table { table }, .. } => table.cells.iter().map(|c| cross_references(&c.paras)).sum(),
+            _ => 0,
+        })
+        .sum()
 }
 
 fn link_warnings(doc: &Doc) -> Vec<String> {
@@ -669,6 +686,12 @@ fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let mut warnings = vec!["fixed-layout pages are drawn as images with the page text kept for search and reading aids".to_string()];
     if unfollowed > 0 {
         warnings.push(format!("links to an address that a book reader cannot follow are not written ({unfollowed})"));
+    }
+    let lay = c.layout()?;
+    let doc = c.doc()?;
+    let unplaced = doc.hyperlinks.iter().filter(|h| matches!(&h.dest, LinkDest::Anchor(a) if anchor_page(doc, &lay, a).is_none())).count();
+    if unplaced > 0 {
+        warnings.push(format!("links to an anchor that is in overset text or no longer there are not written ({unplaced})"));
     }
     deliver(p, bytes, json!({"pages": n, "warnings": warnings}))
 }
