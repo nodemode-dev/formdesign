@@ -1,8 +1,9 @@
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 
-use formdesign_model::doc::Doc;
-use formdesign_model::ids::{AssetId, ItemId};
+use formdesign_model::doc::{Doc, LinkDest, LinkSource};
+use formdesign_model::ids::{AssetId, ItemId, StoryId};
 use formdesign_model::item::ItemKind;
 use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::StyleKind;
@@ -17,8 +18,29 @@ pub struct Opts {
 }
 
 enum Block {
-    Story(Vec<Para>),
-    Image(AssetId, String),
+    Story(StoryId, Vec<Para>, Option<LinkDest>),
+    Image(AssetId, String, Option<LinkDest>),
+}
+
+type Link = (usize, usize, String);
+
+fn href(d: &LinkDest, anchors: &BTreeSet<String>) -> Option<String> {
+    match d {
+        LinkDest::Url(u) => {
+            let l = u.to_ascii_lowercase();
+            ["http:", "https:", "mailto:", "tel:", "ftp:"].iter().any(|s| l.starts_with(s)).then(|| u.clone())
+        }
+        LinkDest::Email(e) => Some(format!("mailto:{}", e.trim_start_matches("mailto:"))),
+        LinkDest::Anchor(a) => anchors.contains(a).then(|| format!("#{}", slug(a))),
+        LinkDest::Page(_) => None,
+    }
+}
+
+fn anchor(a: &str, href: Option<String>) -> String {
+    match href {
+        Some(h) => format!("<a href=\"{}\">{a}</a>", esc(&h)),
+        None => a.to_string(),
+    }
 }
 
 fn slug(s: &str) -> String {
@@ -70,9 +92,13 @@ fn order(doc: &Doc) -> Vec<Block> {
 
 fn block(doc: &Doc, id: ItemId) -> Option<Block> {
     let it = doc.item(id)?;
+    let link = doc.hyperlinks.iter().find_map(|h| match h.source {
+        LinkSource::Item { item } if item == id => Some(h.dest.clone()),
+        _ => None,
+    });
     match &it.kind {
-        ItemKind::Text(t) => Some(Block::Story(doc.story(t.story)?.paras.clone())),
-        ItemKind::Graphic(g) => Some(Block::Image(g.asset?, it.alt_text.clone())),
+        ItemKind::Text(t) => Some(Block::Story(t.story, doc.story(t.story)?.paras.clone(), link)),
+        ItemKind::Graphic(g) => Some(Block::Image(g.asset?, it.alt_text.clone(), link)),
         _ => None,
     }
 }
@@ -120,15 +146,30 @@ fn run_html(doc: &Doc, para: &Para, seg: &Seg, text: &str, out: &mut String) {
     out.push_str(&s);
 }
 
-fn para_html(doc: &Doc, p: &Para, out: &mut String, notes: &mut Vec<String>) {
+fn para_html(doc: &Doc, p: &Para, start: usize, links: &[Link], out: &mut String, notes: &mut Vec<String>) {
     let tag = tag_for(doc, &p.style);
     let _ = write!(out, "<{tag} class=\"{}\">", slug(&p.style));
+    let mut pos = start;
     for seg in &p.segs {
+        let s0 = pos;
+        pos += seg.len();
         match seg {
-            Seg::Text { text, .. } => run_html(doc, p, seg, text, out),
+            Seg::Text { text, .. } => {
+                let chars: Vec<char> = text.chars().collect();
+                let mut marks = BTreeSet::from([0, chars.len()]);
+                marks.extend(links.iter().flat_map(|l| [l.0, l.1]).filter(|m| *m > s0 && *m < pos).map(|m| m - s0));
+                let marks: Vec<usize> = marks.into_iter().collect();
+                for w in marks.windows(2) {
+                    let piece: String = chars[w[0]..w[1]].iter().collect();
+                    let mut run = String::new();
+                    run_html(doc, p, seg, &piece, &mut run);
+                    let to = links.iter().find(|l| l.0 <= s0 + w[0] && s0 + w[1] <= l.1).map(|l| l.2.clone());
+                    out.push_str(&anchor(&run, to));
+                }
+            }
             Seg::Inline { inline, .. } => match inline {
                 Inline::Footnote { paras } => {
-                    notes.push(paras.iter().map(|q| q.plain()).collect::<Vec<_>>().join(" "));
+                    notes.push(paras.iter().map(|q| q.full()).collect::<Vec<_>>().join(" "));
                     let n = notes.len();
                     let _ = write!(out, "<sup><a href=\"#fn{n}\" id=\"fr{n}\">{n}</a></sup>");
                 }
@@ -152,7 +193,7 @@ fn para_html(doc: &Doc, p: &Para, out: &mut String, notes: &mut Vec<String>) {
                         for c in 0..table.cols() {
                             if let Some(cell) = table.cells.iter().find(|x| x.row == r && x.col == c) {
                                 let td = if r < table.header_rows { "th" } else { "td" };
-                                let _ = write!(out, "<{td} colspan=\"{}\" rowspan=\"{}\">{}</{td}>", cell.cols, cell.rows, esc(&cell.paras.iter().map(|q| q.plain()).collect::<Vec<_>>().join(" ")));
+                                let _ = write!(out, "<{td} colspan=\"{}\" rowspan=\"{}\">{}</{td}>", cell.cols, cell.rows, esc(&cell.paras.iter().map(|q| q.full()).collect::<Vec<_>>().join(" ")));
                             }
                         }
                         out.push_str("</tr>");
@@ -211,17 +252,43 @@ fn ext_of(mime: &str) -> &'static str {
 fn body(doc: &Doc, image_src: &dyn Fn(AssetId) -> Option<String>) -> String {
     let mut out = String::new();
     let mut notes = Vec::new();
-    for b in order(doc) {
+    let blocks = order(doc);
+    let anchors: BTreeSet<String> = blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Story(_, paras, _) => Some(paras),
+            Block::Image(..) => None,
+        })
+        .flatten()
+        .flat_map(|p| &p.segs)
+        .filter_map(|s| match s {
+            Seg::Inline { inline: Inline::Anchor { name }, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    for b in blocks {
         match b {
-            Block::Story(paras) => {
+            Block::Story(sid, paras, whole) => {
+                let mut links: Vec<Link> = doc
+                    .hyperlinks
+                    .iter()
+                    .filter_map(|h| match h.source {
+                        LinkSource::Text { story, start, end } if story == sid && start < end => Some((start, end, href(&h.dest, &anchors)?)),
+                        _ => None,
+                    })
+                    .collect();
+                links.extend(whole.and_then(|d| href(&d, &anchors)).map(|h| (0, usize::MAX, h)));
+                let mut start = 0;
                 for p in &paras {
-                    para_html(doc, p, &mut out, &mut notes);
+                    para_html(doc, p, start, &links, &mut out, &mut notes);
+                    start += p.len() + 1;
                     out.push('\n');
                 }
             }
-            Block::Image(a, alt) => {
+            Block::Image(a, alt, link) => {
                 if let Some(src) = image_src(a) {
-                    let _ = writeln!(out, "<img src=\"{src}\" alt=\"{}\"/>", esc(&alt));
+                    let img = format!("<img src=\"{src}\" alt=\"{}\"/>", esc(&alt));
+                    let _ = writeln!(out, "{}", anchor(&img, link.and_then(|d| href(&d, &anchors))));
                 }
             }
         }
@@ -318,7 +385,7 @@ pub fn epub(doc: &Doc, o: &Opts, cover: Option<Vec<u8>>, fixed: Option<Vec<Fixed
         };
         let html_body = body(doc, &src);
         for b in order(doc) {
-            if let Block::Image(a, _) = b
+            if let Block::Image(a, ..) = b
                 && web_image(doc, a)
                 && !images.contains(&a)
             {
