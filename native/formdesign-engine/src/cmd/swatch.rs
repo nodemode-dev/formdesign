@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use formdesign_interchange::idml::{b64, unb64};
 use formdesign_model::color::{Color, Paint, Swatch, SwatchValue, swatch_key};
-use formdesign_model::doc::{Doc, Home};
+use formdesign_model::doc::{Doc, Home, LinkDest, LinkSource};
 use formdesign_model::geom::{Affine, Vec2};
 use formdesign_model::ids::{AssetId, ItemId, StoryId};
 use formdesign_model::item::ItemKind;
@@ -490,6 +490,28 @@ fn preflight(c: &mut Ctx, _: &Value) -> Result<Value> {
             {
                 issues.push(json!({"severity": "warning", "kind": "lowResolution", "message": format!("{} prints at {ppi} ppi (below 150)", a.name), "item": it.id, "page": doc.page_of(it.id)}));
             }
+        }
+    }
+    let pages = doc.page_count();
+    let gone = |d: &LinkDest| match d {
+        LinkDest::Page(n) => *n >= pages,
+        LinkDest::Anchor(a) => a.is_empty(),
+        _ => false,
+    };
+    for h in doc.hyperlinks.iter().filter(|h| gone(&h.dest)) {
+        let item = match h.source {
+            LinkSource::Item { item } => Some(item),
+            LinkSource::Text { story, .. } => doc.story(story).and_then(|s| s.frames.first().copied()),
+        };
+        issues.push(json!({"severity": "warning", "kind": "missingDestination", "message": format!("Link {} goes to a page that is gone", h.name), "item": item, "page": item.and_then(|f| doc.page_of(f))}));
+    }
+    for it in doc.items.values() {
+        let Some(action) = it.extra.get("button").and_then(|b| b.get("action")) else { continue };
+        let lost = action.get("pageGone").and_then(Value::as_bool).unwrap_or(false)
+            || action.get("kind").and_then(Value::as_str) == Some("goToPage") && action.get("page").and_then(Value::as_u64).is_some_and(|n| n as usize >= pages);
+        if lost {
+            let name = it.extra.get("button").and_then(|b| b.get("name")).and_then(Value::as_str).map_or_else(|| it.display_name(), str::to_string);
+            issues.push(json!({"severity": "warning", "kind": "missingDestination", "message": format!("Button {name} goes to a page that is gone"), "item": it.id, "page": doc.page_of(it.id)}));
         }
     }
     let mut missing: Vec<String> = Vec::new();

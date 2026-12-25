@@ -1,4 +1,4 @@
-use formdesign_model::doc::{Hyperlink, LinkDest, LinkSource, Variable};
+use formdesign_model::doc::{Headings, Hyperlink, LinkDest, LinkSource, Variable};
 use formdesign_model::geom::Rect;
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{Item, ItemKind, TextFrame};
@@ -202,13 +202,18 @@ fn today() -> String {
 
 const KINDS: &[&str] = &["custom", "runningHeader", "chapterNumber", "creationDate", "modificationDate", "outputDate", "fileName", "lastPageNumber", "liveCaption"];
 
-fn var_json(c: &Ctx, v: &Variable) -> Value {
-    let sample = c.doc().map(|d| d.variable_text(&v.name, Some(0))).unwrap_or_default();
+/// The variable with the text it shows on the page in view.
+fn var_json(c: &Ctx, v: &Variable, heads: &Headings) -> Value {
+    let page = Some(current_page(c).unwrap_or(0));
+    let sample = c.doc().map(|d| d.variable_text_with(&v.name, page, None, heads)).unwrap_or_default();
     json!({"name": v.name, "kind": v.kind, "value": v.value, "text": sample})
 }
 
 fn variables_list(c: &mut Ctx, _: &Value) -> Result<Value> {
-    let out: Vec<Value> = c.doc()?.variables.iter().map(|v| var_json(c, v)).collect();
+    let lay = if c.doc()?.variables.iter().any(|v| v.kind == "runningHeader") { Some(c.layout()?) } else { None };
+    let none = Headings::default();
+    let heads = lay.as_ref().map_or(&none, |l| &l.heads);
+    let out: Vec<Value> = c.doc()?.variables.iter().map(|v| var_json(c, v, heads)).collect();
     Ok(json!({"variables": out}))
 }
 
@@ -237,6 +242,13 @@ fn variables_define(c: &mut Ctx, p: &Value) -> Result<Value> {
             value.insert(k.clone(), v.clone());
         }
     }
+    match args::opt_str(p, "headingOnPage") {
+        Some(k @ ("first" | "last")) => {
+            value.insert("use".into(), json!(k));
+        }
+        Some(k) => return Err(EngineError::new(format!("`headingOnPage` expected first or last, not {k}"))),
+        None => {}
+    }
     if kind.ends_with("Date") && !value.contains_key("date") {
         value.insert("date".into(), json!(today()));
     }
@@ -247,7 +259,8 @@ fn variables_define(c: &mut Ctx, p: &Value) -> Result<Value> {
         None => doc.variables.push(v.clone()),
     }
     c.label("Define Text Variables");
-    Ok(var_json(c, &v))
+    let heads = if v.kind == "runningHeader" { c.session.renderer.layout(c.doc()?).heads } else { Headings::default() };
+    Ok(var_json(c, &v, &heads))
 }
 
 fn variables_delete(c: &mut Ctx, p: &Value) -> Result<Value> {
@@ -661,7 +674,7 @@ pub fn register(r: &mut Registry) {
     cmd("bookmark.list", "Bookmarks").query().sig("{}").reg(r, bookmark_list);
     cmd("bookmark.delete", "Delete Bookmark").sig("{index}").reg(r, bookmark_delete);
     cmd("variables.list", "Text Variables").query().sig("{}").reg(r, variables_list);
-    cmd("variables.define", "Define Text Variables").menu(&["Type", "Text Variables", "Define..."]).sig("{name, kind?: custom|runningHeader|chapterNumber|creationDate|modificationDate|outputDate|fileName|lastPageNumber|liveCaption, text?, number?, style?, date?, value?: {field, image, prefix}}").reg(r, variables_define);
+    cmd("variables.define", "Define Text Variables").menu(&["Type", "Text Variables", "Define..."]).sig("{name, kind?: custom|runningHeader|chapterNumber|creationDate|modificationDate|outputDate|fileName|lastPageNumber|liveCaption, text?, number?, style?, headingOnPage?: first|last, date?, value?: {field, image, prefix}}").reg(r, variables_define);
     cmd("variables.delete", "Delete Text Variable").sig("{name}").reg(r, variables_delete);
     cmd("variables.insert", "Insert Variable").menu(&["Type", "Text Variables", "Insert Variable"]).needs(Needs::Text).sig("{name}").reg(r, variables_insert);
     cmd("footnote.options", "Document Footnote Options").menu(&["Type", "Document Footnote Options..."]).sig("{numbering?: arabic|roman|ROMAN|alpha|ALPHA|01|001|symbols, start?: number, restart?: continuous|page|section, scope?: story|document (document numbers the notes of every story in one sequence, in page order), columns?: number (0 follows the text columns; 1 to 6 sets footnotes in that many columns across each frame), runIn?: bool (the notes of each note area run on as one paragraph), runInSeparator?: text between run-in notes (default an em space), prefix?, suffix?, separator?: text after the number in the note (default a space)}")

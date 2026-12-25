@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use formdesign_engine::wire;
 use formdesign_model::attrs::{Align, Attrs, Caps, CharProps, ListKind, Position};
 use formdesign_model::color::Paint;
-use formdesign_model::doc::{Doc, LinkDest, LinkSource};
+use formdesign_model::doc::{Doc, Headings, LinkDest, LinkSource};
 use formdesign_model::ids::{AssetId, ItemId, StoryId};
 use formdesign_model::item::ItemKind;
 use formdesign_model::story::{Inline, Seg};
@@ -200,7 +200,7 @@ struct Span {
     attrs: Map<String, Value>,
 }
 
-fn story_paras(d: &Doc, sid: StoryId, page: Option<usize>) -> Vec<Value> {
+fn story_paras(d: &Doc, sid: StoryId, page: Option<usize>, heads: &Headings) -> Vec<Value> {
     let Some(story) = d.story(sid) else { return Vec::new() };
     let links: Vec<(usize, usize, Value)> = d
         .hyperlinks
@@ -229,7 +229,7 @@ fn story_paras(d: &Doc, sid: StoryId, page: Option<usize>) -> Vec<Value> {
             }
             let raw: String = match seg {
                 Seg::Text { text, .. } => text.clone(),
-                Seg::Inline { inline: Inline::Variable { name }, .. } => d.variable_text(name, page),
+                Seg::Inline { inline: Inline::Variable { name }, .. } => d.variable_text_with(name, page, None, heads),
                 Seg::Inline { inline: Inline::RightTab, .. } => "\t".into(),
                 Seg::Inline { .. } => String::new(),
             };
@@ -318,7 +318,7 @@ fn item_href(d: &Doc, id: ItemId) -> Option<Value> {
     })
 }
 
-fn block(d: &Doc, pl: &Placed, frames_page: &BTreeMap<u64, usize>) -> Option<Value> {
+fn block(d: &Doc, pl: &Placed, frames_page: &BTreeMap<u64, usize>, heads: &Headings) -> Option<Value> {
     let it = d.item(pl.item)?;
     let slot = it.label.strip_prefix(SLOT).map(str::to_string);
     let mut v = match &it.kind {
@@ -329,7 +329,7 @@ fn block(d: &Doc, pl: &Placed, frames_page: &BTreeMap<u64, usize>) -> Option<Val
             }
             let pages: BTreeSet<usize> = story.frames.iter().filter_map(|f| frames_page.get(&f.0).copied()).collect();
             json!({"kind": "story", "story": tf.story.0, "frames": story.frames.iter().map(|f| f.0).collect::<Vec<_>>(),
-                "pages": pages, "columns": tf.columns, "paras": story_paras(d, tf.story, Some(pl.page))})
+                "pages": pages, "columns": tf.columns, "paras": story_paras(d, tf.story, Some(pl.page), heads)})
         }
         ItemKind::Graphic(g) => {
             let a = d.assets.get(&g.asset?)?;
@@ -372,7 +372,8 @@ pub fn content(core: &Core, _p: &Value) -> Result<Value, String> {
     let mut all = placed(d);
     let frames_page: BTreeMap<u64, usize> = all.iter().map(|p| (p.item.0, p.page)).collect();
     all.sort_by_key(|p| (p.page, p.pos.0, p.pos.1));
-    let blocks: Vec<Value> = all.iter().filter_map(|p| block(d, p, &frames_page)).collect();
+    let heads = if d.variables.iter().any(|v| v.kind == "runningHeader") { core.ses.renderer.layout(d).heads } else { Headings::default() };
+    let blocks: Vec<Value> = all.iter().filter_map(|p| block(d, p, &frames_page, &heads)).collect();
     let mut pages = Vec::new();
     for (si, sp) in d.spreads.iter().enumerate() {
         let first = d.first_page_of_spread(si);

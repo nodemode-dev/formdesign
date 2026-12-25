@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -5,13 +6,13 @@ use formdesign_interchange::idml::{b64, unb64};
 use formdesign_interchange::publish;
 use formdesign_interchange::text as timport;
 use formdesign_model::attrs::Attrs;
-use formdesign_model::doc::{Doc, DocSettings, Intent};
+use formdesign_model::doc::{Doc, DocSettings, Headings, Intent, LinkDest};
 use formdesign_model::geom::{Affine, Edges};
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{Graphic, ItemKind, TextFrame};
 use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::{BASIC_PARA, StyleKind, style_key};
-use formdesign_render::scene::{Brush, Op, PageScene, SceneOpts, page_scene};
+use formdesign_render::scene::{Brush, LinkTarget, Op, PageScene, SceneOpts, page_scene};
 use serde_json::{Value, json};
 
 use crate::cmd::object::fit_content;
@@ -552,29 +553,55 @@ fn interactive_info(c: &mut Ctx, p: &Value) -> Result<Value> {
 }
 
 fn export_idml(c: &mut Ctx, p: &Value) -> Result<Value> {
-    let doc = c.doc()?;
-    let bytes = formdesign_interchange::idml::write::write(doc).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
-    let anchors = doc.stories.values().flat_map(|s| &s.paras).flat_map(|p| &p.segs).any(|s| matches!(s, Seg::Inline { inline: Inline::Anchor { .. } | Inline::Index { .. }, .. }));
-    let lost = !doc.hyperlinks.is_empty() || anchors;
-    let warnings: &[&str] = if lost { &["hyperlinks, text anchors and index markers are not written to IDML"] } else { &[] };
+    let (bytes, lost) = formdesign_interchange::idml::write::write_counted(c.doc()?).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
+    let warnings: Vec<String> = (lost > 0).then(|| format!("links that overlap another link, or lead nowhere, are not written ({lost})")).into_iter().collect();
     deliver(p, bytes, json!({"warnings": warnings}))
 }
 
-fn page_link_warnings(doc: &Doc) -> Vec<String> {
-    let n = doc.hyperlinks.iter().filter(|h| matches!(h.dest, formdesign_model::doc::LinkDest::Page(_))).count();
-    (n > 0).then(|| format!("links to a page are not written to reflowable text ({n})")).into_iter().collect()
+fn link_warnings(doc: &Doc) -> Vec<String> {
+    let n = publish::uncarried_links(doc);
+    (n > 0).then(|| format!("links on objects left out of the text, or with an address or anchor it cannot follow, are not written ({n})")).into_iter().collect()
 }
 
-fn pub_opts(c: &Ctx, p: &Value) -> Result<publish::Opts> {
+/// The first and last page each paragraph is set on, so that a link to a page lands on the right words.
+fn para_pages(c: &mut Ctx) -> Result<BTreeMap<(StoryId, usize), (usize, usize)>> {
+    let lay = c.layout()?;
+    let doc = c.doc()?;
+    let mut out: BTreeMap<(StoryId, usize), (usize, usize)> = BTreeMap::new();
+    for (sid, sl) in &lay.stories {
+        for line in &sl.flow.lines {
+            let Some(page) = sl.frames.get(line.frame).and_then(|f| doc.page_of(*f)) else { continue };
+            let e = out.entry((*sid, line.para)).or_insert((page, page));
+            *e = (e.0.min(page), e.1.max(page));
+        }
+    }
+    Ok(out)
+}
+
+/// Headings by page for the writers that have no layout of their own.
+fn headings(c: &mut Ctx) -> Result<Headings> {
+    if !c.doc()?.variables.iter().any(|v| v.kind == "runningHeader") {
+        return Ok(Headings::default());
+    }
+    Ok(c.layout()?.heads.clone())
+}
+
+fn pub_opts(c: &mut Ctx, p: &Value) -> Result<publish::Opts> {
+    let heads = headings(c)?;
+    let para_pages = para_pages(c)?;
     let st = c.state()?;
     Ok(publish::Opts {
+        heads,
+        para_pages,
         title: args::opt_str(p, "title").map(str::to_string).unwrap_or_else(|| st.title()),
         author: args::opt_str(p, "author").unwrap_or("").to_string(),
         language: args::opt_str(p, "language").unwrap_or("en").to_string(),
     })
 }
 
-fn page_png(c: &mut Ctx, page: usize, scale: f64) -> Result<(Vec<u8>, String)> {
+type PageLinks = Vec<([f64; 4], LinkDest)>;
+
+fn page_png(c: &mut Ctx, page: usize, scale: f64) -> Result<(Vec<u8>, String, PageLinks)> {
     let lay = c.layout()?;
     let renderer = c.session.renderer.clone();
     let doc = c.doc()?;
@@ -582,7 +609,21 @@ fn page_png(c: &mut Ctx, page: usize, scale: f64) -> Result<(Vec<u8>, String)> {
     let r = formdesign_render::rasterize(&scene, doc, &renderer.outlines, &renderer.images, &formdesign_render::RasterOpts { scale, ..Default::default() });
     let png = formdesign_render::encode_png(&r).ok_or_else(|| EngineError::new("could not encode a page image"))?;
     let text = page_text(doc, &lay, page);
-    Ok((png, text))
+    let links = scene
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Link { rect, target } => {
+                let to = match target {
+                    LinkTarget::Url(u) => LinkDest::Url(u.clone()),
+                    LinkTarget::Page(p) => LinkDest::Page(*p),
+                };
+                Some(([rect.x0, rect.y0, rect.x1, rect.y1], to))
+            }
+            _ => None,
+        })
+        .collect();
+    Ok((png, text, links))
 }
 
 fn page_text(doc: &Doc, lay: &formdesign_text::layout::DocLayout, page: usize) -> String {
@@ -609,7 +650,7 @@ fn export_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let cover = if args::opt_bool(p, "cover").unwrap_or(false) { Some(page_png(c, 0, 1.5)?.0) } else { None };
     let bytes = publish::epub(c.doc()?, &o, cover, None).map_err(EngineError::new)?;
-    let warnings = page_link_warnings(c.doc()?);
+    let warnings = link_warnings(c.doc()?);
     deliver(p, bytes, json!({"warnings": warnings}))
 }
 
@@ -617,15 +658,17 @@ fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let n = c.doc()?.page_count();
     let mut pages = Vec::new();
+    let mut unfollowed = 0;
     for i in 0..n {
-        let (png, text) = page_png(c, i, 2.0)?;
+        let (png, text, links) = page_png(c, i, 2.0)?;
+        unfollowed += links.iter().filter(|l| matches!(&l.1, LinkDest::Url(u) if !publish::follows(u))).count();
         let pg = c.doc()?.page(i).ok_or_else(|| EngineError::new("no page"))?;
-        pages.push(publish::FixedPage { png, width: pg.width, height: pg.height, text });
+        pages.push(publish::FixedPage { png, width: pg.width, height: pg.height, text, links });
     }
     let bytes = publish::epub(c.doc()?, &o, None, Some(pages)).map_err(EngineError::new)?;
-    let mut warnings = vec!["fixed-layout pages are drawn as images with the page text kept for search and reading aids"];
-    if !c.doc()?.hyperlinks.is_empty() {
-        warnings.push("hyperlinks are not written to fixed-layout pages");
+    let mut warnings = vec!["fixed-layout pages are drawn as images with the page text kept for search and reading aids".to_string()];
+    if unfollowed > 0 {
+        warnings.push(format!("links to an address that a book reader cannot follow are not written ({unfollowed})"));
     }
     deliver(p, bytes, json!({"pages": n, "warnings": warnings}))
 }
@@ -633,7 +676,7 @@ fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
 fn export_html(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let html = publish::html(c.doc()?, &o);
-    let warnings = page_link_warnings(c.doc()?);
+    let warnings = link_warnings(c.doc()?);
     if args::opt_str(p, "path").is_some() {
         return deliver(p, html.into_bytes(), json!({"warnings": warnings}));
     }

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use formdesign_model::doc::Doc;
+use formdesign_model::doc::{Doc, Headings};
 use formdesign_model::geom::{Affine, BezPath, KShape, Point, Rect};
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{AutoSize, ItemKind, Shape, WrapMode};
@@ -26,6 +26,7 @@ pub struct DocLayout {
     pub stories: HashMap<StoryId, StoryLayout>,
     pub frame_of: HashMap<ItemId, (StoryId, usize)>,
     pub on_page: HashMap<(StoryId, usize), StoryLayout>,
+    pub heads: Headings,
 }
 
 impl DocLayout {
@@ -58,59 +59,43 @@ struct DocCtx<'a> {
     heads: &'a Headings,
 }
 
-/// The paragraphs in each running header style, in reading order, with the page each one starts on.
-#[derive(Default)]
-struct Headings(HashMap<String, Vec<(usize, String)>>);
-
-impl Headings {
-    fn collect(doc: &Doc, lay: &DocLayout) -> Headings {
-        let names = header_names(doc);
-        let styles: std::collections::HashSet<&str> = doc.variables.iter().filter(|v| names.contains(&v.name.as_str())).filter_map(|v| v.value.get("style").and_then(|s| s.as_str())).collect();
-        if styles.is_empty() {
-            return Headings::default();
+fn collect_headings(doc: &Doc, lay: &DocLayout) -> Headings {
+    let names = header_names(doc);
+    let styles: std::collections::HashSet<&str> = doc.variables.iter().filter(|v| names.contains(&v.name.as_str())).filter_map(|v| v.value.get("style").and_then(|s| s.as_str())).collect();
+    if styles.is_empty() {
+        return Headings::default();
+    }
+    let mut found: HashMap<&str, Vec<((usize, i64, i64, usize, usize, i64), String)>> = HashMap::new();
+    for (order, (sid, story)) in doc.stories.iter().enumerate() {
+        let Some(l) = lay.stories.get(sid) else { continue };
+        if l.frames.first().is_none_or(|f| doc.parent_of(*f).is_some()) {
+            continue;
         }
-        let mut found: HashMap<&str, Vec<((usize, i64, i64, usize, usize, i64), String)>> = HashMap::new();
-        for (order, (sid, story)) in doc.stories.iter().enumerate() {
-            let Some(l) = lay.stories.get(sid) else { continue };
-            if l.frames.first().is_none_or(|f| doc.parent_of(*f).is_some()) {
+        let mut last = None;
+        for line in &l.flow.lines {
+            if last.is_some_and(|p| p >= line.para) {
                 continue;
             }
-            let mut last = None;
-            for line in &l.flow.lines {
-                if last.is_some_and(|p| p >= line.para) {
-                    continue;
-                }
-                last = Some(line.para);
-                let Some(para) = story.paras.get(line.para) else { continue };
-                let Some(style) = styles.get(para.style.as_str()).copied() else { continue };
-                let Some(fid) = l.frames.get(line.frame) else { continue };
-                let Some(page) = doc.page_of(*fid) else { continue };
-                if uses_variable(std::slice::from_ref(para), &names) {
-                    continue;
-                }
-                let text = para.plain();
-                if text.trim().is_empty() {
-                    continue;
-                }
-                let b = doc.bounds(*fid).unwrap_or_default();
-                found.entry(style).or_default().push(((page, b.y0.round() as i64, b.x0.round() as i64, order, line.column, line.baseline.round() as i64), text));
+            last = Some(line.para);
+            let Some(para) = story.paras.get(line.para) else { continue };
+            let Some(style) = styles.get(para.style.as_str()).copied() else { continue };
+            let Some(fid) = l.frames.get(line.frame) else { continue };
+            let Some(page) = doc.page_of(*fid) else { continue };
+            if uses_variable(std::slice::from_ref(para), &names) {
+                continue;
             }
+            let text = para.plain();
+            if text.trim().is_empty() {
+                continue;
+            }
+            let b = doc.bounds(*fid).unwrap_or_default();
+            found.entry(style).or_default().push(((page, b.y0.round() as i64, b.x0.round() as i64, order, line.column, line.baseline.round() as i64), text));
         }
-        Headings(found.into_iter().map(|(style, mut list)| {
-            list.sort_by_key(|h| h.0);
-            (style.to_string(), list.into_iter().map(|(at, text)| (at.0, text)).collect())
-        }).collect())
     }
-
-    /// The first heading that starts on the page, or its last when `last` is set; a page without one keeps the
-    /// latest heading before it.
-    fn text(&self, style: &str, page: usize, last: bool) -> String {
-        let Some(list) = self.0.get(style) else { return String::new() };
-        let from = list.partition_point(|h| h.0 < page);
-        let upto = list.partition_point(|h| h.0 <= page);
-        let at = if !last && from < upto { Some(from) } else { upto.checked_sub(1) };
-        at.map(|i| list[i].1.clone()).unwrap_or_default()
-    }
+    Headings(found.into_iter().map(|(style, mut list)| {
+        list.sort_by_key(|h| h.0);
+        (style.to_string(), list.into_iter().map(|(at, text)| (at.0, text)).collect())
+    }).collect())
 }
 
 fn header_names(doc: &Doc) -> Vec<&str> {
@@ -192,12 +177,7 @@ impl Context for DocCtx<'_> {
 
     fn variable(&self, name: &str, frame: usize) -> String {
         let page = self.pages.get(frame).copied().flatten();
-        if let Some(v) = self.doc.variables.iter().find(|v| v.name == name).filter(|v| v.kind == "runningHeader") {
-            let style = v.value.get("style").and_then(|s| s.as_str()).unwrap_or("");
-            let last = v.value.get("use").and_then(|s| s.as_str()) == Some("last");
-            return page.map(|p| self.heads.text(style, p, last)).unwrap_or_default();
-        }
-        self.doc.variable_text_in(name, page, self.frame_items.get(frame).copied())
+        self.doc.variable_text_with(name, page, self.frame_items.get(frame).copied(), self.heads)
     }
 
     fn marker(&self, marker: Marker, frame: usize) -> String {
@@ -477,7 +457,7 @@ pub fn layout_doc(doc: &Doc, fonts: &FontBook) -> DocLayout {
             out.stories.insert(*sid, l);
         }
     }
-    let mut heads = Headings::collect(doc, &out);
+    let mut heads = collect_headings(doc, &out);
     let names = header_names(doc);
     let users: Vec<StoryId> = doc.stories.iter().filter(|(_, st)| !names.is_empty() && st.frames.first().is_some_and(|f| doc.parent_of(*f).is_none()) && uses_variable(&st.paras, &names)).map(|(s, _)| *s).collect();
     for sid in &users {
@@ -486,7 +466,7 @@ pub fn layout_doc(doc: &Doc, fonts: &FontBook) -> DocLayout {
         }
     }
     if !users.is_empty() {
-        heads = Headings::collect(doc, &out);
+        heads = collect_headings(doc, &out);
     }
     let notes = doc.prefs.get("footnotes");
     if notes.and_then(|v| v.get("scope")).and_then(|v| v.as_str()) == Some("document") {
@@ -531,5 +511,6 @@ pub fn layout_doc(doc: &Doc, fonts: &FontBook) -> DocLayout {
             }
         }
     }
+    out.heads = heads;
     out
 }
