@@ -289,7 +289,6 @@ fn drop_view(c: &mut Ctx, id: ItemId) -> Result<()> {
     {
         let doc = c.doc_mut()?;
         doc.assets.remove(&AssetId(v));
-        c.session.renderer.images.forget(AssetId(v));
     }
     Ok(())
 }
@@ -368,7 +367,6 @@ fn apply_layers(c: &mut Ctx, id: ItemId, change: Option<&Value>, show_all: bool,
                 };
                 let nid = doc.add_asset(na);
                 view_id = Some(nid.0);
-                c.session.renderer.images.forget(nid);
             }
             None => {
                 drop_view(c, id)?;

@@ -8,7 +8,7 @@ use formdesign_model::doc::{Doc, Home};
 use formdesign_model::geom::{Affine, Vec2};
 use formdesign_model::ids::{AssetId, ItemId, StoryId};
 use formdesign_model::item::ItemKind;
-use formdesign_model::story::{Inline, Seg};
+use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::StyleKind;
 use serde_json::{Value, json};
 
@@ -67,6 +67,7 @@ fn swatch_edit(c: &mut Ctx, p: &Value) -> Result<Value> {
 fn matches_swatch(v: &Value, name: &str) -> bool {
     match v {
         Value::String(s) => swatch_key(s) == name,
+        Value::Object(o) if o.get("kind").and_then(Value::as_str) == Some("swatch") => o.get("name").and_then(Value::as_str).is_some_and(|s| swatch_key(s) == name),
         Value::Object(o) => o.get("swatch").and_then(Value::as_str).is_some_and(|s| swatch_key(s) == name),
         _ => false,
     }
@@ -74,10 +75,45 @@ fn matches_swatch(v: &Value, name: &str) -> bool {
 
 fn swap_value(v: &mut Value, to: &str) {
     match v {
+        Value::Object(o) if o.get("kind").and_then(Value::as_str) == Some("swatch") => {
+            o.insert("name".into(), json!(to));
+        }
         Value::Object(o) => {
             o.insert("swatch".into(), json!(to));
         }
         _ => *v = json!(to),
+    }
+}
+
+fn swap_keyed(key: &str, v: &mut Value, from: &str, to: &str) {
+    const PAINTS: [&str; 8] = ["fill", "stroke", "color", "paint", "underlineColor", "strikeColor", "firstColor", "nextColor"];
+    if PAINTS.contains(&key) && matches_swatch(v, from) {
+        swap_value(v, to);
+        return;
+    }
+    match v {
+        Value::Object(o) => o.iter_mut().for_each(|(k, x)| swap_keyed(k, x, from, to)),
+        Value::Array(a) => a.iter_mut().for_each(|x| swap_keyed(key, x, from, to)),
+        _ => {}
+    }
+}
+
+fn swap_attrs<'a>(attrs: impl IntoIterator<Item = (&'a String, &'a mut Value)>, from: &str, to: &str) {
+    for (k, v) in attrs {
+        swap_keyed(k, v, from, to);
+    }
+}
+
+fn swap_para(p: &mut Para, from: &str, to: &str) {
+    swap_attrs(&mut p.over, from, to);
+    for s in p.segs.iter_mut() {
+        swap_attrs(s.format_mut().1, from, to);
+        if let Seg::Inline { inline: Inline::Table { table }, .. } = s {
+            swap_attrs(&mut table.attrs, from, to);
+            for cell in table.cells.iter_mut() {
+                swap_attrs(&mut cell.attrs, from, to);
+            }
+        }
     }
 }
 
@@ -106,39 +142,37 @@ pub fn replace_swatch(doc: &mut Doc, from: &str, to: &str) {
             *base = to.to_string();
         }
     }
-    for kind in [StyleKind::Paragraph, StyleKind::Character] {
-        for st in doc.styles.list_mut(kind).iter_mut() {
-            for k in ["fill", "stroke"] {
-                if let Some(v) = st.attrs.get_mut(k)
-                    && matches_swatch(v, from)
-                {
-                    swap_value(v, to);
-                }
+    for sw in doc.swatches.iter_mut() {
+        if let SwatchValue::Mixed { parts } = &mut sw.value {
+            for part in parts.iter_mut().filter(|p| p.ink == from) {
+                part.ink = to.to_string();
             }
         }
     }
-    let f = from.to_string();
-    let t = to.to_string();
+    for kind in [StyleKind::Paragraph, StyleKind::Character, StyleKind::Object, StyleKind::Table, StyleKind::Cell] {
+        for st in doc.styles.list_mut(kind).iter_mut() {
+            swap_attrs(&mut st.attrs, from, to);
+        }
+    }
+    let ids: Vec<ItemId> = doc.items.keys().copied().collect();
+    for id in ids {
+        let Some(it) = doc.item(id) else { continue };
+        let mut extra = it.extra.clone();
+        swap_attrs(&mut extra, from, to);
+        if extra != it.extra
+            && let Some(it) = doc.item_mut(id)
+        {
+            it.extra = extra;
+        }
+    }
     walk::paras_where(
         doc,
-        &move |p| ["fill", "stroke"].iter().any(|k| p.over.get(*k).is_some_and(|v| matches_swatch(v, &f)) || p.segs.iter().any(|s| s.over().get(*k).is_some_and(|v| matches_swatch(v, &f)))),
-        &mut |p| {
-            for k in ["fill", "stroke"] {
-                if let Some(v) = p.over.get_mut(k)
-                    && matches_swatch(v, from)
-                {
-                    swap_value(v, &t);
-                }
-                for s in p.segs.iter_mut() {
-                    let (_, over) = s.format_mut();
-                    if let Some(v) = over.get_mut(k)
-                        && matches_swatch(v, from)
-                    {
-                        swap_value(v, &t);
-                    }
-                }
-            }
+        &|p| {
+            let mut probe = p.clone();
+            swap_para(&mut probe, from, to);
+            probe != *p
         },
+        &mut |p| swap_para(p, from, to),
     );
 }
 
@@ -387,7 +421,6 @@ fn refresh_asset(c: &mut Ctx, a: AssetId, path: &str) -> Result<()> {
     fresh.id = a;
     let doc = c.doc_mut()?;
     doc.assets.insert(a, fresh);
-    c.session.renderer.images.forget(a);
     crate::cmd::imaging::relinked(c, a)?;
     Ok(())
 }

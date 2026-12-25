@@ -1,7 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, Weak};
 
-use formdesign_model::ids::AssetId;
 use formdesign_model::item::Asset;
 
 pub struct Decoded {
@@ -29,19 +28,33 @@ pub fn is_pdf(a: &Asset) -> bool {
     a.mime == "application/pdf" || a.data.starts_with(b"%PDF")
 }
 
-type Cache = HashMap<(AssetId, u32), Option<Arc<Decoded>>>;
-type PixCache = HashMap<(AssetId, u32), Option<Arc<vello_cpu::Pixmap>>>;
+type Key = (usize, u32, u32);
+type Cache<T> = HashMap<Key, (Weak<Vec<u8>>, Option<Arc<T>>)>;
 
 #[derive(Default)]
 pub struct Images {
-    cache: RwLock<Cache>,
-    pix: RwLock<PixCache>,
+    cache: RwLock<Cache<Decoded>>,
+    pix: RwLock<Cache<vello_cpu::Pixmap>>,
+}
+
+fn key_of(asset: &Asset, scale: f64) -> Key {
+    let step = if is_pdf(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 };
+    (Arc::as_ptr(&asset.data) as usize, asset.page, step)
+}
+
+fn keep<T>(m: &mut Cache<T>, key: Key, asset: &Asset, made: Option<Arc<T>>) {
+    m.retain(|_, v| v.0.strong_count() > 0);
+    if key.2 != 0 {
+        let top = m.keys().filter(|k| k.0 == key.0 && k.1 == key.1).map(|k| k.2).max().unwrap_or(0);
+        m.retain(|k, _| k.0 != key.0 || k.1 != key.1 || k.2 == top);
+    }
+    m.insert(key, (Arc::downgrade(&asset.data), made));
 }
 
 impl Images {
     pub fn pixmap(&self, asset: &Asset, scale: f64) -> Option<Arc<vello_cpu::Pixmap>> {
-        let key = (asset.id, if is_pdf(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
-        if let Some(hit) = self.pix.read().ok().and_then(|m| m.get(&key).cloned()) {
+        let key = key_of(asset, scale);
+        if let Some(hit) = self.pix.read().ok().and_then(|m| m.get(&key).map(|v| v.1.clone())) {
             return hit;
         }
         let made = self.get(asset, scale).filter(|d| d.width > 0 && d.height > 0 && d.width <= 65535 && d.height <= 65535).map(|d| {
@@ -50,36 +63,19 @@ impl Images {
             Arc::new(vello_cpu::Pixmap::from_parts(px, d.width as u16, d.height as u16))
         });
         if let Ok(mut m) = self.pix.write() {
-            if key.1 != 0 {
-                let top = m.keys().filter(|k| k.0 == key.0).map(|k| k.1).max().unwrap_or(0);
-                m.retain(|k, _| k.0 != key.0 || k.1 == top);
-            }
-            m.insert(key, made.clone());
+            keep(&mut m, key, asset, made.clone());
         }
         made
     }
 
-    pub fn forget(&self, asset: AssetId) {
-        if let Ok(mut m) = self.cache.write() {
-            m.retain(|k, _| k.0 != asset);
-        }
-        if let Ok(mut m) = self.pix.write() {
-            m.retain(|k, _| k.0 != asset);
-        }
-    }
-
     pub fn get(&self, asset: &Asset, scale: f64) -> Option<Arc<Decoded>> {
-        let key = (asset.id, if is_pdf(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
-        if let Some(hit) = self.cache.read().ok().and_then(|m| m.get(&key).cloned()) {
+        let key = key_of(asset, scale);
+        if let Some(hit) = self.cache.read().ok().and_then(|m| m.get(&key).map(|v| v.1.clone())) {
             return hit;
         }
-        let decoded = if is_pdf(asset) { render_pdf(asset, key.1 as f64 / 4.0) } else { decode(&asset.data) }.map(Arc::new);
+        let decoded = if is_pdf(asset) { render_pdf(asset, key.2 as f64 / 4.0) } else { decode(&asset.data) }.map(Arc::new);
         if let Ok(mut m) = self.cache.write() {
-            if key.1 != 0 {
-                let top = m.keys().filter(|k| k.0 == key.0).map(|k| k.1).max().unwrap_or(0);
-                m.retain(|k, _| k.0 != key.0 || k.1 == top);
-            }
-            m.insert(key, decoded.clone());
+            keep(&mut m, key, asset, decoded.clone());
         }
         decoded
     }

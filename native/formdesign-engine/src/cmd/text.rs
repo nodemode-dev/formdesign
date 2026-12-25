@@ -506,6 +506,100 @@ fn rename_refs(doc: &mut formdesign_model::doc::Doc, kind: StyleKind, from: &str
         }
         _ => {}
     }
+    retarget(doc, kind, from, to);
+}
+
+fn restack(name: &str, from: &str, to: &str) -> Option<String> {
+    use formdesign_model::style::{CHAR_STACK, NO_CHAR};
+    let parts: Vec<String> = name.split(CHAR_STACK).map(style_key).collect();
+    if !parts.iter().any(|s| s == from) {
+        return None;
+    }
+    let out: Vec<String> = parts.into_iter().map(|s| if s == from { to.to_string() } else { s }).filter(|s| s != NO_CHAR).collect();
+    Some(if out.is_empty() { NO_CHAR.to_string() } else { out.join(CHAR_STACK) })
+}
+
+fn rename_value(v: Option<&mut Value>, from: &str, to: &str) {
+    if let Some(v) = v
+        && v.as_str().is_some_and(|s| style_key(s) == from)
+    {
+        *v = json!(to);
+    }
+}
+
+fn retarget_attrs(a: &mut Attrs, kind: StyleKind, from: &str, to: &str) {
+    match kind {
+        StyleKind::Paragraph => {
+            for k in ["paraStyle", "paragraphStyle"] {
+                rename_value(a.get_mut(k), from, to);
+            }
+        }
+        StyleKind::Character => {
+            for k in ["nested", "nestedLines", "grep"] {
+                for e in a.get_mut(k).and_then(Value::as_array_mut).into_iter().flatten() {
+                    if let Some(n) = e.get("style").and_then(Value::as_str).and_then(|s| restack(s, from, to)) {
+                        e["style"] = json!(n);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn retarget_para(p: &mut formdesign_model::story::Para, kind: StyleKind, from: &str, to: &str) {
+    retarget_attrs(&mut p.over, kind, from, to);
+    for s in p.segs.iter_mut() {
+        let (st, over) = s.format_mut();
+        retarget_attrs(over, kind, from, to);
+        if kind == StyleKind::Character
+            && let Some(n) = st.as_deref().and_then(|n| restack(n, from, to))
+        {
+            *st = (n != formdesign_model::style::NO_CHAR).then_some(n);
+        }
+        if let formdesign_model::story::Seg::Inline { inline: formdesign_model::story::Inline::Table { table }, .. } = s {
+            retarget_attrs(&mut table.attrs, kind, from, to);
+            for cell in table.cells.iter_mut() {
+                retarget_attrs(&mut cell.attrs, kind, from, to);
+            }
+        }
+    }
+}
+
+fn retarget(doc: &mut formdesign_model::doc::Doc, kind: StyleKind, from: &str, to: &str) {
+    if !matches!(kind, StyleKind::Paragraph | StyleKind::Character) {
+        return;
+    }
+    for k in [StyleKind::Paragraph, StyleKind::Character, StyleKind::Object, StyleKind::Table, StyleKind::Cell] {
+        for st in doc.styles.list_mut(k).iter_mut() {
+            retarget_attrs(&mut st.attrs, kind, from, to);
+        }
+    }
+    walk::paras_where(
+        doc,
+        &|p| {
+            let mut probe = p.clone();
+            retarget_para(&mut probe, kind, from, to);
+            probe != *p
+        },
+        &mut |p| retarget_para(p, kind, from, to),
+    );
+    if kind != StyleKind::Paragraph {
+        return;
+    }
+    for v in doc.variables.iter_mut().filter(|v| v.kind == "runningHeader") {
+        rename_value(v.value.get_mut("style"), from, to);
+    }
+    for e in doc.prefs.get_mut("toc").and_then(|t| t.get_mut("entries")).and_then(Value::as_array_mut).into_iter().flatten() {
+        if e.is_string() {
+            rename_value(Some(e), from, to);
+        } else {
+            rename_value(e.get_mut("style"), from, to);
+        }
+    }
+    for pair in doc.xml.get_mut("styleMap").and_then(Value::as_array_mut).into_iter().flatten() {
+        rename_value(pair.get_mut(0), from, to);
+    }
 }
 
 fn style_edit(c: &mut Ctx, p: &Value, id: &str) -> Result<Value> {
@@ -674,6 +768,7 @@ fn style_delete(c: &mut Ctx, p: &Value, id: &str) -> Result<Value> {
         StyleKind::Object => rename_refs(doc, kind, &name, &repl),
         _ => {}
     }
+    retarget(doc, kind, &name, &repl);
     ok()
 }
 
