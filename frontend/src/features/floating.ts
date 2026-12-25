@@ -1,11 +1,14 @@
+import { rootZoom } from '../ui/ui-scale';
+
 export interface Floating { place(): void }
 
 export function floating(root: HTMLElement, head: HTMLElement, key: string, fallback: () => { x: number; y: number }): Floating {
   let pos: { x: number; y: number } | null = null;
   const move = (x: number, y: number) => {
     const w = root.offsetWidth || 400;
-    const cx = Math.round(Math.max(80 - w, Math.min(window.innerWidth - 80, x)));
-    const cy = Math.round(Math.max(8, Math.min(window.innerHeight - 48, y)));
+    const z = rootZoom();
+    const cx = Math.round(Math.max(80 - w, Math.min(window.innerWidth / z - 80, x)));
+    const cy = Math.round(Math.max(8, Math.min(window.innerHeight / z - 48, y)));
     pos = { x: cx, y: cy };
     root.style.left = `${cx}px`;
     root.style.top = `${cy}px`;
@@ -17,7 +20,7 @@ export function floating(root: HTMLElement, head: HTMLElement, key: string, fall
     start = { px: e.clientX, py: e.clientY, x: pos?.x ?? 0, y: pos?.y ?? 0 };
     root.classList.add('is-moving');
   });
-  head.addEventListener('pointermove', (e) => { if (start) move(start.x + e.clientX - start.px, start.y + e.clientY - start.py); });
+  head.addEventListener('pointermove', (e) => { const z = rootZoom(); if (start) move(start.x + (e.clientX - start.px) / z, start.y + (e.clientY - start.py) / z); });
   const end = () => {
     if (!start) return;
     start = null;

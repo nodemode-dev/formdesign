@@ -6,6 +6,7 @@ import { confirmAction, promptName } from '../ui/dialogs';
 import { enhanceSelect } from '../ui/dropdown';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { rootZoom } from '../ui/ui-scale';
 import type { Workspace } from '../ui/workspace';
 
 type Mode = 'text' | 'grep' | 'glyph' | 'object';
@@ -414,8 +415,9 @@ export class FindWindow {
   }
 
   private moveTo(x: number, y: number): void {
-    const cx = Math.round(Math.max(8 - 440 + 80, Math.min(window.innerWidth - 80, x)));
-    const cy = Math.round(Math.max(8, Math.min(window.innerHeight - 48, y)));
+    const z = rootZoom();
+    const cx = Math.round(Math.max(8 - 440 + 80, Math.min(window.innerWidth / z - 80, x)));
+    const cy = Math.round(Math.max(8, Math.min(window.innerHeight / z - 48, y)));
     this.pos = { x: cx, y: cy };
     this.root.style.left = `${cx}px`;
     this.root.style.top = `${cy}px`;
@@ -430,7 +432,7 @@ export class FindWindow {
       start = { px: e.clientX, py: e.clientY, x: this.pos?.x ?? 0, y: this.pos?.y ?? 0 };
       setClass(this.root, 'is-moving', true);
     });
-    head.addEventListener('pointermove', (e) => { if (start) this.moveTo(start.x + e.clientX - start.px, start.y + e.clientY - start.py); });
+    head.addEventListener('pointermove', (e) => { const z = rootZoom(); if (start) this.moveTo(start.x + (e.clientX - start.px) / z, start.y + (e.clientY - start.py) / z); });
     const end = () => {
       if (!start) return;
       start = null;

@@ -1,5 +1,6 @@
 import { el, setHidden, setText } from './dom';
 import { icon } from './icons';
+import { rootZoom } from './ui-scale';
 
 /** A native <select> shown as the target's menu (Phase 21, UI_SPEC.md; s21's blend modes, s23's workspaces): a button
  *  with the chosen label and a chevron; a rounded list with an optional search, the <optgroup>s as small grey headings,
@@ -59,10 +60,11 @@ export function enhanceSelect(select: HTMLSelectElement, opts: { search?: string
     document.addEventListener('pointerdown', outside, true);
     setHidden(pop, false);
     btn.setAttribute('aria-expanded', 'true');
-    const r = btn.getBoundingClientRect(), h = pop.offsetHeight;
-    pop.style.minWidth = `${Math.round(r.width)}px`;
-    pop.style.left = `${Math.round(Math.min(r.left, window.innerWidth - pop.offsetWidth - 4))}px`;
-    pop.style.top = `${Math.round(r.bottom + 4 + h <= window.innerHeight - 4 ? r.bottom + 4 : Math.max(4, r.top - 4 - h))}px`;
+    const z = rootZoom(), box = btn.getBoundingClientRect(), h = pop.offsetHeight;
+    const left = box.left / z, top = box.top / z, bottom = box.bottom / z, tall = window.innerHeight / z;
+    pop.style.minWidth = `${Math.round(box.width / z)}px`;
+    pop.style.left = `${Math.round(Math.min(left, window.innerWidth / z - pop.offsetWidth - 4))}px`;
+    pop.style.top = `${Math.round(bottom + 4 + h <= tall - 4 ? bottom + 4 : Math.max(4, top - 4 - h))}px`;
     (search ?? (list.querySelector('.is-chosen') as HTMLElement | null) ?? btn).focus();
     (list.querySelector('.is-chosen') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
   };
