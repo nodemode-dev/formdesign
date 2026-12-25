@@ -32,6 +32,9 @@ pub fn lay(fonts: &FontBook, inputs: &[ParaInput], path: &BezPath, start: f64, f
                 }
                 r.x0 += x;
                 r.x1 += x;
+                if r.text.is_empty() {
+                    r.text = inp.text.clone();
+                }
                 runs.push(r);
             }
             x += line.width;

@@ -1493,11 +1493,23 @@ impl Ctx<'_> {
                     vscale: r.props.v_scale,
                     skew: r.props.skew,
                     xf,
-                    ranges: vec![0..0; glyphs.len()],
+                    ranges: r
+                        .glyphs
+                        .iter()
+                        .map(|g| {
+                            if g.cluster == GENERATED {
+                                return 0..0;
+                            }
+                            let start = g.cluster.min(r.text.len());
+                            let next = r.glyphs.iter().map(|o| o.cluster).filter(|c| *c != GENERATED && *c > g.cluster).min();
+                            let end = next.unwrap_or_else(|| next_char(&r.text, start)).min(r.text.len()).max(start);
+                            if r.text.is_char_boundary(start) && r.text.is_char_boundary(end) { start..end } else { 0..0 }
+                        })
+                        .collect(),
                     glyphs,
                     advances,
                     per_glyph: Some(per),
-                    text: String::new(),
+                    text: r.text.clone(),
                     fill,
                     stroke: run_stroke(self.doc, r),
                 }));
