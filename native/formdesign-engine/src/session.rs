@@ -368,6 +368,7 @@ impl Session {
                     && !Arc::ptr_eq(&st.doc, &doc)
                 {
                     let merge = typing && st.coalesce == Some(rev0) && st.history.undo.last().is_some_and(|s| s.label == "Typing");
+                    crate::ops::follow_text_links(&doc, &mut st.doc);
                     if merge {
                         st.history.redo.clear();
                     } else {

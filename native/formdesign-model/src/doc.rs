@@ -871,6 +871,45 @@ impl Doc {
         found
     }
 
+    /// Moves every stored page destination after pages move: `to` gives an old page index its new one, or None when
+    /// the page is gone.
+    pub fn remap_pages(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        for h in self.hyperlinks.iter_mut() {
+            if let LinkDest::Page(n) = h.dest {
+                h.dest = to(n).map_or_else(|| LinkDest::Anchor(String::new()), LinkDest::Page);
+            }
+        }
+        let page = |v: &Value| v.get("page").and_then(Value::as_u64).map(|n| n as usize);
+        if let Some(Value::Array(marks)) = self.prefs.get_mut("bookmarks") {
+            marks.retain_mut(|m| match page(m).map(&to) {
+                Some(Some(n)) => {
+                    m["page"] = Value::from(n);
+                    true
+                }
+                Some(None) => false,
+                None => true,
+            });
+            marks.sort_by_key(|m| page(m).unwrap_or(0));
+        }
+        for it in self.items.values_mut() {
+            let Some(action) = it.extra.get("button").and_then(|b| b.get("action")) else { continue };
+            if action.get("kind").and_then(Value::as_str) != Some("goToPage") {
+                continue;
+            }
+            let Some(old) = page(action) else { continue };
+            let new = to(old);
+            if new == Some(old) {
+                continue;
+            }
+            if let Some(action) = Arc::make_mut(it).extra.get_mut("button").and_then(|b| b.get_mut("action")) {
+                match new {
+                    Some(n) => action["page"] = Value::from(n),
+                    None => *action = serde_json::json!({"kind": "none"}),
+                }
+            }
+        }
+    }
+
     pub fn check(&self) -> Result<()> {
         if self.spreads.is_empty() {
             return err("a document needs at least one page");

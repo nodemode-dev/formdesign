@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use formdesign_model::color::Paint;
-use formdesign_model::doc::{Doc, Home};
+use formdesign_model::doc::{Doc, Home, LinkSource};
 use formdesign_model::geom::{Affine, Point, Rect, Vec2};
 use formdesign_model::ids::{ItemId, LayerId, StoryId};
 use formdesign_model::item::{Graphic, Item, ItemKind, Shape, Stroke, TextFrame};
@@ -105,6 +105,69 @@ pub fn transform_items(doc: &mut Doc, ids: &[ItemId], m: Affine) {
 
 pub fn move_items(doc: &mut Doc, ids: &[ItemId], d: Vec2) {
     transform_items(doc, ids, Affine::translate(d));
+}
+
+/// Where the text link at `start..end` of `old` sits in `new`, or None when its text was deleted.
+fn follow_range(old: &[char], new: &[char], start: usize, end: usize) -> Option<(usize, usize)> {
+    let start = start.min(old.len());
+    let end = end.clamp(start, old.len());
+    let short = old.len().min(new.len());
+    let head = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let tail = old.iter().rev().zip(new.iter().rev()).take_while(|(a, b)| a == b).count();
+    let shifted = |i: usize| i + new.len() - old.len();
+    for (p, s) in [(head, tail.min(short - head)), (head.min(short - tail), tail)] {
+        if end <= p {
+            return Some((start, end));
+        }
+        if start >= old.len() - s {
+            return Some((shifted(start), shifted(end)));
+        }
+    }
+    let s = tail.min(short - head);
+    let (old_end, new_end) = (old.len() - s, new.len() - s);
+    let text = &old[start..end];
+    if !text.is_empty()
+        && let Some(at) = (0..=new.len().saturating_sub(text.len())).filter(|i| new.get(*i..*i + text.len()) == Some(text)).min_by_key(|i| i.abs_diff(start))
+        && (start >= head && end <= old_end)
+    {
+        return Some((at, at + text.len()));
+    }
+    let from = start.min(head);
+    let to = if end > old_end { shifted(end) } else { new_end };
+    (to > from).then_some((from, to))
+}
+
+/// Keeps text hyperlinks on their words after a command has edited stories.
+pub fn follow_text_links(before: &Doc, doc: &mut Arc<Doc>) {
+    let mut moves: Vec<(u64, Option<(usize, usize)>)> = Vec::new();
+    for h in &before.hyperlinks {
+        let LinkSource::Text { story, start, end } = h.source else { continue };
+        let (Some(old), Some(new)) = (before.stories.get(&story), doc.stories.get(&story)) else { continue };
+        if Arc::ptr_eq(old, new) || !doc.hyperlinks.iter().any(|n| n.id == h.id && n.source == h.source) {
+            continue;
+        }
+        let (old, new): (Vec<char>, Vec<char>) = (old.text().chars().collect(), new.text().chars().collect());
+        if old != new {
+            let to = follow_range(&old, &new, start, end);
+            if to != Some((start, end)) {
+                moves.push((h.id, to));
+            }
+        }
+    }
+    if moves.is_empty() {
+        return;
+    }
+    let doc = Arc::make_mut(doc);
+    for (id, to) in moves {
+        match to {
+            Some((a, b)) => {
+                if let Some(LinkSource::Text { start, end, .. }) = doc.hyperlinks.iter_mut().find(|h| h.id == id).map(|h| &mut h.source) {
+                    (*start, *end) = (a, b);
+                }
+            }
+            None => doc.hyperlinks.retain(|h| h.id != id),
+        }
+    }
 }
 
 pub fn duplicate(doc: &mut Doc, id: ItemId, offset: Vec2, home: Option<Home>) -> Option<ItemId> {
