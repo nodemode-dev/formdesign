@@ -364,11 +364,7 @@ fn step_and_repeat(c: &mut Ctx, p: &Value) -> Result<Value> {
     let doc = c.doc_mut()?;
     let mut out = Vec::new();
     for off in cells {
-        for id in &ids {
-            if let Some(n) = ops::duplicate(doc, *id, off, None) {
-                out.push(n);
-            }
-        }
+        out.extend(ops::duplicate_all(doc, &ids, off, None));
     }
     c.set_selection(Selection::items(out.clone()));
     Ok(json!({"ids": out, "count": out.len()}))

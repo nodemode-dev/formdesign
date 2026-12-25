@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use formdesign_model::color::Paint;
@@ -5,7 +6,7 @@ use formdesign_model::doc::{Doc, Home};
 use formdesign_model::geom::{Affine, Point, Rect, Vec2};
 use formdesign_model::ids::{ItemId, LayerId, StoryId};
 use formdesign_model::item::{Graphic, Item, ItemKind, Shape, Stroke, TextFrame};
-use formdesign_model::story::Para;
+use formdesign_model::story::{Inline, Para, Seg};
 
 use crate::{EngineError, Result};
 
@@ -107,11 +108,78 @@ pub fn move_items(doc: &mut Doc, ids: &[ItemId], d: Vec2) {
 }
 
 pub fn duplicate(doc: &mut Doc, id: ItemId, offset: Vec2, home: Option<Home>) -> Option<ItemId> {
+    copy_item(doc, id, offset, home, &mut Vec::new())
+}
+
+/// Copies several objects at once, so frames threaded to each other give one copied thread.
+pub fn duplicate_all(doc: &mut Doc, ids: &[ItemId], offset: Vec2, home: Option<Home>) -> Vec<ItemId> {
+    let mut frames = Vec::new();
+    let out = ids.iter().filter_map(|id| copy_item(doc, *id, offset, home, &mut frames)).collect();
+    rethread(doc, &frames);
+    out
+}
+
+pub(crate) fn rethread(doc: &mut Doc, frames: &[(ItemId, ItemId)]) {
+    let mut by_story: BTreeMap<StoryId, Vec<(usize, ItemId)>> = BTreeMap::new();
+    for (from, to) in frames {
+        if let Some(sid) = doc.item(*from).and_then(|i| i.story()) {
+            let ord = doc.story(sid).and_then(|s| s.frames.iter().position(|f| f == from)).unwrap_or(usize::MAX);
+            by_story.entry(sid).or_default().push((ord, *to));
+        }
+    }
+    for mut fs in by_story.into_values() {
+        fs.sort();
+        fs.dedup();
+        if fs.len() < 2 {
+            continue;
+        }
+        let Some(keep) = doc.item(fs[0].1).and_then(|i| i.story()) else { continue };
+        for (_, f) in &fs[1..] {
+            let old = doc.item(*f).and_then(|i| i.story());
+            if let Some(it) = doc.item_mut(*f)
+                && let ItemKind::Text(tf) = &mut it.kind
+            {
+                tf.story = keep;
+            }
+            if let Some(o) = old.filter(|o| *o != keep) {
+                let orphans: Vec<ItemId> = doc.items.values().filter(|i| i.anchored_in == Some(o)).map(|i| i.id).collect();
+                for x in orphans {
+                    doc.remove_item(x);
+                }
+                doc.stories.remove(&o);
+            }
+        }
+        if let Some(st) = doc.story_mut(keep) {
+            st.frames = fs.iter().map(|f| f.1).collect();
+        }
+    }
+}
+
+fn copy_anchored(doc: &mut Doc, paras: &mut [Para], story: StoryId, frames: &mut Vec<(ItemId, ItemId)>) {
+    for p in paras {
+        for seg in p.segs.iter_mut() {
+            let Seg::Inline { inline, .. } = seg else { continue };
+            match inline {
+                Inline::Anchored { item, .. } => {
+                    if let Some(n) = copy_item(doc, *item, Vec2::ZERO, Some(Home::Anchored(story)), frames) {
+                        *item = n;
+                    }
+                }
+                Inline::Footnote { paras } => copy_anchored(doc, paras, story, frames),
+                Inline::Table { table } => table.cells.iter_mut().for_each(|c| copy_anchored(doc, &mut c.paras, story, frames)),
+                _ => {}
+            }
+        }
+    }
+}
+
+fn copy_item(doc: &mut Doc, id: ItemId, offset: Vec2, home: Option<Home>, frames: &mut Vec<(ItemId, ItemId)>) -> Option<ItemId> {
     let src = doc.item(id)?.clone();
     let home = home.or_else(|| doc.home(id))?;
     let mut copy = src.clone();
     copy.id = ItemId(0);
     copy.group = None;
+    copy.anchored_in = None;
     if matches!(home, Home::Spread(_) | Home::Parent(_)) {
         copy.xf = Affine::translate(offset) * copy.xf;
     }
@@ -125,7 +193,8 @@ pub fn duplicate(doc: &mut Doc, id: ItemId, offset: Vec2, home: Option<Home>) ->
         ItemKind::Text(tf) => {
             let old = tf.story;
             let new = doc.new_story("Basic Paragraph");
-            let paras = doc.story(old).map(|s| s.paras.clone()).unwrap_or_default();
+            let mut paras = doc.story(old).map(|s| s.paras.clone()).unwrap_or_default();
+            copy_anchored(doc, &mut paras, new, frames);
             if let Some(st) = doc.story_mut(new) {
                 st.paras = paras;
             }
@@ -139,17 +208,18 @@ pub fn duplicate(doc: &mut Doc, id: ItemId, offset: Vec2, home: Option<Home>) ->
         && let Some(st) = doc.story_mut(sid)
     {
         st.frames = vec![nid];
+        frames.push((id, nid));
     }
     match &src.kind {
         ItemKind::Group { children } => {
             for c in children {
-                duplicate(doc, *c, offset, Some(Home::Group(nid)));
+                copy_item(doc, *c, offset, Some(Home::Group(nid)), frames);
             }
         }
         ItemKind::States { states, .. } => {
             for (si, s) in states.iter().enumerate() {
                 for c in &s.items {
-                    if let Some(cid) = duplicate(doc, *c, offset, Some(Home::Group(nid)))
+                    if let Some(cid) = copy_item(doc, *c, offset, Some(Home::Group(nid)), frames)
                         && let Some(ItemKind::States { states, .. }) = doc.item_mut(nid).map(|i| &mut i.kind)
                         && let Some(st) = states.get_mut(si)
                     {

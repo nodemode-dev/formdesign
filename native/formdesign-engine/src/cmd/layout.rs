@@ -563,7 +563,7 @@ fn duplicate_spread(c: &mut Ctx, p: &Value) -> Result<Value> {
     let spread = doc.spreads.get(si).cloned().ok_or_else(|| EngineError::new(format!("no spread {si}")))?;
     let first = doc.first_page_of_spread(si);
     let np = spread.pages.len();
-    let copies: Vec<ItemId> = spread.items.iter().filter_map(|id| ops::duplicate(doc, *id, Vec2::ZERO, Some(Home::Spread(si)))).collect();
+    let copies = ops::duplicate_all(doc, &spread.items, Vec2::ZERO, Some(Home::Spread(si)));
     doc.repaginate(|pages, carried, d| {
         let fresh: Vec<_> = spread.pages.iter().map(|pg| {
             let mut x = d.blank_page();

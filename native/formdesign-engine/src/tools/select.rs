@@ -217,7 +217,7 @@ pub fn drag(ses: &mut Session, ev: &Ev, view: View) {
             let dup2 = *dup;
             let mut made = Vec::new();
             ses.preview(&before, |doc| {
-                let targets = if dup2 { ids2.iter().filter_map(|id| ops::duplicate(doc, *id, Vec2::ZERO, None)).collect() } else { ids2.clone() };
+                let targets = if dup2 { ops::duplicate_all(doc, &ids2, Vec2::ZERO, None) } else { ids2.clone() };
                 ops::move_items(doc, &targets, d);
                 made = targets;
             });

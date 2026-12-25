@@ -1141,7 +1141,7 @@ fn duplicate(c: &mut Ctx, p: &Value) -> Result<Value> {
     let ids = items(c, p)?;
     let off = Vec2::new(args::opt_f64(p, "dx").unwrap_or(12.0), args::opt_f64(p, "dy").unwrap_or(12.0));
     let doc = c.doc_mut()?;
-    let out: Vec<ItemId> = ids.iter().filter_map(|id| ops::duplicate(doc, *id, off, None)).collect();
+    let out = ops::duplicate_all(doc, &ids, off, None);
     c.set_selection(Selection::items(out.clone()));
     Ok(json!({"ids": out, "id": out.first()}))
 }

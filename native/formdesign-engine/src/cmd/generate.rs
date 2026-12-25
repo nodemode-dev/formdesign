@@ -505,7 +505,14 @@ fn xref_list(c: &mut Ctx, _: &Value) -> Result<Value> {
 fn parse_csv(text: &str, delim: Option<char>) -> Vec<Vec<String>> {
     let text = text.trim_start_matches('\u{FEFF}');
     let first = text.lines().next().unwrap_or("");
-    let d = delim.unwrap_or(if first.matches('\t').count() > first.matches(',').count() { '\t' } else { ',' });
+    let count = |c: char| {
+        let mut quoted = false;
+        first.chars().filter(|x| {
+            quoted ^= *x == '"';
+            !quoted && *x == c
+        }).count()
+    };
+    let d = delim.unwrap_or_else(|| [';', '\t'].into_iter().fold(',', |best, c| if count(c) > count(best) { c } else { best }));
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();
@@ -556,12 +563,13 @@ fn data_load(c: &mut Ctx, p: &Value) -> Result<Value> {
         return Err(EngineError::new("the data source has no header row"));
     }
     let fields: Vec<String> = rows.remove(0).into_iter().map(|f| f.trim().to_string()).collect();
+    let total = rows.len();
     rows.truncate(10_000);
     let n = rows.len();
     let source = args::opt_str(p, "path").unwrap_or("").to_string();
-    c.doc_mut()?.prefs.insert("dataMerge".into(), json!({"fields": fields, "records": rows, "source": source}));
+    c.doc_mut()?.prefs.insert("dataMerge".into(), json!({"fields": fields, "records": rows, "source": source, "total": total}));
     c.label("Select Data Source");
-    Ok(json!({"fields": fields, "records": n}))
+    Ok(json!({"fields": fields, "records": n, "total": total, "truncated": total > n}))
 }
 
 fn data_get(c: &Ctx) -> Result<(Vec<String>, Vec<Vec<String>>)> {
@@ -588,19 +596,13 @@ fn data_insert_field(c: &mut Ctx, p: &Value) -> Result<Value> {
     Ok(json!({"inserted": n}))
 }
 
-fn fill_record(doc: &mut Doc, ids: &[ItemId], fields: &[String], rec: &[String]) {
-    let value = |name: &str| fields.iter().position(|f| f == name).map(|i| rec.get(i).cloned().unwrap_or_default());
-    for id in doc.walk(ids) {
-        let Some(it) = doc.item(id).cloned() else { continue };
-        if let Some(sid) = it.story()
-            && let Some(st) = doc.story_mut(sid)
-        {
-            for para in st.paras.iter_mut() {
-                for seg in para.segs.iter_mut() {
-                    let Seg::Text { text, .. } = seg else { continue };
-                    if !text.contains("<<") {
-                        continue;
-                    }
+fn fill_paras(paras: &mut [Para], value: &dyn Fn(&str) -> Option<String>) {
+    for para in paras {
+        for seg in para.segs.iter_mut() {
+            match seg {
+                Seg::Inline { inline: Inline::Table { table }, .. } => table.cells.iter_mut().for_each(|c| fill_paras(&mut c.paras, value)),
+                Seg::Inline { inline: Inline::Footnote { paras }, .. } => fill_paras(paras, value),
+                Seg::Text { text, .. } if text.contains("<<") => {
                     let mut out = String::new();
                     let mut rest = text.as_str();
                     while let Some(a) = rest.find("<<") {
@@ -624,19 +626,41 @@ fn fill_record(doc: &mut Doc, ids: &[ItemId], fields: &[String], rec: &[String])
                     out.push_str(rest);
                     *text = out;
                 }
+                _ => {}
             }
+        }
+    }
+}
+
+fn fill_record(doc: &mut Doc, ids: &[ItemId], fields: &[String], rec: &[String], missing: &mut BTreeSet<String>) {
+    let value = |name: &str| fields.iter().position(|f| f == name).map(|i| rec.get(i).cloned().unwrap_or_default());
+    let source = doc.prefs.get("dataMerge").and_then(|v| v.get("source")).and_then(Value::as_str).unwrap_or("").to_string();
+    let folder = std::path::Path::new(&source).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    for id in doc.walk(ids) {
+        let Some(it) = doc.item(id).cloned() else { continue };
+        if let Some(sid) = it.story()
+            && let Some(st) = doc.story_mut(sid)
+        {
+            fill_paras(&mut st.paras, &value);
         }
         let key = [it.label.as_str(), it.name.as_str()].into_iter().find_map(|s| s.strip_prefix("<<").and_then(|s| s.strip_suffix(">>")).map(|s| s.trim_start_matches('@').to_string()));
         if let Some(k) = key
             && !matches!(it.kind, ItemKind::Text(_) | ItemKind::Group { .. } | ItemKind::States { .. })
             && let Some(path) = value(&k).filter(|v| !v.is_empty())
-            && let Ok(asset) = crate::assets::load(&path, 0)
         {
-            let aid = doc.add_asset(asset);
-            if let Some(m) = doc.item_mut(id) {
-                m.kind = ItemKind::Graphic(formdesign_model::item::Graphic { asset: Some(aid), content: formdesign_model::geom::Affine::IDENTITY, fitting: None });
+            let full = if std::path::Path::new(&path).is_relative() && !source.is_empty() && !path.starts_with('~') { folder.join(&path).to_string_lossy().into_owned() } else { path.clone() };
+            match crate::assets::load(&full, 0) {
+                Ok(asset) => {
+                    let aid = doc.add_asset(asset);
+                    if let Some(m) = doc.item_mut(id) {
+                        m.kind = ItemKind::Graphic(formdesign_model::item::Graphic { asset: Some(aid), content: formdesign_model::geom::Affine::IDENTITY, fitting: None });
+                    }
+                    let _ = crate::cmd::object::fit_content(doc, id, "fillProportionally", None);
+                }
+                Err(_) => {
+                    missing.insert(path);
+                }
             }
-            let _ = crate::cmd::object::fit_content(doc, id, "fillProportionally", None);
         }
     }
 }
@@ -650,7 +674,8 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
         Some(Value::Array(a)) if a.len() == 2 => (a[0].as_u64().unwrap_or(1).max(1) as usize, a[1].as_u64().unwrap_or(records.len() as u64) as usize),
         _ => (1, records.len()),
     };
-    let to = to.min(records.len()).min(from + 499);
+    let asked = to.min(records.len());
+    let to = asked.min(from + 499);
     if from > to {
         return Err(EngineError::new(format!("no records in {from}..{to} (the source has {})", records.len())));
     }
@@ -659,7 +684,8 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
     let mut doc = base.clone();
     let n0 = base.page_count();
     let originals: Vec<ItemId> = base.spreads.iter().flat_map(|s| s.items.clone()).collect();
-    fill_record(&mut doc, &originals, &fields, &records[from - 1]);
+    let mut missing = BTreeSet::new();
+    fill_record(&mut doc, &originals, &fields, &records[from - 1], &mut missing);
     for (k, rec) in records.iter().enumerate().take(to).skip(from) {
         let block = k - from + 1;
         let mut m = crate::transplant::Mapper::new(&base);
@@ -670,7 +696,8 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
                 copies.push(n);
             }
         }
-        fill_record(&mut doc, &copies, &fields, rec);
+        crate::ops::rethread(&mut doc, &m.frames);
+        fill_record(&mut doc, &copies, &fields, rec, &mut missing);
         let base_pages: Vec<formdesign_model::page::Page> = base.spreads.iter().flat_map(|s| s.pages.clone()).collect();
         doc.repaginate(|pages, carried, d| {
             for pg in &base_pages {
@@ -691,7 +718,7 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
     doc.title = title;
     let i = c.session.open_doc(doc, None);
     c.session.sel_rev += 1;
-    Ok(json!({"document": i, "records": to - from + 1, "pages": pages}))
+    Ok(json!({"document": i, "records": to - from + 1, "requested": (asked + 1).saturating_sub(from), "truncated": to < asked, "missing": missing, "pages": pages}))
 }
 
 pub fn register(r: &mut Registry) {
