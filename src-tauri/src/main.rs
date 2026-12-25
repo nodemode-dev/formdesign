@@ -245,26 +245,6 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     app.restart()
 }
 
-fn check_for_updates(handle: tauri::AppHandle) {
-    if !updater_configured(&handle) {
-        return;
-    }
-    tauri::async_runtime::spawn(async move {
-        let Ok(updater) = handle.updater() else { return };
-        let Ok(Some(update)) = updater.check().await else { return };
-        let install = handle
-            .dialog()
-            .message(format!("FormDesign {} is available. Install it and restart?", update.version))
-            .title("Update available")
-            .buttons(MessageDialogButtons::OkCancel)
-            .blocking_show();
-        if install && update.download_and_install(|_, _| {}, || {}).await.is_ok() {
-            kill_backend(&handle);
-            handle.restart();
-        }
-    });
-}
-
 fn move_old_app_folders() {
     const OLD: &str = "ai.nodemode.formdes";
     const NEW: &str = "ai.nodemode.formdesign";
@@ -498,7 +478,6 @@ fn main() {
                             engine_failed(&handle, engine_start::Failure::Window, &engine_start::Tail::default());
                             return;
                         }
-                        check_for_updates(handle.clone());
                         while let Some(step) = events.recv().await {
                             if let Ok(CommandEvent::Terminated(ended)) = step {
                                 engine_gone(&handle, ended.code);

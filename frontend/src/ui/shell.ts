@@ -492,7 +492,9 @@ export class Shell implements Workspace {
     window.addEventListener('beforeunload', (e) => { if (editor.docs.some((d) => d.dirty) && !('__TAURI_INTERNALS__' in window)) e.preventDefault(); });
     engine.on('saved', () => editor.refreshMeta());
     void this.loadRecent();
-    void wireDesktop(this.desktopHooks()).catch((err) => console.error('[formdesign] desktop', err));
+    void wireDesktop(this.desktopHooks())
+      .then(() => (inDesktop() ? checkForUpdates(() => this.desktopHooks().quit(), true) : undefined))
+      .catch((err) => console.error('[formdesign] desktop', err));
   }
 
   private desktopHooks(): DesktopHooks {

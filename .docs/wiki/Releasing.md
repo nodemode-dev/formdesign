@@ -37,7 +37,7 @@ The updater stays off until `plugins.updater.pubkey` in `src-tauri/tauri.conf.js
 
 1. `npx tauri signer generate -w ~/.tauri/formdesign.key` (from `frontend/`), once. Keep the private key out of the repository.
 2. Put the public key in `plugins.updater.pubkey` and the private key and its password in formcompiler's two `TAURI_SIGNING_*` secrets.
-3. Release builds then pass `--config src-tauri/tauri.updater.conf.json`, sign the update archives, and the release job writes latest.json, which installed apps read from `https://github.com/nodemode-ai/formcompiler/releases/download/formdesign-updates/latest.json` once the release is published.
+3. Release builds then pass `--config src-tauri/tauri.updater.conf.json`, sign the update archives, and the release job writes latest.json, which installed apps read from `https://dl.formai.studio/formdesign/updates/latest.json` once the release is published. The app looks there at start and from Help, Check for Updates, and asks about unsaved documents before it installs.
 
 ## Unsigned builds
 
