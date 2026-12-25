@@ -32,6 +32,13 @@ pub fn smart_reflow(doc: &mut Doc, renderer: &Renderer) -> usize {
                 return None;
             }
             let last = *st.frames.last()?;
+            let story = lay.stories.get(sid)?;
+            let empty = |id: &ItemId| {
+                story.frames.iter().position(|f| f == id).is_some_and(|i| !story.flow.lines.iter().any(|l| l.frame == i) && !story.flow.tables.iter().any(|t| t.frame == i && !t.rows.is_empty()))
+            };
+            if st.frames.len() >= 2 && st.frames.iter().rev().take(2).all(empty) {
+                return None;
+            }
             let it = doc.item(last)?;
             if it.text().is_some_and(|t| t.on_path.is_some()) || it.group.is_some() || it.anchored_in.is_some() {
                 return None;

@@ -283,6 +283,7 @@ pub fn frame_spec(doc: &Doc, id: ItemId) -> Option<FrameSpec> {
         grow: !t.vertical && matches!(t.autosize, AutoSize::Height | AutoSize::Both),
         grid: if t.vertical { None } else { grid },
         page: page.unwrap_or(0),
+        page_number: doc.page_number(page.unwrap_or(0)),
         shape,
         vertical: t.vertical,
         span_notes: !t.vertical && ((t.span_notes && t.column_plan(inner.width()).0 > 1) || note_columns > 0),
