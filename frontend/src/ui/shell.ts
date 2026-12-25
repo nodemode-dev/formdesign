@@ -483,7 +483,7 @@ export class Shell implements Workspace {
     });
     window.addEventListener('paste', (e) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (t && t !== this.input.ime && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
       if (editor.wantsText && text) { e.preventDefault(); this.input.paste(text); }
     });

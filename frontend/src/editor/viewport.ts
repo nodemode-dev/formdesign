@@ -31,6 +31,7 @@ export class Viewport {
   overlays: any = null;
   spell: number[][] = [];
   onView: (() => void) | null = null;
+  onOverlays: (() => void) | null = null;
   private readonly views = new Map<number, ViewState>();
   private readonly caches = new Map<number, Map<string, Tile>>();
   private tiles = new Map<string, Tile>();
@@ -564,6 +565,7 @@ export class Viewport {
     } catch { }
     this.overlayBusy = false;
     this.drawOverlays();
+    this.onOverlays?.();
     if (this.overlayAgain) { this.overlayAgain = false; this.refreshOverlays(); }
   }
 

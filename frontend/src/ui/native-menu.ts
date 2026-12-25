@@ -25,7 +25,7 @@ const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'color', 'file
 
 export function textFieldFocused(): boolean {
   const a = document.activeElement;
-  if (a instanceof HTMLTextAreaElement) return !a.readOnly && !a.disabled;
+  if (a instanceof HTMLTextAreaElement) return !a.classList.contains('fd-ime') && !a.readOnly && !a.disabled;
   if (a instanceof HTMLInputElement) return !NOT_TEXT.has(a.type) && !a.readOnly && !a.disabled;
   return a instanceof HTMLElement && a.isContentEditable;
 }
