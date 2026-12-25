@@ -2,6 +2,37 @@
 
 Every release of FormDesign, newest first. Versions follow semver; tags read `v*.*.*`.
 
+## 0.99.2 · 2026-12-25
+
+New
+
+- Help, Check for Updates in the desktop app. It downloads first and asks about unsaved documents before it installs, at start too.
+- Define Text Variables has Heading On Page: a running header shows the first or the last heading on its page.
+
+Changed
+
+- Saving asks before it replaces a file that is already there.
+- Export no longer shows the Transparency flattener, Compress images, Spreads and IDML Embed images options, which did nothing.
+- A second start of the desktop app opens its files in the running window.
+- Data merge takes every record asked for, from a source of up to 100,000 rows, and says where to go on when one document cannot hold them all.
+- A data source loaded in this version is not seen by 0.99.1 and earlier, and saving the document there drops it. Older documents open with their data source.
+- A right click on selected text offers the system menu again.
+
+Fixed
+
+- A tab switch, a Make run or a restart of the layout engine can no longer put one document's content into another's file.
+- Failed or interrupted saves and exports no longer leave half-written files or an empty version history.
+- Chinese, Japanese and Korean can be typed into text.
+- On the desktop, opened and placed files are your own files, not copies.
+- Pictures, swatches, styles, links, bookmarks and sections stay attached through edits, duplicates and page moves.
+- Running headers show the heading of their own page; tables and page breaks flow where they should.
+- PDF, HTML, EPUB, IDML, XML and text exports keep more of the document: links, bookmarks, tables, footnotes, styles, CMYK gradients and type on a path. IDML and fixed-layout EPUB say what they cannot carry.
+- Data merge fills tables, keeps threading and says when records or pictures were left out. Preflight lists links and buttons that point at a deleted page.
+- The installed app has its plug-in catalogue and command descriptions again.
+- On Windows, programs opened from FormDesign stay open when it closes, and a message says so if the layout engine stops.
+- In a browser tab at other interface sizes, menus and popups open where you click.
+- AI agent, terminal dock (shared version 2.4.2), AppImage, Windows install and Android fixes.
+
 ## 0.99.1 · 2026-12-23
 
 Fixed

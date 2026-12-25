@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "formdesign"
-version = "0.99.1"
+version = "0.99.2"
 dependencies = [
  "formdesign-gpu",
  "objc2",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "formdesign-gpu"
-version = "0.99.1"
+version = "0.99.2"
 dependencies = [
  "bytemuck",
  "pollster",
