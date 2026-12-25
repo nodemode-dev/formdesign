@@ -166,4 +166,6 @@ The loop that waits for the address itself is unchanged and still ends only on t
 
 ## v0.99.2 · second starts, quitting and saved settings (2026-12-25)
 
-`tauri-plugin-single-instance` hands a second start's files to the open window; its 35 crates are in `THIRD-PARTY-NOTICES.txt`. The engine shuts down with `timeout_graceful_shutdown=1`. The Windows job flag changed, but opening a file with the system from the versions router still uses `os.startfile`, so a program opened that way on Windows still ends with the app.
+`tauri-plugin-single-instance` hands a second start's files to the open window; its 35 crates are in `THIRD-PARTY-NOTICES.txt`. The engine shuts down with `timeout_graceful_shutdown=1`, and on Linux and macOS the shell asks it to stop before it kills it. The Windows job allows breakaway, and the engine opens outside programs outside the job. The shell keeps listening after the window opens and says so when the engine ends.
+
+The updater reads `https://dl.formai.studio/formdesign/updates/latest.json`; the key is empty in the tree and filled at build time. The shell only checks, downloads and installs; the window asks, at start too (`check_for_updates` is gone).

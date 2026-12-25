@@ -11,9 +11,12 @@ Last updated: 2026-12-23 · 0.99.1: right-click no longer opens the browser's me
 
 - Text editing takes input through a hidden textarea at the caret, so composed input works; `Dead` and `Process` keys are no longer sent. If focus is on a panel button, click in the text to compose again.
 - Open, Place and Relink use the system dialog on the desktop and fall back to the browser picker if it fails. The Save dialog is unchanged.
-- Removed export controls that did nothing: `pdfFlatten`, `pdfCompress`, `pdfSpreads`, `idmlEmbed`. Their translation rows were not pruned.
-- `features/make/slots.ts` and `brands.ts` still list SVG and EPS in their pickers.
+- Removed export controls that did nothing: `pdfFlatten`, `pdfCompress`, `pdfSpreads`, `idmlEmbed`, and their translation rows.
+- The slot and logo pickers use `PICTURE_ACCEPT`, so SVG and EPS are not offered.
 - The package result strings are built from parts and have no translation rows.
+- Help > Check for Updates and the check at start share `ui/updates.ts`: download, then the same unsaved-documents question as closing, then install. At start only a waiting update is mentioned.
+- In a zoomed browser tab, dropdowns, the tool flyout and the Find and Spelling windows divide positions by the root zoom once.
+- A right click on selected text offers the system menu. The agent dock is 2.4.2.
 
 ## v0.99.1 · right-click no longer opens the browser's menu (2026-12-23) {#browser-menu}
 

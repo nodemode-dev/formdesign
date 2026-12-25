@@ -1347,4 +1347,5 @@ The family bans the sparkle icon. `sparkle_problems` reads the tracked window, e
 - A request that passes its timeout ends and restarts the core. While Make runs, switching, opening, closing and creating documents on the main core is refused; website export and book run are not held.
 - Plug-ins and `command_meta.json` are bundled by the freeze scripts.
 - PDF/X-1a and X-3 stop on any placed PDF, since its transparency is not inspected.
-- A provider key stays with the address it was set for. The finder is 1.2.1. The agent dock is 2.3.2; `ANSWER_GUARD_MS` and `questionsChangedAt` are gone and a 404 answer is treated as gone.
+- A provider key stays with the address it was set for. The finder is 1.2.2; shell and install tabs and the PATH lookup get the environment without the bundle's libraries. The agent dock is 2.4.2; `ANSWER_GUARD_MS` and `questionsChangedAt` are gone and a 404 answer is treated as gone.
+- Programs, folders and addresses on Windows are opened through `explorer.exe` started outside the engine's job (`services/outside.py`); `os.startfile` and `_open_with_system` are gone.

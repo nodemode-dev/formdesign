@@ -28,4 +28,4 @@ As FormPDF: the key reaches only pages from the engine's origin through a docume
 
 ## 4. Shared files and saves · v0.99.2, logged 2026-12-25
 
-One intake per open, a failed save is reported, a retry is offered and file names are kept. Not compiled or run here.
+One intake per open, a failed save is reported, a retry is offered and file names are kept. The Kotlin compiles against stand-ins; not run on a device.
