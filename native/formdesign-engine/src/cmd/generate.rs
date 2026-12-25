@@ -569,7 +569,11 @@ fn data_load(c: &mut Ctx, p: &Value) -> Result<Value> {
     let source = args::opt_str(p, "path").unwrap_or("").to_string();
     c.doc_mut()?.prefs.insert("dataMerge".into(), json!({"fields": fields, "records": rows, "source": source, "total": total}));
     c.label("Select Data Source");
-    Ok(json!({"fields": fields, "records": n, "total": total, "truncated": total > n}))
+    let mut out = json!({"fields": fields, "records": n, "total": total, "truncated": total > n});
+    if total > n {
+        out["message"] = json!(format!("Loaded the first {n} of {total} records"));
+    }
+    Ok(out)
 }
 
 fn data_get(c: &Ctx) -> Result<(Vec<String>, Vec<Vec<String>>)> {
@@ -718,7 +722,20 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
     doc.title = title;
     let i = c.session.open_doc(doc, None);
     c.session.sel_rev += 1;
-    Ok(json!({"document": i, "records": to - from + 1, "requested": (asked + 1).saturating_sub(from), "truncated": to < asked, "missing": missing, "pages": pages}))
+    let merged = to - from + 1;
+    let requested = (asked + 1).saturating_sub(from);
+    let mut notes = Vec::new();
+    if to < asked {
+        notes.push(format!("Merged {merged} of {requested} records; merge the rest from record {}", to + 1));
+    }
+    if !missing.is_empty() {
+        notes.push(format!("Pictures not found: {}", missing.iter().cloned().collect::<Vec<_>>().join(", ")));
+    }
+    let mut out = json!({"document": i, "records": merged, "requested": requested, "truncated": to < asked, "missing": missing, "pages": pages});
+    if !notes.is_empty() {
+        out["message"] = json!(notes.join(". "));
+    }
+    Ok(out)
 }
 
 pub fn register(r: &mut Registry) {
