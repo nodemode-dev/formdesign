@@ -1,6 +1,7 @@
 import { editor } from '../../editor/editor';
 import { api, engine, type ChangeEvent } from '../../engine/client';
 import { el, patchList, q, setClass, setHidden, setText, setTitle } from '../../ui/dom';
+import { PICTURE_ACCEPT, pickPaths } from '../../ui/native-pick';
 import { toast } from '../../ui/toast';
 import type { Workspace } from '../../ui/workspace';
 import { glyph } from './glyphs';
@@ -148,12 +149,14 @@ export class LinksPanel {
   async relink(): Promise<void> {
     const l = this.pickedLink;
     if (!l) return;
-    const files = await this.ws.pickFiles('image/*,.pdf,.ai,.eps,.psd,.tif,.tiff,.svg', false);
-    if (!files.length) return;
+    const accept = `${PICTURE_ACCEPT},.ai`;
+    const picked = await pickPaths('Relink', accept);
+    const files = picked ? [] : await this.ws.pickFiles(accept, false);
+    if (!picked?.length && !files.length) return;
     let path: string;
-    try { [path] = await this.ws.upload(files); } catch (err) { toast((err as Error).message, 'error'); return; }
+    try { [path] = picked ?? await this.ws.upload(files); } catch (err) { toast((err as Error).message, 'error'); return; }
     const r = await editor.exec('links.relink', { asset: l.asset, path });
-    if (r !== undefined) toast(`Relinked ${l.name} to ${files[0].name}`);
+    if (r !== undefined) toast(`Relinked ${l.name} to ${path.split(/[\\/]/).pop()}`);
     await this.refresh(true);
   }
 

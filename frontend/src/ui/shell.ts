@@ -18,6 +18,7 @@ import { onLanguage } from './i18n';
 import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { PanelGroup, type GroupTab } from './panel-group';
 import { toast } from './toast';
+import { PICTURE_ACCEPT, pickPaths } from './native-pick';
 import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign, openForeignPath } from './open-layout';
 import { toolIcon } from './tool-icons';
 import { readScale, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
@@ -606,7 +607,10 @@ export class Shell implements Workspace {
   }
 
   private async openDialog(): Promise<void> {
-    const files = await this.pickFiles(`.fdes,.fdoc,.idml,${FOREIGN_ACCEPT}`, true);
+    const accept = `.fdes,.fdoc,.idml,${FOREIGN_ACCEPT}`;
+    const paths = await pickPaths('Open', accept, true);
+    if (paths) { for (const p of paths) await this.openPath(p); return; }
+    const files = await this.pickFiles(accept, true);
     for (const f of files) await this.openFile(f);
   }
 
@@ -657,10 +661,12 @@ export class Shell implements Workspace {
   }
 
   private async place(): Promise<void> {
-    const files = await this.pickFiles('image/*,video/*,audio/*,.pdf,.svg,.eps,.txt,.md,.docx,.rtf,.csv,.xlsx,.idml,.html', true);
-    if (!files.length) return;
+    const accept = `${PICTURE_ACCEPT},.mp4,.m4v,.mov,.webm,.mp3,.wav,.m4a,.aac,.ogg,.oga,.txt,.md,.docx,.rtf,.csv,.xlsx,.idml,.html`;
+    const picked = await pickPaths('Place', accept, true);
+    const files = picked ? [] : await this.pickFiles(accept, true);
+    if (!picked?.length && !files.length) return;
     try {
-      const paths = await this.upload(files);
+      const paths = picked ?? await this.upload(files);
       let taken = false;
       if (paths.length === 1) for (const h of this.placeHandlers) if (await h(paths[0])) { taken = true; break; }
       if (taken) return;
