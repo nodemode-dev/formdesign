@@ -163,3 +163,7 @@ The engine prints `formdesign-window-key: <key>` on stdout before its address, b
 The three comment lines that explained the wait in `main.rs` (added in the 0.88.0 shell change) moved here; the source keeps none of them.
 
 The loop that waits for the address itself is unchanged and still ends only on the engine's address or on the engine ending. That wait belongs to the shell's earlier behaviour and is left alone.
+
+## v0.99.2 · second starts, quitting and saved settings (2026-12-25)
+
+`tauri-plugin-single-instance` hands a second start's files to the open window; its 35 crates are in `THIRD-PARTY-NOTICES.txt`. The engine shuts down with `timeout_graceful_shutdown=1`. The Windows job flag changed, but opening a file with the system from the versions router still uses `os.startfile`, so a program opened that way on Windows still ends with the app.

@@ -25,3 +25,7 @@ As FormPDF: the key reaches only pages from the engine's origin through a docume
 ## 3. Termux, the engine provider and provider keys · v0.97.0 (Termux.kt, EngineProvider.kt, Secrets.kt)
 
 `Termux.kt` and `EngineProvider.kt` are the family's reviewed copies with only the package line changed: no permission of our own, the provider answers only same-signer callers, and `EngineProvider.clear()` runs when the engine fails to start or its server thread ends. `Termux.start` gets `FORMDESIGN_URL` (the engine's address), single-quoted by the shared file. `Secrets.kt` holds the Android Keystore AES-GCM key under the alias `formdesign-provider-keys` and only wraps and unwraps the 256-bit data key of `provider-keys.sealed` (`files/keys/provider-keys.wrapped`); `backend/app/services/providers.py` calls it through Chaquopy and does the AES-GCM of the file itself, so provider keys are never kept only in memory and never in plain text. `wrap` makes the Keystore key only when there is none, and the engine calls it only when neither the wrapped key nor the sealed file exists. `unwrap` never makes a key: a missing Keystore key, a short blob or a failed decrypt throws an `IllegalStateException` with a plain sentence, which stops the engine's start (contract C5, KEY STORAGE (c)).
+
+## 4. Shared files and saves · v0.99.2, logged 2026-12-25
+
+One intake per open, a failed save is reported, a retry is offered and file names are kept. Not compiled or run here.

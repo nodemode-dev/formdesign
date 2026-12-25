@@ -1520,3 +1520,13 @@ The edge match ended in a catch-all vertical-centre arm, so "Left", "centre" or 
 
 Sort Rows remapped cells and `heights` but not `exact`, so the "exactly" height mode stayed with the row position instead of the row's content. `exact` is filled out to one flag per row and remapped with the same map as `heights`. Checked with `cargo check -p formdesign-engine`; not run on a table.
 
+## v0.99.2 · kept references, text flow and exports (2026-12-25)
+
+- The picture cache is keyed by the data's address, page and PDF scale, and each entry holds a `Weak`; `Images::forget` and its three calls are gone.
+- A deleted page leaves its link with an empty anchor, turns its button action into none and removes its bookmark. Preflight does not report these yet.
+- Text hyperlink ranges follow command edits. Text edits made by a canvas tool gesture without a command are not covered.
+- Data merge keeps its limits (500 records, 10,000 rows) and now says so in the result.
+- A running header shows the first heading that starts on its page; `{"use":"last"}` picks the last, with no control in the window. `Doc::running_header` is unchanged and still serves the web content view, the variable list sample, publish and IDML export, which have no laid-out pages.
+- A break in the middle of a paragraph comes back from IDML as the end of its paragraph; the attribute placement was not verified against another application.
+- Page links, fixed-layout links and IDML hyperlinks are still not exported; those exports warn.
+

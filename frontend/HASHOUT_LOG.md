@@ -7,6 +7,14 @@ Last updated: 2026-12-23 · 0.99.1: right-click no longer opens the browser's me
 
 ---
 
+## v0.99.2 · typing, saving, picking files and export options (2026-12-25) {#bugfix-0992}
+
+- Text editing takes input through a hidden textarea at the caret, so composed input works; `Dead` and `Process` keys are no longer sent. If focus is on a panel button, click in the text to compose again.
+- Open, Place and Relink use the system dialog on the desktop and fall back to the browser picker if it fails. The Save dialog is unchanged.
+- Removed export controls that did nothing: `pdfFlatten`, `pdfCompress`, `pdfSpreads`, `idmlEmbed`. Their translation rows were not pruned.
+- `features/make/slots.ts` and `brands.ts` still list SVG and EPS in their pickers.
+- The package result strings are built from parts and have no translation rows.
+
 ## v0.99.1 · right-click no longer opens the browser's menu (2026-12-23) {#browser-menu}
 
 - refers-to: src/ui/browser-menu.ts (new, the family's file, kept identical in every Form app) :: hideBrowserMenu, keepsBrowserMenu; src/main.ts; public/splash.html

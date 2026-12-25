@@ -1338,3 +1338,13 @@ The family bans the sparkle icon. `sparkle_problems` reads the tracked window, e
 - logged: v0.92.0 · 2026-11-20
 
 `claudeBin` was part of the sealed agent choice (`agents.json` holds the seal, `claude.json` the path). `codexBin`, `cursorBin` and `antigravityBin` now sit beside it in `claude.json`, under the same seal, written only through `/claude/prefs` (the window's guard), and `setting(kind)` hands each to the finder by the finder's own `setting` name, so the stored path is the first place looked. `_sealed` leaves the three new paths out of the sealed body while they are empty, so a choice sealed by 0.91.0 (body `enabled`, `policies`, `claudeBin`) reads as `ok` after the update with no migration. Proved before the change: 0.91.0's backend, in a scratch copy, wrote `agents.json` and `claude.json` with Codex allowed and a Claude Code path, through a file-backed stand-in keychain; this code read them as `ok`, kept the policy and the path, gave the path to the finder, left the three new paths empty, and stayed `ok` through two window writes. `test_a_choice_sealed_by_0_91_0_stays_whole_and_keeps_the_claude_code_path` writes the same shape with 0.91.0's formula. A hand edit of any of the four paths reads as empty and the seal as broken. A file sealed with a new path set reads as broken in 0.91.0 if the app is taken back to it; that is the safe side.
+
+## v0.99.2 · saves, the core link and exports (2026-12-25)
+
+- A save resolves its document once and checks the uid before writing. `.fdoc` and IDML writes hold the core while they check the active document.
+- Only `/api/documents/save` refuses an existing file; the MCP, CLI and `/api/core` `file.save` paths keep overwrite on, since agents are already asked for overwrites by their own gate. Autosave does not cover `.fdoc`.
+- After a core restart `file.recovery.open` returns each new and old uid, and the engine moves what it knew to the new numbers. Documents with no unsaved change still do not come back.
+- A request that passes its timeout ends and restarts the core. While Make runs, switching, opening, closing and creating documents on the main core is refused; website export and book run are not held.
+- Plug-ins and `command_meta.json` are bundled by the freeze scripts.
+- PDF/X-1a and X-3 stop on any placed PDF, since its transparency is not inspected.
+- A provider key stays with the address it was set for. The finder is 1.2.1. The agent dock is 2.3.2; `ANSWER_GUARD_MS` and `questionsChangedAt` are gone and a 404 answer is treated as gone.
