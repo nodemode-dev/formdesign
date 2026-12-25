@@ -9,7 +9,7 @@ use formdesign_model::doc::{Doc, DocSettings, Intent};
 use formdesign_model::geom::{Affine, Edges};
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{Graphic, ItemKind, TextFrame};
-use formdesign_model::story::{Para, Seg};
+use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::{BASIC_PARA, StyleKind, style_key};
 use formdesign_render::scene::{Brush, Op, PageScene, SceneOpts, page_scene};
 use serde_json::{Value, json};
@@ -97,7 +97,10 @@ pub fn new_doc(p: &Value, untitled: usize) -> Result<Doc> {
 }
 
 fn file_new(c: &mut Ctx, p: &Value) -> Result<Value> {
-    let n = c.session.docs.len() + 1;
+    let mut n = c.session.docs.len() + 1;
+    while c.session.docs.iter().any(|d| d.title() == format!("Untitled-{n}")) {
+        n += 1;
+    }
     let doc = new_doc(p, n)?;
     let i = c.session.open_doc(doc, None);
     c.session.sel_rev += 1;
@@ -159,7 +162,26 @@ fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
     {
         std::fs::create_dir_all(dir).map_err(|e| EngineError::new(format!("cannot create {}: {e}", dir.display())))?;
     }
-    std::fs::write(path, bytes).map_err(|e| EngineError::new(format!("cannot write {path}: {e}")))
+    write_whole(Path::new(path), bytes).map_err(|e| EngineError::new(format!("cannot write {path}: {e}")))
+}
+
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut name = std::ffi::OsString::from(".");
+    name.push(path.file_name().unwrap_or_default());
+    name.push(format!(".{}.part", std::process::id()));
+    let part = path.with_file_name(name);
+    let done = std::fs::File::create(&part)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes).and_then(|()| f.sync_all()))
+        .and_then(|()| match std::fs::metadata(&path) {
+            Ok(m) => std::fs::set_permissions(&part, m.permissions()),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&part, &path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done
 }
 
 fn mark_saved(c: &mut Ctx, path: Option<PathBuf>) -> Result<()> {
@@ -434,6 +456,16 @@ fn export_pdf(c: &mut Ctx, p: &Value) -> Result<Value> {
                     Op::PushOpacity(o) if *o < 1.0 && !what.contains(&"opacity") => what.push("opacity"),
                     Op::PushBlend(m) if m != "normal" && !what.contains(&"a blend mode") => what.push("a blend mode"),
                     Op::PushMask(_) if !what.contains(&"a soft mask (shadow, feather or glow)") => what.push("a soft mask (shadow, feather or glow)"),
+                    Op::Image { asset, .. } => {
+                        let Some(a) = doc.assets.get(asset) else { continue };
+                        if a.data.starts_with(b"%PDF") {
+                            if !what.contains(&"a placed PDF") {
+                                what.push("a placed PDF");
+                            }
+                        } else if !what.contains(&"a picture with transparency") && formdesign_render::images::decode(&a.data).is_some_and(|d| d.rgba.iter().skip(3).step_by(4).any(|v| *v < 255)) {
+                            what.push("a picture with transparency");
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -442,7 +474,7 @@ fn export_pdf(c: &mut Ctx, p: &Value) -> Result<Value> {
             }
         }
         if !bad.is_empty() {
-            return Err(EngineError::new(format!("PDF/X-{} allows no transparency, and {}. Remove it (Object > Effects > Clear Effects, set opacity to 100 percent and blending to Normal) or export PDF/X-4", if level == "x1a" { "1a:2001" } else { "3:2002" }, bad.join("; "))));
+            return Err(EngineError::new(format!("PDF/X-{} allows no transparency, and {}. Remove it (Object > Effects > Clear Effects, set opacity to 100 percent and blending to Normal, and place pictures without transparency) or export PDF/X-4", if level == "x1a" { "1a:2001" } else { "3:2002" }, bad.join("; "))));
         }
     }
     if args::opt_bool(p, "spreads") == Some(true) {
@@ -520,8 +552,17 @@ fn interactive_info(c: &mut Ctx, p: &Value) -> Result<Value> {
 }
 
 fn export_idml(c: &mut Ctx, p: &Value) -> Result<Value> {
-    let bytes = formdesign_interchange::idml::write::write(c.doc()?).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
-    deliver(p, bytes, json!({}))
+    let doc = c.doc()?;
+    let bytes = formdesign_interchange::idml::write::write(doc).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
+    let anchors = doc.stories.values().flat_map(|s| &s.paras).flat_map(|p| &p.segs).any(|s| matches!(s, Seg::Inline { inline: Inline::Anchor { .. } | Inline::Index { .. }, .. }));
+    let lost = !doc.hyperlinks.is_empty() || anchors;
+    let warnings: &[&str] = if lost { &["hyperlinks, text anchors and index markers are not written to IDML"] } else { &[] };
+    deliver(p, bytes, json!({"warnings": warnings}))
+}
+
+fn page_link_warnings(doc: &Doc) -> Vec<String> {
+    let n = doc.hyperlinks.iter().filter(|h| matches!(h.dest, formdesign_model::doc::LinkDest::Page(_))).count();
+    (n > 0).then(|| format!("links to a page are not written to reflowable text ({n})")).into_iter().collect()
 }
 
 fn pub_opts(c: &Ctx, p: &Value) -> Result<publish::Opts> {
@@ -568,7 +609,8 @@ fn export_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let cover = if args::opt_bool(p, "cover").unwrap_or(false) { Some(page_png(c, 0, 1.5)?.0) } else { None };
     let bytes = publish::epub(c.doc()?, &o, cover, None).map_err(EngineError::new)?;
-    deliver(p, bytes, json!({"warnings": []}))
+    let warnings = page_link_warnings(c.doc()?);
+    deliver(p, bytes, json!({"warnings": warnings}))
 }
 
 fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
@@ -581,16 +623,21 @@ fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
         pages.push(publish::FixedPage { png, width: pg.width, height: pg.height, text });
     }
     let bytes = publish::epub(c.doc()?, &o, None, Some(pages)).map_err(EngineError::new)?;
-    deliver(p, bytes, json!({"pages": n, "warnings": ["fixed-layout pages are drawn as images with the page text kept for search and reading aids"]}))
+    let mut warnings = vec!["fixed-layout pages are drawn as images with the page text kept for search and reading aids"];
+    if !c.doc()?.hyperlinks.is_empty() {
+        warnings.push("hyperlinks are not written to fixed-layout pages");
+    }
+    deliver(p, bytes, json!({"pages": n, "warnings": warnings}))
 }
 
 fn export_html(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let html = publish::html(c.doc()?, &o);
+    let warnings = page_link_warnings(c.doc()?);
     if args::opt_str(p, "path").is_some() {
-        return deliver(p, html.into_bytes(), json!({}));
+        return deliver(p, html.into_bytes(), json!({"warnings": warnings}));
     }
-    Ok(json!({"text": html, "mime": "text/html"}))
+    Ok(json!({"text": html, "mime": "text/html", "warnings": warnings}))
 }
 
 fn rtf_escape(s: &str) -> String {
@@ -639,7 +686,7 @@ fn export_text(c: &mut Ctx, p: &Value) -> Result<Value> {
         "rtf" => {
             let mut o = String::from("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\n");
             for para in &st.paras {
-                o.push_str(&rtf_escape(&para.plain()));
+                o.push_str(&rtf_escape(&para.full()).replace('\n', "\\par\n"));
                 o.push_str("\\par\n");
             }
             o.push('}');
@@ -650,18 +697,23 @@ fn export_text(c: &mut Ctx, p: &Value) -> Result<Value> {
             for para in &st.paras {
                 o.push_str(&format!("<ParaStyle:{}>", tagged_escape(&para.style)));
                 for s in &para.segs {
-                    if let Seg::Text { text, style, .. } = s {
-                        match style {
+                    match s {
+                        Seg::Text { text, style, .. } => match style {
                             Some(cs) => o.push_str(&format!("<CharStyle:{}>{}<CharStyle:>", tagged_escape(cs), tagged_escape(text))),
                             None => o.push_str(&tagged_escape(text)),
+                        },
+                        Seg::Inline { inline: Inline::Table { .. } | Inline::Footnote { .. }, .. } => {
+                            let one = Para { style: para.style.clone(), over: Default::default(), segs: vec![s.clone()] };
+                            o.push_str(&tagged_escape(&one.full()).replace('\n', &format!("\r\n<ParaStyle:{}>", tagged_escape(&para.style))));
                         }
+                        _ => {}
                     }
                 }
                 o.push_str("\r\n");
             }
             o
         }
-        _ => st.plain(),
+        _ => st.paras.iter().map(Para::full).collect::<Vec<_>>().join("\n"),
     };
     if args::opt_str(p, "path").is_some() {
         return deliver(p, text.into_bytes(), json!({}));
@@ -924,8 +976,8 @@ fn recovery_save(c: &mut Ctx, p: &Value) -> Result<Value> {
         let base = dir.join(format!("{}.{NATIVE_EXT}", st.uid));
         let meta = dir.join(format!("{}.json", st.uid));
         if st.is_dirty() {
-            std::fs::write(&base, native_bytes(&st.doc)?).map_err(|e| EngineError::new(format!("cannot write {}: {e}", base.display())))?;
-            let _ = std::fs::write(&meta, json!({"title": st.title(), "path": st.path.as_ref().map(|p| p.display().to_string())}).to_string());
+            write_whole(&base, &native_bytes(&st.doc)?).map_err(|e| EngineError::new(format!("cannot write {}: {e}", base.display())))?;
+            let _ = write_whole(&meta, json!({"title": st.title(), "path": st.path.as_ref().map(|p| p.display().to_string())}).to_string().as_bytes());
             saved += 1;
         } else {
             let _ = std::fs::remove_file(&base);
@@ -971,6 +1023,7 @@ fn recovery_list(_c: &mut Ctx, p: &Value) -> Result<Value> {
 fn recovery_open(c: &mut Ctx, p: &Value) -> Result<Value> {
     let dir = PathBuf::from(args::str_(p, "dir", "the recovery folder")?);
     let mut opened = 0;
+    let mut documents = Vec::new();
     for (path, meta) in recovery_entries(&dir) {
         let Ok(bytes) = std::fs::read(&path) else { continue };
         let Ok(mut doc) = formdesign_model::format::load(&bytes) else { continue };
@@ -989,12 +1042,13 @@ fn recovery_open(c: &mut Ctx, p: &Value) -> Result<Value> {
         let i = c.session.open_doc(doc, orig);
         let st = &mut c.session.docs[i];
         st.saved = Arc::new((*st.doc).clone());
+        documents.push(json!({"uid": st.uid, "from": path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u64>().ok()), "path": st.path.as_ref().map(|p| p.display().to_string()), "title": st.title()}));
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("json"));
         opened += 1;
     }
     c.session.sel_rev += 1;
-    Ok(json!({"opened": opened}))
+    Ok(json!({"opened": opened, "documents": documents}))
 }
 
 pub fn register(r: &mut Registry) {
