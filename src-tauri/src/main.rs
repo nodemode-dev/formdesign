@@ -65,11 +65,37 @@ fn desktop_entry_set(on: bool) -> serde_json::Value {
     serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
 }
 
+#[cfg(unix)]
+fn stop_gently(pid: u32) -> bool {
+    let signal = |name: &str| {
+        std::process::Command::new("kill")
+            .args([name, &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    if !signal("-TERM") {
+        return false;
+    }
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        if !signal("-0") {
+            return true;
+        }
+    }
+    false
+}
+
 fn kill_backend(handle: &tauri::AppHandle) {
     if let Ok(mut guard) = handle.state::<Backend>().0.lock() {
         if let Some(child) = guard.take() {
             #[cfg(windows)]
             win_job::end();
+            #[cfg(unix)]
+            if stop_gently(child.pid()) {
+                return;
+            }
             let _ = child.kill();
         }
     }
@@ -193,6 +219,14 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let paths = args.into_iter().skip(1).filter(|a| !a.starts_with('-')).map(|a| std::path::Path::new(&cwd).join(a).display().to_string()).collect();
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            session_guard::offer(app, paths);
+        }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
