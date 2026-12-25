@@ -123,18 +123,145 @@ fn follow_range(old: &[char], new: &[char], start: usize, end: usize) -> Option<
             return Some((shifted(start), shifted(end)));
         }
     }
-    let s = tail.min(short - head);
-    let (old_end, new_end) = (old.len() - s, new.len() - s);
+    let edits = story_edits(old, new);
     let text = &old[start..end];
-    if !text.is_empty()
-        && let Some(at) = (0..=new.len().saturating_sub(text.len())).filter(|i| new.get(*i..*i + text.len()) == Some(text)).min_by_key(|i| i.abs_diff(start))
-        && (start >= head && end <= old_end)
+    if let Some(e) = edits.iter().find(|e| e.old.start <= start && end <= e.old.end)
+        && !text.is_empty()
+        && let Some(at) = (e.new.start..e.new.end).filter(|i| new.get(*i..*i + text.len()) == Some(text)).min_by_key(|i| i.abs_diff(start))
     {
         return Some((at, at + text.len()));
     }
-    let from = start.min(head);
-    let to = if end > old_end { shifted(end) } else { new_end };
+    let (mut from, mut to) = (start, end);
+    for e in &edits {
+        if e.old.end <= start {
+            from = e.new.end + (start - e.old.end);
+        } else if e.old.start <= start {
+            from = e.new.start;
+        }
+        if e.old.end < end || (e.old.end == end && !e.old.is_empty()) {
+            to = e.new.end + (end - e.old.end);
+        } else if e.old.start < end {
+            to = e.new.end;
+        }
+    }
     (to > from).then_some((from, to))
+}
+
+/// One replaced stretch: what `old` held there and what `new` holds instead.
+struct TextEdit {
+    old: std::ops::Range<usize>,
+    new: std::ops::Range<usize>,
+}
+
+/// The separate stretches that changed between two story texts, in order, so a link between two replacements stays
+/// where it is. Paragraphs are compared one by one while their number is unchanged.
+fn story_edits(old: &[char], new: &[char]) -> Vec<TextEdit> {
+    let mut out = Vec::new();
+    let breaks = |t: &[char]| t.iter().filter(|c| **c == '\n').count();
+    if breaks(old) == breaks(new) {
+        let (mut a, mut b) = (0, 0);
+        for (x, y) in old.split(|c| *c == '\n').zip(new.split(|c| *c == '\n')) {
+            if x != y {
+                stretch_edits(x, y, a, b, &mut out);
+            }
+            a += x.len() + 1;
+            b += y.len() + 1;
+        }
+    } else {
+        stretch_edits(old, new, 0, 0, &mut out);
+    }
+    out
+}
+
+/// Words are compared whole; spaces, punctuation and ideographs one by one.
+fn words(t: &[char]) -> Vec<&[char]> {
+    let word = |c: char| c.is_alphanumeric() && c < '\u{2e80}';
+    let mut out = Vec::new();
+    let mut from = 0;
+    for i in 1..=t.len() {
+        if i == t.len() || !(word(t[i - 1]) && word(t[i])) {
+            out.push(&t[from..i]);
+            from = i;
+        }
+    }
+    out
+}
+
+fn push_edit(old: &[char], new: &[char], a: usize, b: usize, out: &mut Vec<TextEdit>) {
+    let head = old.iter().zip(new).take_while(|(x, y)| x == y).count();
+    let tail = old[head..].iter().rev().zip(new[head..].iter().rev()).take_while(|(x, y)| x == y).count();
+    if old.len() + new.len() > 2 * (head + tail) {
+        out.push(TextEdit { old: a + head..a + old.len() - tail, new: b + head..b + new.len() - tail });
+    }
+}
+
+fn stretch_edits(old: &[char], new: &[char], a: usize, b: usize, out: &mut Vec<TextEdit>) {
+    let (x, y) = (words(old), words(new));
+    let head = x.iter().zip(&y).take_while(|(p, q)| p == q).count();
+    let tail = x[head..].iter().rev().zip(y[head..].iter().rev()).take_while(|(p, q)| p == q).count();
+    let chars = |w: &[&[char]]| w.iter().map(|t| t.len()).sum::<usize>();
+    let (mut i, mut j) = (chars(&x[..head]), chars(&y[..head]));
+    let (x, y) = (&x[head..x.len() - tail], &y[head..y.len() - tail]);
+    let (mut p, mut q) = (0, 0);
+    for (u, v) in matches(x, y).into_iter().chain([(x.len(), y.len())]) {
+        let (gone, came) = (chars(&x[p..u]), chars(&y[q..v]));
+        push_edit(&old[i..i + gone], &new[j..j + came], a + i, b + j, out);
+        let same = x.get(u).map_or(0, |t| t.len());
+        i += gone + same;
+        j += came + same;
+        (p, q) = (u + 1, v + 1);
+    }
+}
+
+/// The words both sides keep, as index pairs (Myers). Past `LIMIT` changes it gives none, and the whole stretch is
+/// then one edit, which keeps memory bounded.
+fn matches(x: &[&[char]], y: &[&[char]]) -> Vec<(usize, usize)> {
+    const LIMIT: isize = 3000;
+    let (n, m) = (x.len() as isize, y.len() as isize);
+    let max = (n + m).min(LIMIT);
+    let mut v = vec![0isize; 2 * max as usize + 2];
+    let mut trace: Vec<Vec<isize>> = Vec::new();
+    for d in 0..=max {
+        for k in (-d..=d).step_by(2) {
+            let at = |k: isize| (k + max) as usize;
+            let mut i = if k == -d || (k != d && v[at(k - 1)] < v[at(k + 1)]) { v[at(k + 1)] } else { v[at(k - 1)] + 1 };
+            while i < n && i - k < m && x[i as usize] == y[(i - k) as usize] {
+                i += 1;
+            }
+            v[at(k)] = i;
+            if i >= n && i - k >= m {
+                return walk_back(&trace, n, m);
+            }
+        }
+        trace.push((-d..=d).map(|k| v[(k + max) as usize]).collect());
+    }
+    Vec::new()
+}
+
+fn walk_back(trace: &[Vec<isize>], mut i: isize, mut j: isize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for d in (1..=trace.len() as isize).rev() {
+        let prev = &trace[d as usize - 1];
+        let at = |k: isize| prev[(k + d - 1) as usize];
+        let k = i - j;
+        let down = k == -d || (k != d && at(k - 1) < at(k + 1));
+        let from = if down { k + 1 } else { k - 1 };
+        let (pi, pj) = (at(from), at(from) - from);
+        let start = if down { pi } else { pi + 1 };
+        while i > start {
+            i -= 1;
+            j -= 1;
+            out.push((i as usize, j as usize));
+        }
+        (i, j) = (pi, pj);
+    }
+    while i > 0 && j > 0 {
+        i -= 1;
+        j -= 1;
+        out.push((i as usize, j as usize));
+    }
+    out.reverse();
+    out
 }
 
 /// Keeps text hyperlinks on their words after a command has edited stories.

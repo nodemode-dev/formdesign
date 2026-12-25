@@ -316,6 +316,7 @@ impl Session {
             && st.uid == before.uid
             && !Arc::ptr_eq(&st.doc, &before.doc)
         {
+            crate::ops::follow_text_links(&before.doc, &mut st.doc);
             st.record(label.to_string(), before.doc.clone(), before.sel.clone(), turn.as_deref());
             st.coalesce = None;
         }
