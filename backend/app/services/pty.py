@@ -75,6 +75,13 @@ def environment() -> dict[str, str]:
     env["FORMDESIGN_TERMINAL"] = "1"
     if not config.FROZEN:
         env["PATH"] = root + os.pathsep + env.get("PATH", "")
+    elif sys.platform != "win32":
+        for name in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+            kept = env.get(name + "_ORIG")
+            if kept is None:
+                env.pop(name, None)
+            else:
+                env[name] = kept
     return env
 
 
