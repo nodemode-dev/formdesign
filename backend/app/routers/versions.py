@@ -1,8 +1,5 @@
 import asyncio
 import logging
-import os
-import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -14,6 +11,7 @@ from app.engine.core import CoreError, core
 from app.engine.documents import documents
 from app.intake.store import packs
 from app.services import versions
+from app.services.outside import open_outside
 
 router = APIRouter()
 log = logging.getLogger("formdesign.versions")
@@ -104,14 +102,6 @@ async def restore(body: dict = Body(...)):
         raise _fail(exc) from exc
 
 
-def _open_with_system(path: str) -> None:
-    if sys.platform.startswith("win"):
-        os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606
-        return
-    tool = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.Popen([tool, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)  # noqa: S603
-
-
 async def _watch(uid: int, asset: int, path: str) -> None:
     """Wait for the file to be saved by the other app, then update the link. The core's own modified-link check does
     the comparing; this only asks it to refresh once the file has changed and settled."""
@@ -160,7 +150,7 @@ async def edit_original(body: dict = Body(...)):
         raise HTTPException(422, "This link is not an image, so it is not opened for editing.")
     uid = await documents.active_uid()
     try:
-        await asyncio.to_thread(_open_with_system, path)
+        await asyncio.to_thread(open_outside, path)
     except OSError as exc:
         raise HTTPException(422, f"Could not open the file: {exc}") from exc
     if uid is not None:
