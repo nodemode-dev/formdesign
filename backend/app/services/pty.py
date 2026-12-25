@@ -200,6 +200,8 @@ class Terminals:
         title = spec["label"]
         token, later = "", None
         if spec["cmd"] is None:
+            from app.services import agent_lookup
+            env = agent_lookup.shell_env(env)
             argv = shell_argv()
             title = "Terminal"
         elif preset == "claude":
@@ -254,7 +256,7 @@ class Terminals:
         if kind not in agent_lookup.PROGRAMS:
             raise KeyError(kind)
         name = agent_lookup.PROGRAMS[kind]["title"]
-        env = environment()
+        env = agent_lookup.shell_env(environment())
         argv = agent_lookup.install_argv(kind, env)
         if not argv:
             raise LookupError(f"FormDesign has no install command for {name} on this computer")
