@@ -756,6 +756,13 @@ The line separator and the private-use marker range are built with `String.fromC
 
 Each step re-runs `spelling.check` without suggestions (cheap) and asks `spellSuggest` for the current word only. A cursor of story and byte offset marks where the check has got to; offsets are UTF-8 bytes, as the core counts them, hence `bytes()` after a change. The check goes round the document once from the cursor. Ignore All lasts until the window is reloaded; Add writes to the document's dictionary, so it travels with the file. Change All goes through `findChange` (whole word, case sensitive) so it is one undo step.
 
+### viewport.ts · tiles belong to the document the core drew
+- refers-to: frontend/src/editor/viewport.ts :: pump; ../native/formdesign-engine/src/view.rs :: tiles
+- kind: fix
+- logged: after v0.99.1 · 2026-12-26
+
+The core draws its active document, and it changes before the window hears of it. Tiles asked for in between were kept under the old document as good, so going back to its tab showed the other one's page. The answer now names its document (`doc`), and tiles of another one are dropped and asked for again.
+
 ### viewport.ts · spelling marks and reveal
 - refers-to: frontend/src/editor/viewport.ts :: fetchOverlays, drawOverlays, reveal
 - kind: explainer

@@ -278,7 +278,7 @@ pub fn tiles(ses: &mut Session, p: &Value) -> Result<(Value, Vec<u8>)> {
         }
         placed.push(Placed { xf: s.xf, pages, ops });
     }
-    let doc = st.doc.clone();
+    let (doc, uid) = (st.doc.clone(), st.uid);
     let mut bin = Vec::new();
     let mut out = Vec::new();
     for t in list.iter().take(256) {
@@ -313,7 +313,7 @@ pub fn tiles(ses: &mut Session, p: &Value) -> Result<(Value, Vec<u8>)> {
         bin.extend_from_slice(&img.rgba);
         out.push(json!({"key": t.get("key").cloned().unwrap_or(Value::Null), "w": img.width, "h": img.height, "offset": start, "len": img.rgba.len()}));
     }
-    Ok((json!({"tiles": out, "format": "rgba"}), bin))
+    Ok((json!({"tiles": out, "format": "rgba", "doc": uid}), bin))
 }
 
 pub fn artboard_image(ses: &mut Session, p: &Value) -> Result<(Value, Vec<u8>)> {
