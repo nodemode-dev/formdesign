@@ -621,8 +621,8 @@ impl Asset {
         self.mime.starts_with("video/") || self.mime.starts_with("audio/")
     }
 
-    /// What an artwork's editor opens again, kept in the document and never a link.
-    pub fn is_drawing(&self) -> bool {
-        self.link.is_none() && (self.mime == "application/vnd.formvector+json" || self.mime == "image/svg+xml")
+    /// What an artwork's editor opens again, kept in the document and never a link. A placed .svg is a link.
+    pub fn is_artwork_source(&self) -> bool {
+        self.mime.starts_with("application/vnd.formvector+")
     }
 }

@@ -6,6 +6,8 @@ use formdesign_model::doc::{Doc, Home};
 use formdesign_model::geom::{Affine, Point, Rect};
 use formdesign_model::ids::{AssetId, ItemId, LayerId};
 use formdesign_model::item::{Asset, Graphic, Item, ItemKind, Shape, Stroke, map_rect};
+use formdesign_render::images::is_svg;
+use formdesign_render::svg::PT_PER_PX;
 use formdesign_render::{Op, PageScene, Renderer, SceneOpts};
 use i_overlay::core::fill_rule::FillRule;
 use kurbo::{BezPath, Shape as _};
@@ -14,8 +16,10 @@ use serde_json::{Value, json};
 
 use crate::{EngineError, Result};
 
-pub const DOC_MIME: &str = "application/vnd.formvector+json";
-pub const SVG_MIME: &str = "image/svg+xml";
+const DOC_MIME: &str = "application/vnd.formvector+json";
+const SOURCE_MIME: &str = "application/vnd.formvector+svg";
+const SVG_MIME: &str = "image/svg+xml";
+const SLACK: f64 = 0.05;
 const MAX_SHAPES: usize = 40_000;
 const MAX_TILED: usize = 4_000;
 const MAX_REPEATS: f64 = 200.0;
@@ -90,17 +94,6 @@ fn round_scale(paint: &usvg::Paint, m: Affine) -> Option<f64> {
     let usvg::Paint::RadialGradient(g) = paint else { return None };
     let small = g.r().get() * 0.002;
     even_scale(m * aff(g.transform())).filter(|_| (g.fx() - g.cx()).hypot(g.fy() - g.cy()) <= small && g.fr().get() <= small)
-}
-
-/// Family names with a word that starts with a digit are not CSS names until they are quoted, and some writers leave
-/// the quotes out.
-fn quoted_families(svg: &[u8]) -> Cow<'_, [u8]> {
-    let Ok(text) = std::str::from_utf8(svg) else { return Cow::Borrowed(svg) };
-    let re = fancy_regex::Regex::new(r#"font-family="((?:[^"',]* )?\d[^"',]*)""#).expect("a fixed pattern");
-    match re.replace_all(text, "font-family=\"'$1'\"") {
-        Cow::Borrowed(_) => Cow::Borrowed(svg),
-        Cow::Owned(s) => Cow::Owned(s.into_bytes()),
-    }
 }
 
 fn color(c: usvg::Color) -> Color {
@@ -534,13 +527,11 @@ fn outline(path: &BezPath, s: &usvg::Stroke) -> BezPath {
 }
 
 /// An SVG read into shapes in points. `size` is the frame it fills; without it the drawing keeps its own size, a pixel
-/// being 1/96 inch. Nothing outside the file is read: only pictures inside it as data addresses are drawn.
+/// being 1/96 inch.
 pub fn read_svg(renderer: &Renderer, svg: &[u8], size: Option<(f64, f64)>) -> Result<Drawing> {
-    let mut opt = usvg::Options { fontdb: Arc::new(renderer.fonts.database()), font_family: "Source Serif 4".into(), ..usvg::Options::default() };
-    opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
-    let tree = usvg::Tree::from_data(&quoted_families(svg), &opt).map_err(|e| EngineError::new(format!("cannot read this SVG: {e}")))?;
+    let tree = formdesign_render::svg::read(svg, renderer.fonts.shelf().database()).map_err(|e| EngineError::new(format!("cannot read this SVG: {e}")))?;
     let (tw, th) = (tree.size().width() as f64, tree.size().height() as f64);
-    let (width, height) = size.unwrap_or((tw * 0.75, th * 0.75));
+    let (width, height) = size.unwrap_or((tw * PT_PER_PX, th * PT_PER_PX));
     if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
         return Err(EngineError::new("the drawing needs a width and height above 0"));
     }
@@ -550,16 +541,67 @@ pub fn read_svg(renderer: &Renderer, svg: &[u8], size: Option<(f64, f64)>) -> Re
     Ok(Drawing { parts, width, height, pictures: r.pictures })
 }
 
-pub fn svg_size(svg: &[u8]) -> Option<(f64, f64)> {
-    let mut opt = usvg::Options::default();
-    opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
-    let t = usvg::Tree::from_data(svg, &opt).ok()?;
-    Some((t.size().width() as f64 * 0.75, t.size().height() as f64 * 0.75))
+/// The same SVG with `w` by `h` as its size, in plain numbers: a drawing editor takes those as points, and a file's own
+/// pixels are three quarters of one.
+pub fn in_points(svg: String, w: f64, h: f64) -> String {
+    let root = fancy_regex::Regex::new(r#"<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>"#).expect("a fixed pattern");
+    let size = fancy_regex::Regex::new(r#"\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("a fixed pattern");
+    let Some(tag) = root.find(&svg).ok().flatten().map(|m| m.range()) else { return svg };
+    let own = size.replace_all(&svg[tag.clone()], "").into_owned();
+    let seen = match formdesign_render::svg::size(svg.as_bytes()) {
+        Ok((ow, oh)) if !own.contains("viewBox") => format!(" viewBox=\"0 0 {} {}\"", ow / PT_PER_PX, oh / PT_PER_PX),
+        _ => String::new(),
+    };
+    format!("{}<svg width=\"{w}\" height=\"{h}\"{seen}{}{}", &svg[..tag.start], &own["<svg".len()..], &svg[tag.end..])
 }
 
-pub fn is_svg(name: &str, data: &[u8]) -> bool {
-    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(), "svg" | "svgz") && !data.starts_with(b"%PDF")
+/// A frame that shows all of a placed .svg and paints nothing itself: the file's own text, its size in points and
+/// where it stands on the spread. None for a cropped, painted or shaped frame, which only shapes can say.
+pub fn whole_svg(doc: &Doc, id: ItemId) -> Option<(String, (f64, f64), Affine)> {
+    let it = doc.item(id)?;
+    let g = it.graphic()?;
+    let a = doc.assets.get(&g.asset?).filter(|a| is_svg(a))?;
+    let bare = matches!(it.fill, Paint::None) && (matches!(it.stroke.paint, Paint::None) || it.stroke.weight <= 0.0) && it.effects.is_empty();
+    let Shape::Rect { rect } = &it.shape else { return None };
+    let (w, h) = a.natural_size();
+    let shown = rect.inflate(SLACK, SLACK).contains_rect(g.content.transform_rect_bbox(Rect::new(0.0, 0.0, w, h)));
+    if !bare || !shown {
+        return None;
+    }
+    Some((in_points(String::from_utf8(a.data.to_vec()).ok()?, w, h), (w, h), doc.world_xf(id) * g.content))
+}
+
+/// The document with every placed .svg among `ids` drawn out as shapes inside its frame.
+pub fn drawn_out<'a>(doc: &'a Doc, renderer: &Renderer, ids: &[ItemId]) -> Result<Cow<'a, Doc>> {
+    let placed: Vec<(ItemId, Asset)> = doc.walk(ids).into_iter().filter_map(|i| Some((i, doc.assets.get(&doc.item(i)?.graphic()?.asset?).filter(|a| is_svg(a))?.clone()))).collect();
+    if placed.is_empty() {
+        return Ok(Cow::Borrowed(doc));
+    }
+    let mut out = doc.clone();
+    for (id, asset) in placed {
+        let Some(it) = doc.item(id).cloned() else { continue };
+        let content = it.graphic().map(|g| g.content).unwrap_or_default();
+        let drawing = read_svg(renderer, &asset.data, Some(asset.natural_size()))?;
+        let mut plain = Item::new(ItemId(0), ItemKind::Plain, it.shape.clone(), it.layer);
+        plain.corner = it.corner.clone();
+        plain.stroke.weight = 0.0;
+        let ground = Item { fill: it.fill.clone(), ..plain.clone() };
+        let edge = Item { stroke: it.stroke.clone(), ..plain.clone() };
+        if let Some(x) = out.item_mut(id) {
+            x.kind = ItemKind::Group { children: Vec::new() };
+            x.shape = Shape::Rect { rect: Rect::ZERO };
+        }
+        out.insert_item(ground, Home::Group(id));
+        let inside = new_group(&mut out, Home::Group(id), it.layer, Affine::IDENTITY, "");
+        let mask = out.insert_item(plain, Home::Group(inside));
+        if let Some(g) = out.item_mut(inside) {
+            g.extra.insert("clipMask".into(), json!(mask.0));
+        }
+        let art = new_group(&mut out, Home::Group(inside), it.layer, content, "");
+        build(&mut out, drawing.parts, art, it.layer)?;
+        out.insert_item(edge, Home::Group(id));
+    }
+    Ok(Cow::Owned(out))
 }
 
 fn unpainted(path: Shape, layer: LayerId) -> Item {
@@ -641,19 +683,14 @@ pub fn fill_group(doc: &mut Doc, id: ItemId, drawing: Drawing, svg: &str, source
     build(doc, drawing.parts, id, it.layer)?;
     let kept = match source {
         Some(d) => ("doc", doc.add_asset(source_asset("artwork.json", DOC_MIME, d))),
-        None => ("svg", doc.add_asset(source_asset("artwork.svg", SVG_MIME, svg))),
+        None => ("svg", doc.add_asset(source_asset("artwork.svg", SOURCE_MIME, svg))),
     };
     if let Some(g) = doc.item_mut(id) {
         g.shape = Shape::Rect { rect: frame };
         g.extra.insert("clipMask".into(), json!(edge.0));
         g.extra.insert("artwork".into(), json!({kept.0: kept.1.0, "width": drawing.width, "height": drawing.height}));
     }
-    let used = used_assets(doc);
-    for a in old {
-        if !used.contains(&a) {
-            doc.assets.remove(&a);
-        }
-    }
+    drop_unused(doc, &old);
     Ok(())
 }
 
@@ -662,7 +699,7 @@ pub fn source_ids(it: &Item) -> Vec<AssetId> {
     ["doc", "svg"].iter().filter_map(|k| a.get(k).and_then(Value::as_u64)).map(AssetId).collect()
 }
 
-fn own_assets(doc: &Doc, id: ItemId) -> Vec<AssetId> {
+pub fn own_assets(doc: &Doc, id: ItemId) -> Vec<AssetId> {
     let mut out = Vec::new();
     for i in doc.walk(&[id]) {
         if let Some(it) = doc.item(i) {
@@ -696,10 +733,6 @@ pub fn contain(w: f64, h: f64, r: Rect) -> Affine {
     Affine::translate(r.center().to_vec2()) * Affine::scale(k) * Affine::translate((-w / 2.0, -h / 2.0))
 }
 
-pub fn has_artwork(doc: &Doc) -> bool {
-    doc.items.values().any(|i| i.artwork().is_some())
-}
-
 /// The drawn form of one artwork as a scene the size of its frame.
 fn scene_of(doc: &Doc, renderer: &Renderer, lay: &formdesign_text::layout::DocLayout, id: ItemId) -> Option<PageScene> {
     let it = doc.item(id)?;
@@ -721,11 +754,21 @@ pub enum Form {
 }
 
 /// The document with each artwork as one placed vector file, for the formats that have no way to say a group's clip,
-/// mask, opacity and gradients. Ids are given out in the same order each time, so two calls on one document agree.
-pub fn as_placed(doc: &Doc, renderer: &Renderer, form: Form) -> Result<Doc> {
+/// mask, opacity and gradients. As PDF, a placed .svg becomes one too: IDML has no element for SVG. Ids are given out in the same order each time, so two calls on one document agree.
+fn as_placed(doc: &Doc, renderer: &Renderer, form: Form) -> Result<Doc> {
     let mut out = doc.clone();
     let ids: Vec<ItemId> = doc.items.values().filter(|i| i.artwork().is_some()).map(|i| i.id).collect();
-    let lay = renderer.layout(doc);
+    let lay = if ids.is_empty() { Default::default() } else { renderer.layout(doc) };
+    if form == Form::Pdf {
+        for a in out.assets.values_mut().filter(|a| is_svg(a)) {
+            let Some(pdf) = renderer.images.pdf_of(a) else { continue };
+            a.data = pdf;
+            a.mime = "application/pdf".into();
+            a.name = format!("{}.pdf", a.name.trim_end_matches(".svg"));
+            a.link = None;
+            a.embedded = true;
+        }
+    }
     for id in ids {
         let Some(scene) = scene_of(doc, renderer, &lay, id) else { continue };
         let Some(it) = doc.item(id).cloned() else { continue };
@@ -780,7 +823,8 @@ pub fn extent(ops: &[Op]) -> Option<Rect> {
 }
 
 pub fn placed_copy<'a>(doc: &'a Doc, renderer: &Renderer, form: Form) -> Result<Cow<'a, Doc>> {
-    if has_artwork(doc) { as_placed(doc, renderer, form).map(Cow::Owned) } else { Ok(Cow::Borrowed(doc)) }
+    let any = doc.items.values().any(|i| i.artwork().is_some()) || (form == Form::Pdf && doc.assets.values().any(is_svg));
+    if any { as_placed(doc, renderer, form).map(Cow::Owned) } else { Ok(Cow::Borrowed(doc)) }
 }
 
 pub fn point_source(it: &mut Item, from: AssetId, to: AssetId) {
@@ -804,19 +848,14 @@ pub fn release(doc: &mut Doc, id: ItemId) {
     if let Some(e) = edge {
         doc.remove_item(e);
     }
-    let used = used_assets(doc);
-    for a in source_ids(&it) {
-        if !used.contains(&a) {
-            doc.assets.remove(&a);
-        }
-    }
+    drop_unused(doc, &source_ids(&it));
 }
 
 /// Turns the frame `id` into an empty group in its own place in the document, standing at `at` in spread coordinates.
 pub fn take_over(doc: &mut Doc, id: ItemId, at: Affine) -> Result<()> {
     let it = doc.item(id).cloned().ok_or_else(|| EngineError::new(format!("no object with id {id}")))?;
     if matches!(it.kind, ItemKind::Group { .. } | ItemKind::States { .. }) {
-        return Err(EngineError::new("cannot place a drawing into a group: pick a frame"));
+        return Err(EngineError::new("a group has no frame to take over"));
     }
     crate::cmd::art::drop_text(doc, id);
     let parent = it.group.map(|g| doc.world_xf(g)).unwrap_or(Affine::IDENTITY);
@@ -834,26 +873,12 @@ pub fn take_over(doc: &mut Doc, id: ItemId, at: Affine) -> Result<()> {
     Ok(())
 }
 
-/// Places an .svg file as artwork: in `target`, or at a point or in a rectangle of a spread.
-pub fn place_file(doc: &mut Doc, renderer: &Renderer, name: &str, data: &[u8], target: Option<ItemId>, spot: Option<(Home, LayerId, Point, Option<Rect>)>) -> Result<ItemId> {
-    let text = std::str::from_utf8(data).map_err(|_| EngineError::new(format!("{name}: the SVG is not UTF-8 text")))?;
-    let drawing = read_svg(renderer, data, None)?;
-    let (w, h) = (drawing.width, drawing.height);
-    let id = match (target, spot) {
-        (Some(f), _) => {
-            let r = doc.bounds(f).ok_or_else(|| EngineError::new(format!("no object with id {f}")))?;
-            take_over(doc, f, contain(w, h, r))?;
-            f
+/// Takes out those of `were` that nothing in the document shows any more.
+pub fn drop_unused(doc: &mut Doc, were: &[AssetId]) {
+    let used = used_assets(doc);
+    for a in were {
+        if !used.contains(a) {
+            doc.assets.remove(a);
         }
-        (None, Some((home, layer, p, rect))) => {
-            let at = rect.map(|r| contain(w, h, r)).unwrap_or(Affine::translate(p.to_vec2()));
-            new_group(doc, home, layer, at, "")
-        }
-        (None, None) => return Err(EngineError::new("a drawing needs a frame or a place on a page")),
-    };
-    if let Some(it) = doc.item_mut(id).filter(|i| i.name.is_empty()) {
-        it.name = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).to_string();
     }
-    fill_group(doc, id, drawing, text, None)?;
-    Ok(id)
 }

@@ -7,6 +7,26 @@ Last updated: 2026-12-23 · no engine change in 0.99.1 (the version string only)
 
 ---
 
+## after v0.99.1 · work handed between the Form apps; .cdr and .cmx (2026-12-26) {#form-link}
+
+- refers-to: app/services/link.py (new); app/routers/link.py (new); app/routers/drawings.py (new); app/services/vectorimport.py (new, the family's client copied unchanged from formai-binaries/vectorimport/client); app/main.py :: lifespan; app/routers/mcp.py :: _send_to; formlink.json (new); ../setup/formlink.py (new, the family file unchanged), ../setup/install_link(.bat), ../setup/freeze_backend(.bat)
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+formlink is fetched into `vendor/` by its pin and is optional: without it the import fails quietly, Send To stays empty and the routes say what to run. The window does not use formlink's own FastAPI routes, because here the document lives in the engine: bytes would travel to the window and back for nothing.
+
+Presence starts after the core does and is withdrawn before it stops. The inbox is read every 2 s; the list of apps every 6 s and only while a window listens, since it opens a socket to each app. A `link` event goes out only when something changed.
+
+A parcel is taken, used, then dropped; any failure puts it back, so a refused Replace leaves the notice there with Place still possible. `Choose` uses the same road for a PDF with several pages: the parcel goes back and the window asks for the page.
+
+The return address is a random token; `sent.json` in the data folder maps it to the document's uid, path and object. The other app never learns a path, and what comes back can only fill the object this app wrote down, not one a parcel names. The uid counts only within one run of the engine (`SESSION`), then the saved path does. Return addresses for documents opened here are kept in memory only, so they are not written into a `.fdes` that may be shared.
+
+A JPEG, GIF, WebP or BMP goes out as PNG with its density and profile, not turned upright by its EXIF tag, because the core draws it as stored and the crop would no longer fit. A placed PDF page has no Edit In: the reply could not say which page it was. Word and Markdown parcels have no Send Back, because FormDesign cannot write those formats. Place takes a copy with no way back; the frame it lands in is not known until the click.
+
+`.cdr` pages are kept as SVG under `.cache/drawings` between the scan and the choice. The preview is served sandboxed. `vectorimport.json` is the family's install record, unchanged, and goes into the frozen engine. It names Linux x64 only for now; on a computer it does not name, the window says there is no reader yet and offers nothing.
+
+---
+
 ## v0.99.0 · the engine's start, `run mcp` and the one-folder Windows engine (2026-12-21) {#family-start}
 
 - refers-to: engine_start.py, engine_mcp.py (new, family files copied unchanged); formdesign_engine.py :: main, mcp; ../setup/freeze_backend(.bat); ../setup/agents.py :: packaged_launch; ../agents/manifest.json :: mcp.launch; ../src-tauri/tauri.windows.conf.json

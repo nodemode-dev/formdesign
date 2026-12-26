@@ -15,6 +15,14 @@ Frames, pictures, drawing, colour, guides and pages. Part of the [[User-Manual]]
 1. File > Place... (`Ctrl+D`) places an image, a drawing (`.svg`), text, a video or a sound into the selected frame or a new one; choose several files and click or drag to place them one after another.
 2. Object > Fitting fits content to the frame, the frame to the content, or fills proportionally; Frame Fitting Options... keeps it fitted.
 3. The Links panel lists every placed file with its page and effective resolution, and relinks, updates or embeds it. Edit > Edit Original opens the file in its own program.
+4. SVG drawings stay vectors on the page and in PDF export, and [artwork](#artwork) is one command away. A `.cdr` or `.cmx` drawing is placed through a separate reader, one page at a time; without the reader FormDesign says so.
+
+**Working with the other Form apps:**
+
+- File > Send To hands the selection, the page or the document to another Form app on this computer. Installed apps that are not running say Open First and are opened before sending.
+- Object > Edit in FormVis (a placed picture) or Edit in FormPath (a placed SVG, artwork or a drawn object) sends one object with a note of where it belongs.
+- Work that arrives waits in a notice with Open, Place and Decline. A piece that comes back also has Replace: same frame, crop and position, one undo step.
+- File > Send Back returns a document another app sent for editing.
 
 **Editing pictures without touching the original:**
 
@@ -44,8 +52,9 @@ Artwork is a frame that holds a whole vector drawing, made in a drawing editor o
 
 1. Object > Artwork > New Artwork... opens the editor. With an empty frame selected the drawing takes its place and size; otherwise it lands in the middle of the page. Draw, then choose Done. Cancel leaves the page as it was.
 2. Double-click artwork, or select it and choose Object > Artwork > Edit Artwork..., to open the same drawing again with its layers and live objects. However much you change, Done is one step to undo.
-3. File > Place... takes an `.svg` file and makes artwork of it, so it can be edited the same way.
+3. A placed `.svg` stays a placed drawing: a frame you crop, scale, fit, relink or send to FormPath, listed in Links. Select it and choose Edit Artwork... to turn it into artwork. With the whole drawing in view the editor opens the file itself, text and all; a cropped or shaped frame opens as the shapes it shows, with text as outlines. After Done the page no longer follows the file.
 4. To turn objects you drew on the page into artwork, select them and choose Edit Artwork.... They change only when you choose Done; text becomes outlines.
+5. Object > Edit in FormPath sends artwork with its layers and live objects. Replace, in the notice when it comes back, puts the changed drawing in its place as artwork, in one undo step.
 
 On the page artwork moves, turns, scales, wraps text and takes opacity like any other object. It is made of real shapes: PDF and SVG export keep them as vectors, an `.idml` gets each artwork as a placed vector PDF, and a reflowable EPUB, HTML and a website get it as SVG. A fixed-layout EPUB draws whole pages as pictures. A blur or another pixel effect inside a drawing becomes a picture at 300 pixels per inch.
 

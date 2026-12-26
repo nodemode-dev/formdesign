@@ -341,13 +341,25 @@ pub fn page_image(ses: &mut Session, p: &Value) -> Result<(Value, Vec<u8>)> {
     let count = st.doc.page_count();
     let pg = st.doc.page(page).ok_or_else(|| EngineError::new(format!("no page {page} (the document has {count} pages, indices are 0-based)")))?;
     let bleed = p.get("bleed").and_then(Value::as_bool).unwrap_or(false);
+    let (page_w, page_h) = (pg.width, pg.height);
+    let lay = st.layout(&renderer);
+    let some = crate::target::ids_param(p, "ids").filter(|v| !v.is_empty());
+    let opts = SceneOpts { printing: true, bleed, overprint: false };
+    let (scene, side) = match &some {
+        Some(ids) => {
+            let scene = crate::cmd::prod::objects_scene(&st.doc, &lay, ids, &SceneOpts { bleed: false, ..opts })?.0;
+            let side = scene.width.max(scene.height).max(0.01);
+            (scene, side)
+        }
+        None => (page_scene(&st.doc, &lay, page, &opts).ok_or_else(|| EngineError::new(format!("no page {page}")))?, page_w.max(page_h)),
+    };
     let scale = match p.get("maxSide").and_then(Value::as_f64) {
-        Some(ms) if ms > 0.0 => (ms / pg.width.max(pg.height)).clamp(0.02, 16.0),
+        Some(ms) if ms > 0.0 => (ms / side).clamp(0.02, 16.0),
         _ => p.get("scale").and_then(Value::as_f64).unwrap_or(1.0).clamp(0.02, 16.0),
     };
-    let lay = st.layout(&renderer);
-    let scene = page_scene(&st.doc, &lay, page, &SceneOpts { printing: true, bleed, overprint: false }).ok_or_else(|| EngineError::new(format!("no page {page}")))?;
-    let r = rasterize(&scene, &st.doc, &renderer.outlines, &renderer.images, &RasterOpts { scale, ..RasterOpts::default() });
+    let base = RasterOpts::default();
+    let paper = if some.is_some() || p.get("clear").and_then(Value::as_bool) == Some(true) { None } else { base.paper };
+    let r = rasterize(&scene, &st.doc, &renderer.outlines, &renderer.images, &RasterOpts { scale, paper, ..base });
     let jpeg = matches!(p.get("format").and_then(Value::as_str), Some("jpeg" | "jpg"));
     let bytes = if jpeg { encode_jpeg(&r, p.get("quality").and_then(Value::as_u64).unwrap_or(86).clamp(10, 100) as u8) } else { encode_png(&r) }.ok_or_else(|| EngineError::new("could not encode the page image"))?;
     Ok((json!({"width": r.width, "height": r.height, "mime": if jpeg { "image/jpeg" } else { "image/png" }}), bytes))

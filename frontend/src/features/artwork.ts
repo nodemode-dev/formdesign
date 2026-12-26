@@ -18,6 +18,7 @@ interface Source {
   width: number;
   height: number;
   rect?: Rect4;
+  at?: number[];
 }
 
 const FONT_KEYS = /"(?:font|family|fontFamily)":"([^"\\]{1,120})"/g;
@@ -142,7 +143,7 @@ class ArtworkEditor {
     const params = { svg, doc: JSON.stringify(doc), ...sizeOf(svg, source) };
     const r = source.kind === 'artwork'
       ? await editor.exec('artwork.edit', { id: source.id, ...params })
-      : await editor.exec('artwork.new', { ...params, ...place, name: t('Artwork'), ...(source.ids?.length ? { ids: source.ids } : {}), ...(source.rect ? { rect: source.rect } : {}) });
+      : await editor.exec('artwork.new', { ...params, ...place, name: t('Artwork'), ...(source.ids?.length ? { ids: source.ids } : {}), ...(source.at ? { at: source.at } : source.rect ? { rect: source.rect } : {}) });
     if (r !== undefined) this.close();
   }
 

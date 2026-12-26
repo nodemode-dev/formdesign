@@ -41,6 +41,8 @@ Paths inside a SUB-SKILL.md resolve against that specialist's folder; `reference
 4. `set_slots` for what the report lists as kept or emptied; `run_commands` only for changes slots cannot express.
 5. `save_document` and `export_document` as asked (`format: "web"` for a website or blog, `publish_website` for a link to look at now); tell the person what is still sample or placeholder.
 
+When another Form app should go on with the work, `send_to {action: "apps"}` lists the ones that can take it, `send` puts a copy in their inbox and `edit` sends one placed picture to FormVis or one drawing to FormPath to come back. The person opens it there, and answers in FormDesign's window when it returns; tell them so.
+
 ## Where the tools are
 
 - Desktop: `./formdesign run mcp`, or the installed app's engine (`formdesign-engine run mcp`), over stdio; `--check` after either prints one line with its version and how many tools it lists. The lists answer with FormDesign closed; a tool call opens it.

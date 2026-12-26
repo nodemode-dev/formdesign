@@ -14,7 +14,7 @@ formvector is the vector library the form apps share. FormDesign uses one thing 
 
 ## What it needs
 
-The drawing editor arrived after formvector 0.6.0. With 0.6.0 pinned the window builds and everything but the editor works: New Artwork says that this build has no drawing editor, and agents, placed `.svg` files and every export are not affected, because the shapes are made by the layout core. The pin has to name a release that holds `ui/kit/embed.ts` before FormDesign is released with artwork.
+formvector 0.8.0 or newer, the first release with the drawing editor (`ui/kit/embed.ts`, `ui/kit/embed.css`). With an older one the window still builds and New Artwork says that this build has no drawing editor; agents and every export are not affected, because the layout core makes the shapes.
 
 The browser demo pages are built without the library (`noDrawing` in `vite.demo.config.ts`): they replay an engine that cannot make new artwork.
 

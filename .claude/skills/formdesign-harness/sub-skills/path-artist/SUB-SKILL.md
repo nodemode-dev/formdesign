@@ -52,6 +52,7 @@ The art features, each kept live (editable, and undone in one step) unless the r
 | A gradient along or across a stroke | `object.stroke` | `gradientMode` along or across (with a gradient swatch on the stroke) |
 | A logo, icon or illustration you can write as SVG, kept as one editable drawing | `artwork.new` | `svg`, `rect` [x0, y0, x1, y1] in spread points to fit it in, or `page`; `ids` to take the place of objects |
 | Change such a drawing | `artwork.source`, then `artwork.edit` | `id`; send the changed `svg` back. Take its shapes apart only with `object.ungroup`, after which it is no longer artwork |
+| Turn a placed `.svg` or drawn objects into such a drawing | `artwork.source`, then `artwork.new` | `ids`; send the `svg` back with the same `ids` and the `at` or `rect`, `width` and `height` the source gave. Until then a placed `.svg` is a link in a frame, like a picture |
 | Export regions on their own (icons, social sizes) | `artboard.create`, `artboard.exportPdf` | `name`, `rect` in spread points (or the selection's bounds); export takes `artboards` and `path`; GET `/api/core/artboard.png?artboard=` gives one as PNG |
 
 In the window the same work has tools: Shape Crafter (Shift+M), Width (Shift+W), the Mesh tool (with the gradient tools: click a shape to add a mesh, drag points, click inside to add lines, Alt-click to remove them) and the Artboard tool (Shift+O: drag to draw, drag inside to move, corners resize, Delete removes). Shift+D cycles Draw Normal, Behind and Inside for new shapes; double-click a group to isolate it.

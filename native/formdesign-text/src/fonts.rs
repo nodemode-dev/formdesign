@@ -239,8 +239,30 @@ fn read_metrics(font: &FontRef, loc: LocationRef) -> Metrics {
     }
 }
 
+/// The font index of a `FontBook`, held as well by whatever reads SVG text.
+#[derive(Clone, Default)]
+pub struct Shelf(Arc<RwLock<Database>>);
+
+impl std::ops::Deref for Shelf {
+    type Target = RwLock<Database>;
+    fn deref(&self) -> &RwLock<Database> {
+        &self.0
+    }
+}
+
+impl Shelf {
+    /// A copy of the index for a reader with its own text layout; the font files themselves are shared.
+    pub fn database(&self) -> Database {
+        let mut db = self.read().map(|d| d.clone()).unwrap_or_default();
+        db.set_serif_family("Source Serif 4");
+        db.set_sans_serif_family("Source Sans 3");
+        db.set_monospace_family("JetBrains Mono");
+        db
+    }
+}
+
 pub struct FontBook {
-    db: RwLock<Database>,
+    db: Shelf,
     faces: RwLock<HashMap<FaceId, Arc<Face>>>,
     by_db: RwLock<HashMap<fontdb::ID, FaceId>>,
     resolved: RwLock<HashMap<(String, String), Option<FaceId>>>,
@@ -278,7 +300,7 @@ impl Default for FontBook {
 impl FontBook {
     pub fn new() -> FontBook {
         FontBook {
-            db: RwLock::new(Database::new()),
+            db: Shelf::default(),
             faces: RwLock::new(HashMap::new()),
             by_db: RwLock::new(HashMap::new()),
             resolved: RwLock::new(HashMap::new()),
@@ -319,13 +341,8 @@ impl FontBook {
         self.invalidate();
     }
 
-    /// A copy of the font index for a reader with its own text layout; the font files themselves are shared.
-    pub fn database(&self) -> Database {
-        let mut db = self.db.read().map(|d| d.clone()).unwrap_or_default();
-        db.set_serif_family("Source Serif 4");
-        db.set_sans_serif_family("Source Sans 3");
-        db.set_monospace_family("JetBrains Mono");
-        db
+    pub fn shelf(&self) -> Shelf {
+        self.db.clone()
     }
 
     pub fn len(&self) -> usize {

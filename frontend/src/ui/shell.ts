@@ -657,7 +657,7 @@ export class Shell implements Workspace {
   }
 
   private async place(): Promise<void> {
-    const files = await this.pickFiles('image/*,video/*,audio/*,.pdf,.svg,.eps,.txt,.md,.docx,.rtf,.csv,.xlsx,.idml,.html', true);
+    const files = await this.pickFiles('image/*,video/*,audio/*,.pdf,.svg,.cdr,.cmx,.eps,.txt,.md,.docx,.rtf,.csv,.xlsx,.idml,.html', true);
     if (!files.length) return;
     try {
       const paths = await this.upload(files);

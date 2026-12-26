@@ -27,7 +27,7 @@ VARIANTS = {"es-MX", "fr-CA"}
 TEXT_NODE = re.compile(r">([^<>{}$`]*[A-Za-z][^<>{}$`]*)<")
 ATTR = re.compile(r"""\b(?:title|aria-label|placeholder|alt)=["']([^"'$`{}]+)["']""")
 PROP = re.compile(r"""\b(?:label|title|note|placeholder|description|hint|text|heading|empty)\s*:\s*'((?:[^'\\]|\\.)+)'""")
-CALL = re.compile(r"""\b(?:toast|setText|setTitle|t|confirmDialog|alertDialog|say|status|fail|super)\(\s*(?:[\w.]+\s*,\s*)?'((?:[^'\\]|\\.)+)'""")
+CALL = re.compile(r"""\b(?:toast|setText|setTitle|tf?|confirmDialog|alertDialog|say|status|fail|super)\(\s*(?:[\w.]+\s*,\s*)?'((?:[^'\\]|\\.)+)'""")
 TERNARY = re.compile(r"""\b(?:toast|setText|setTitle|t|say|status|fail)\(\s*!?[\w.]+\s*\?\s*'((?:[^'\\]|\\.)+)'\s*:\s*'((?:[^'\\]|\\.)+)'""")
 GROUP = re.compile(r"""\bgroup\(\s*'((?:[^'\\]|\\.)+)'\s*(?:,\s*'((?:[^'\\]|\\.)+)')?""")
 NAV = re.compile(r"""\brun\(\s*'[\w.]+'\s*,\s*'\w+'\s*,\s*'((?:[^'\\]|\\.)+)'(?:\s*,\s*'((?:[^'\\]|\\.)+)')?\s*\)""")

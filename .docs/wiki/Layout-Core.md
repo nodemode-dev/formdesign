@@ -1,6 +1,6 @@
 # Layout Core
 
-`formdesign-core` is a Rust binary that owns every open document. It is a thin shell over FormDesign's own crates in `native/` behind a JSON-lines protocol on standard input and output: formdesign-model (the document model and the `.fdoc` file), formdesign-text (shaping, the Knuth and Plass composer, hyphenation, flow through frames, tables, footnotes, drop caps, small caps), formdesign-render (raster and PDF output), formdesign-interchange (IDML in and out, text import, HTML and EPUB) and formdesign-engine (the session with undo and batches, 397 commands, the 41 tools, overlays, tiles). There are no git dependencies; the first build compiles these crates, which takes a few minutes. Source Serif 4, Source Sans 3, Inter and JetBrains Mono are embedded (`native/formdesign-core/fonts`, SIL OFL 1.1), as is a SCOWL en_US Hunspell dictionary (`native/formdesign-core/dict`). The engine service starts it, restarts it if it dies, and is its only client.
+`formdesign-core` is a Rust binary that owns every open document. It is a thin shell over FormDesign's own crates in `native/` behind a JSON-lines protocol on standard input and output: formdesign-model (the document model and the `.fdoc` file), formdesign-text (shaping, the Knuth and Plass composer, hyphenation, flow through frames, tables, footnotes, drop caps, small caps), formdesign-render (raster and PDF output), formdesign-interchange (IDML in and out, text import, HTML and EPUB) and formdesign-engine (the session with undo and batches, 399 commands, the 41 tools, overlays, tiles). There are no git dependencies; the first build compiles these crates, which takes a few minutes. Source Serif 4, Source Sans 3, Inter and JetBrains Mono are embedded (`native/formdesign-core/fonts`, SIL OFL 1.1), as is a SCOWL en_US Hunspell dictionary (`native/formdesign-core/dict`). The engine service starts it, restarts it if it dies, and is its only client.
 
 ## Source
 
@@ -17,7 +17,8 @@
 | `native/formdesign-core/src/preflight.rs` | `preflight`: formdesign-engine's `preflight.run` filtered and extended by a profile |
 | `native/formdesign-core/src/thumb.rs` | `snippetThumb`: a library item's PNG thumbnail, rendered on its own |
 | `native/formdesign-core/src/web.rs` | `web` and `web.asset`: the document as structured content for the engine's website export |
-| `native/formdesign-engine/src/artwork.rs`, `native/formdesign-engine/src/cmd/artwork.rs` | artwork: an SVG read into shapes through usvg, the group that holds them with the drawing editor's document, and the copy with each artwork as one placed PDF or SVG for IDML, EPUB, HTML and the website |
+| `native/formdesign-engine/src/artwork.rs`, `native/formdesign-engine/src/cmd/artwork.rs` | artwork: an SVG read into shapes, the group that holds them with the drawing editor's document, a placed `.svg` turned into it, and the copy with each artwork as one placed PDF or SVG for IDML, EPUB, HTML and the website |
+| `native/formdesign-render/src/svg.rs` | the one reader of SVG files (usvg, no outside files), and a placed `.svg` drawn as a one-page vector PDF |
 | `native/formdesign-engine/src/view.rs`, `input.rs`, `overlays.rs`, `native/formdesign-engine/src/tools/` | `layout`, `tiles`, `page.png`, `overlays`, `pointer`, `key`, `text`, `cursor`, `tool` and `tools`, answered by formdesign-engine |
 
 ## The wire format
@@ -32,7 +33,7 @@ One request per line: `{"id": 7, "method": "exec", "params": {...}}`. One reply 
 | --- | --- |
 | `ping`, `hello` | liveness and version |
 | `exec`, `batch` | run one command, or a list of `{command, params}` through formdesign-engine's `Session::batch` (one undo step), where a later step can refer to an earlier result as `$N`; a failing batch rolls the document back unless `atomic` is false |
-| `commands` | the catalogue of 397 commands with menu paths, labels, shortcuts and parameter summaries |
+| `commands` | the catalogue of 399 commands with menu paths, labels, shortcuts and parameter summaries |
 | `inspect`, `state`, `layout` | the document as data, the session (documents, selection, tool, `wantsText`), spreads and pages in canvas coordinates |
 | `tiles`, `page.png`, `overlays`, `cursor` | pixels and overlay geometry for the window; overlays also list artboards (with the Artboard tool's active one) and, under the Mesh tool, the selected meshes' points |
 | `artboard.png` | `{artboard: index or name, scale?, maxSide?, format?}` to one artboard as PNG or JPEG: the spread's items under its rect, pasteboard included; served as `GET /api/core/artboard.png` |

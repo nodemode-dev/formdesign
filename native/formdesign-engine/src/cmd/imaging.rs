@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use formdesign_model::ids::{AssetId, ItemId};
 use formdesign_model::item::{Asset, Shape, TextWrap, WrapMode};
 use formdesign_render::clippath::{self, Detect};
-use formdesign_render::images::is_pdf;
+use formdesign_render::images::{is_pdf, is_vector};
 use formdesign_render::{pdflayers, psd};
 use kurbo::{Affine, BezPath, Shape as _};
 use serde_json::{Map, Value, json};
@@ -426,6 +426,20 @@ pub fn relinked(c: &mut Ctx, asset: AssetId) -> Result<()> {
     Ok(())
 }
 
+pub fn content_replaced(c: &mut Ctx, id: ItemId, asset: AssetId) -> Result<()> {
+    if c.doc()?.item(id).is_some_and(|i| i.extra.contains_key("layers")) {
+        drop_view(c, id)?;
+        if let Some(it) = c.doc_mut()?.item_mut(id) {
+            it.extra.remove("layers");
+        }
+    }
+    if c.doc()?.assets.get(&asset).is_some_and(is_vector) {
+        set_adjust(c, id, None)?;
+        return Ok(());
+    }
+    refresh_adjust(c, id)
+}
+
 /// Edits the pixels of each selected frame's placed raster picture and relinks the frame to the result: a new file
 /// beside a linked original (`name-edit.ext`, numbered when taken) or a new embedded picture, never the original.
 /// The kept pixels stay where they were on the page after a crop; a turned picture stays centred on the kept area.
@@ -477,8 +491,8 @@ fn raster_of(c: &Ctx, id: ItemId) -> Result<(AssetId, Asset, Vec<u8>)> {
     } else {
         a.data.as_ref().clone()
     };
-    if !a.mime.starts_with("image/") || is_pdf(&a) || psd::is_psd(&data) {
-        return Err(EngineError::new(format!("{} is not a raster picture: JPEG, PNG, GIF, WebP, BMP and TIFF can be edited here; edit PDF, PSD and media files in their own apps (Edit > Edit Original)", a.name)));
+    if !a.mime.starts_with("image/") || is_vector(&a) || psd::is_psd(&data) {
+        return Err(EngineError::new(format!("{} is not a raster picture: JPEG, PNG, GIF, WebP, BMP and TIFF can be edited here; edit SVG, PDF, PSD and media files in their own apps (Edit > Edit Original)", a.name)));
     }
     Ok((aid, a, data))
 }
@@ -617,7 +631,7 @@ fn adjust_source(c: &Ctx, id: ItemId) -> Result<(Asset, Vec<u8>)> {
     } else {
         from.data.as_ref().clone()
     };
-    if is_pdf(&from) || !from.mime.starts_with("image/") {
+    if is_vector(&from) || !from.mime.starts_with("image/") {
         return Err(EngineError::new(format!("{} is not a raster picture: adjustments apply to JPEG, PNG, GIF, WebP, BMP, TIFF and PSD pictures", a.name)));
     }
     let data = if psd::is_psd(&data) { psd::composite_png(&data, &|l| l.visible).ok_or_else(|| EngineError::new(format!("{} could not be flattened", a.name)))? } else { data };

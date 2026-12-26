@@ -17,7 +17,7 @@ use krilla::text::{Font, GlyphId, KrillaGlyph};
 use krilla::Document;
 use kurbo::{Affine, BezPath, PathEl};
 
-use crate::images::{Images, is_pdf};
+use crate::images::{Images, is_vector};
 use crate::scene::{Brush, GlyphOp, LinkTarget, Op, PageScene, StrokeStyle};
 
 #[derive(Clone)]
@@ -589,10 +589,10 @@ pub fn export(scenes: &[PageScene], doc: &Doc, images: &Images, opts: &PdfOpts) 
                             if let Some(img) = img {
                                 surface.draw_image(img, sz);
                             }
-                        } else if is_pdf(a) {
+                        } else if is_vector(a) {
                             let pdf = pdf_cache
                                 .entry(*asset)
-                                .or_insert_with(|| krilla::pdf::Pdf::new(crate::pdflayers::for_export(&a.data, a.page)).ok().map(|p| krilla::pdf::PdfDocument::new(Arc::new(p))))
+                                .or_insert_with(|| images.pdf_of(a).and_then(|data| krilla::pdf::Pdf::new(crate::pdflayers::for_export(&data, a.page)).ok()).map(|p| krilla::pdf::PdfDocument::new(Arc::new(p))))
                                 .clone();
                             if let Some(pdf) = pdf {
                                 surface.draw_pdf_page(&pdf, sz, a.page as usize);

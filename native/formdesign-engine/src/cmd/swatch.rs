@@ -359,7 +359,7 @@ fn links_list(c: &mut Ctx, _: &Value) -> Result<Value> {
     Ok(Value::Array(
         doc.assets
             .values()
-            .filter(|a| !views.contains(&a.id.0) && !a.is_drawing())
+            .filter(|a| !views.contains(&a.id.0) && !a.is_artwork_source())
             .map(|a| json!({"asset": a.id, "name": a.name, "path": a.link, "status": status(a), "pixels": a.pixels.map(|(w, h)| json!([w, h])), "mime": a.mime, "uses": uses.remove(&a.id).unwrap_or_default()}))
             .collect(),
     ))
@@ -450,7 +450,7 @@ fn preflight(c: &mut Ctx, _: &Value) -> Result<Value> {
                 "modified" => issues.push(json!({"severity": "warning", "kind": "modifiedLink", "message": format!("Modified link: {}", a.name), "item": it.id, "page": doc.page_of(it.id)})),
                 _ => {}
             }
-            if !a.mime.starts_with("application/pdf")
+            if !formdesign_render::images::is_vector(a)
                 && let Some(ppi) = effective_ppi(doc, it.id)
                 && ppi < 150.0
                 && doc.settings.intent == formdesign_model::doc::Intent::Print

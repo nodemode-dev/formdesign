@@ -9,7 +9,7 @@ Last updated: 2026-12-23 · no core change in 0.99.1 (the version string only) �
 
 ## after v0.99.1 · artwork: an SVG as the engine's own shapes, with its editor's document beside them (2026-12-26) {#artwork}
 
-- refers-to: formdesign-engine/src/artwork.rs :: read_svg, window, linear, Reader, fill_group, release, take_over, place_file, as_placed, placed_copy, extent; formdesign-engine/src/cmd/artwork.rs; formdesign-engine/src/cmd/prod.rs :: svg_ops, svg_text; formdesign-engine/src/tools/geo.rs :: hit_item; formdesign-engine/src/tools/select.rs :: selection (Double); formdesign-engine/src/tools/misc.rs :: finish (G::Place); formdesign-engine/src/ops.rs :: duplicate, ungroup; formdesign-model/src/item.rs :: Item::artwork, Asset::is_drawing; formdesign-model/src/doc.rs :: bounds, follow_masks; formdesign-text/src/fonts.rs :: database; formdesign-render/src/scene.rs :: items_scene; formdesign-core/src/web.rs
+- refers-to: formdesign-engine/src/artwork.rs :: read_svg, window, linear, Reader, whole_svg, drawn_out, fill_group, release, take_over, drop_unused, as_placed, placed_copy, extent; formdesign-engine/src/cmd/artwork.rs; formdesign-engine/src/cmd/prod.rs :: svg_ops, svg_text; formdesign-engine/src/tools/geo.rs :: hit_item; formdesign-engine/src/tools/select.rs :: selection (Double); formdesign-engine/src/ops.rs :: duplicate, ungroup; formdesign-model/src/item.rs :: Item::artwork, Asset::is_artwork_source; formdesign-model/src/doc.rs :: bounds, follow_masks; formdesign-text/src/fonts.rs :: Shelf; formdesign-render/src/scene.rs :: items_scene; formdesign-core/src/web.rs
 - kind: feat
 - logged: after v0.99.1 · 2026-12-26
 
@@ -30,6 +30,26 @@ A blended group is also isolated. The raster canvas blends a group as one pictur
 Two more faults showed on the way and are fixed for every group: a copied group (Duplicate, paste, snippet, library) kept `clipMask` and `opacityMask` pointing at the original's child, so the copy lost its mask; and SVG export wrote a mask as a bare `<g>`, so a drop shadow or feather came out as a flat block.
 
 A double-click on artwork asks the window for `artwork.edit` through `requests` and enters no isolation; Direct Selection takes it whole, because a child changed on the page would be drawn over at the next edit. Ungroup is the way out, and drops the frame, the mark and the asset.
+
+A placed .svg is a graphic frame, not artwork (#svg-replace). Making artwork of every .svg on Place was tried first and given up: the frame, the crop, the link and Replace went with it, and a person who places a file expects a link. `artwork.source` is where one becomes the other. `whole_svg` hands out the file's own text with `at`, the frame's full transform, so a turned or flipped frame stands where it stood; it answers only when the frame crops nothing and paints nothing. Every other frame goes through `drawn_out`, a copy of the document with the drawing as shapes under the frame's outline. A nested SVG picture would have been shorter, but the drawing editor takes one as a picture that cannot be edited. The frame's opacity and blending are left out of the source, because the artwork that takes the frame over keeps them. What the editor reopens has a type of its own, `application/vnd.formvector+...`, so `is_artwork_source` tells it from a placed file in Links and Package.
+
+---
+
+## after v0.99.1 · SVG drawings placed as vectors; content replaced in its frame (2026-12-26) {#svg-replace}
+
+- refers-to: formdesign-render/src/svg.rs (new) :: read, size, to_pdf; formdesign-render/src/images.rs :: is_svg, is_vector, Images::with_fonts, Images::pdf_of; formdesign-render/src/pdf.rs; formdesign-engine/src/assets.rs :: make; formdesign-engine/src/cmd/replace.rs (new) :: over_old, swap_picture, into_frame, measure; formdesign-engine/src/cmd/imaging.rs :: content_replaced; formdesign-engine/src/cmd/prod.rs :: objects_scene, export_svg; formdesign-engine/src/artwork.rs :: as_placed (IDML); formdesign-engine/src/ops.rs :: visual_bounds; formdesign-engine/src/view.rs :: page_image
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+The window offered .svg in Place, but `assets::make` could not read one. The asset now keeps the SVG bytes, so Edit in FormPath sends back what was placed, and the renderer turns it into a one-page PDF with krilla-svg once per asset. From there it takes the path placed PDFs already had: rasterised by hayro on screen, vector in PDF export. IDML gets that PDF, because the IDML writer has no SVG element. The natural size is the drawing's CSS size at 96 px to the inch, in points; `pixels` is rounded up and `ppi` corrected, so `natural_size()` is exact.
+
+An SVG is untrusted input. `resolve_string` answers None, because usvg's default opens any file an `href` names; only data URIs load. Sides over 14400 points are refused. `svg::read` is the one reader, for a placed drawing and for artwork, so the same file has the same fonts and the same faults in both. Text uses the layout's own font index: `Images` holds the `Shelf` of the renderer's `FontBook`, so a font added later is there too and nothing is loaded twice.
+
+krilla-svg 0.8.1 needs Rust 1.92, hence the workspace's `rust-version`. 0.7.0 would have pulled a second krilla.
+
+`frame.replaceContent` always adds a new asset, never writes over the old id: the render caches are keyed by asset id, so an Undo would otherwise show the new pixels. The new content is scaled over the old one's box when the shapes agree within one percent; otherwise it covers the box, centred, so no strip of the frame goes empty. Live adjustments are rebuilt on a raster picture and dropped for a vector one; layer choices belong to the old file and are dropped. A drawn object or a group becomes a graphic frame under its own id, so its place in the stack, its group, and a second round trip still work; its paint and effects are cleared because the drawing that comes back already has them.
+
+`file.exportSvg` and `page.png` take `ids` (only these objects, cropped to their bounds with strokes, clear ground) and `clear` (the page without white). Effects drawn as soft masks are still left out of SVG, as before.
 
 ---
 

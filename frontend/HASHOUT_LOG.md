@@ -13,7 +13,7 @@ Last updated: 2026-12-23 · 0.99.1: right-click no longer opens the browser's me
 - kind: feat
 - logged: after v0.99.1 · 2026-12-26
 
-formvector is pinned and installed the way FormPath does it (../.docs/wiki/Formvector.md). FormDesign calls one function of it, `openVectorEditor`, and the layout core does the rest (../native/HASHOUT_LOG.md#artwork). `library.ts` finds the editor with `import.meta.glob`, not a plain dynamic import: the editor came after 0.6.0, the newest published release when this was written, and a glob that matches nothing is an empty list where an import would fail the build. It is one chunk of its own, asked for the first time an artwork is opened. The types it needs are written out there, so the type check does not walk the library, which has its own.
+formvector is pinned and installed the way FormPath does it (../.docs/wiki/Formvector.md). FormDesign calls one function of it, `openVectorEditor`, and the layout core does the rest (../native/HASHOUT_LOG.md#artwork). `library.ts` finds the editor with `import.meta.glob`, not a plain dynamic import: the editor came after 0.6.0, the newest published release when this was written, and a glob that matches nothing is an empty list where an import would fail the build. The pin is 0.7.0 now, which has it; the demo pages are still built without the library. It is one chunk of its own, asked for the first time an artwork is opened. The types it needs are written out there, so the type check does not walk the library, which has its own.
 
 The editor works in points (`unit: 'pt'`), so the view box it writes is the frame's size. Its document is kept as text and handed back as it was; its shape is the library's business.
 
@@ -24,6 +24,18 @@ While it is open the page behind must not move. `holdShortcuts` counts it as a d
 Done without a change closes without an undo step. A failed write leaves the editor open with the drawing in it.
 
 `onRequest` opened the generic parameter form for every `dialog` request even when a feature had taken the command over; it now runs the override with the request's parameters.
+
+---
+
+## after v0.99.1 · Send To, Edit In, arriving work and the page of a drawing (2026-12-26) {#form-link}
+
+- refers-to: src/features/link.ts (new) :: Link, SendDialog, PageDialog; src/features/drawing-place.ts (new) :: DrawingDialog, readerReady; src/styles/link.css (new); src/engine/client.ts :: on; src/ui/shell.ts :: place; src/features/index.ts
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+The notices are a list of their own, not toasts: a toast goes after seconds, and the toast root drops its oldest child past four, which would lose a parcel's buttons. They sit at the right, above the status bar, on the toast layer, patched by parcel id, and only the four oldest show. One command per app is added the first time the app is seen and stays, so shortcuts and the palette keep it; the submenu's list is replaced, and on macOS the menu bar is rebuilt only when the set of apps changes. Edit in asks the engine which app fits 180 ms after the selection settles, because the picture's type is known only there.
+
+The page pictures of a drawing are blob URLs in `<img>`, where an SVG runs no script and loads nothing from outside; they are revoked when the dialog closes.
 
 ---
 

@@ -11,6 +11,7 @@ pub mod retouch;
 pub mod marks;
 pub mod scene;
 pub mod sep;
+pub mod svg;
 pub mod view;
 
 use formdesign_model::doc::Doc;
@@ -22,11 +23,17 @@ pub use outline::Outlines;
 pub use raster::{Raster, RasterOpts, encode_jpeg, encode_png, rasterize};
 pub use scene::{Op, PageScene, SceneOpts, page_scene};
 
-#[derive(Default)]
 pub struct Renderer {
     pub fonts: FontBook,
     pub outlines: Outlines,
     pub images: Images,
+}
+
+impl Default for Renderer {
+    fn default() -> Self {
+        let fonts = FontBook::default();
+        Renderer { images: Images::with_fonts(fonts.shelf()), outlines: Outlines::default(), fonts }
+    }
 }
 
 impl Renderer {

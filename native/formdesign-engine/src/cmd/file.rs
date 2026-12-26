@@ -331,13 +331,6 @@ fn file_place(c: &mut Ctx, p: &Value) -> Result<Value> {
         c.label("Place");
         return Ok(json!({"frame": frame, "story": sid}));
     }
-    if crate::artwork::is_svg(&name, &data) {
-        let renderer = c.session.renderer.clone();
-        let id = crate::artwork::place_file(c.doc_mut()?, &renderer, &name, &data, Some(frame), None)?;
-        c.set_selection(Selection::items(vec![id]));
-        c.label("Place");
-        return Ok(json!({"frame": id, "artwork": true}));
-    }
     let asset = assets::make(&name, data, path.clone(), page)?;
     place_image(c.doc_mut()?, frame, asset)?;
     c.set_selection(Selection::items(vec![frame]));
@@ -821,7 +814,7 @@ fn package(c: &mut Ctx, p: &Value) -> Result<Value> {
     let mut missing = Vec::new();
     let ids: Vec<_> = doc.assets.keys().copied().collect();
     for id in ids {
-        let Some(a) = doc.assets.get_mut(&id).filter(|a| !a.is_drawing()) else { continue };
+        let Some(a) = doc.assets.get_mut(&id).filter(|a| !a.is_artwork_source()) else { continue };
         let name = a.name.clone();
         let data: Option<Vec<u8>> = match &a.link {
             Some(l) if Path::new(l).exists() => std::fs::read(l).ok(),

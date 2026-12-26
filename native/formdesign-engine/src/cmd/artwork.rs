@@ -77,16 +77,19 @@ fn new(c: &mut Ctx, p: &Value) -> Result<Value> {
         let list = ops::home_list(&mut doc.clone(), &home).cloned().unwrap_or_default();
         index = list.iter().rposition(|x| replaced.contains(x)).map(|top| list[..top].iter().filter(|x| !replaced.contains(x)).count());
     }
-    let at = match (rect, home) {
-        (Some(r), _) => artwork::contain(w, h, r),
-        (None, Home::Spread(si)) => {
+    let given = p.get("at").and_then(|v| serde_json::from_value::<[f64; 6]>(v.clone()).ok()).map(Affine::new).filter(|m| m.is_finite() && m.determinant().abs() > 1e-9);
+    let old = replaced.iter().flat_map(|i| artwork::own_assets(doc, *i)).collect::<Vec<_>>();
+    let at = match (given, rect, home) {
+        (Some(m), _, _) => m,
+        (_, Some(r), _) => artwork::contain(w, h, r),
+        (_, _, Home::Spread(si)) => {
             let first = doc.first_page_of_spread(si);
             let page = args::opt_u64(p, "page").map(|n| n as usize).filter(|n| doc.page_slot(*n).is_some_and(|(s, _)| s == si)).unwrap_or(first);
             let r = doc.page_rect(page).unwrap_or(Rect::new(0.0, 0.0, w, h));
             let k = (r.width() * 0.8 / w).min(r.height() * 0.8 / h).min(1.0);
             artwork::contain(w, h, Rect::from_center_size(r.center(), (w * k, h * k)))
         }
-        (None, _) => Affine::IDENTITY,
+        _ => Affine::IDENTITY,
     };
     let name = args::opt_str(p, "name").unwrap_or("Artwork").to_string();
     let doc = c.doc_mut()?;
@@ -112,6 +115,7 @@ fn new(c: &mut Ctx, p: &Value) -> Result<Value> {
         it.name = name;
     }
     artwork::fill_group(doc, id, drawing, &svg, source(p).as_deref())?;
+    artwork::drop_unused(doc, &old);
     let shapes = doc.walk(&[id]).len().saturating_sub(2);
     c.set_selection(Selection::items(vec![id]));
     c.label(if replaced.is_empty() { "New Artwork" } else { "Convert to Artwork" });
@@ -145,12 +149,12 @@ fn read(c: &mut Ctx, p: &Value) -> Result<Value> {
         let it = doc.item(id).ok_or_else(|| EngineError::new("no such artwork"))?;
         let a = it.artwork().cloned().unwrap_or_default();
         let text = |k: &str| a.get(k).and_then(Value::as_u64).and_then(|n| doc.assets.get(&formdesign_model::ids::AssetId(n))).and_then(|x| String::from_utf8(x.data.to_vec()).ok());
-        let (own, svg) = (text("doc"), text("svg"));
-        let svg = match svg {
-            Some(s) => Some(s),
+        let frame = it.shape.bbox();
+        let svg = match text("svg") {
+            Some(s) => Some(artwork::in_points(s, frame.width(), frame.height())),
             None => artwork::svg_of(doc, &renderer, &lay, id),
         };
-        return Ok(json!({"kind": "artwork", "id": id, "name": it.name, "doc": own, "svg": svg, "width": a.get("width"), "height": a.get("height")}));
+        return Ok(json!({"kind": "artwork", "id": id, "name": it.name, "doc": text("doc"), "svg": svg, "width": a.get("width"), "height": a.get("height")}));
     }
     let ids = match args::item(p, "id") {
         Some(id) => vec![id],
@@ -159,6 +163,23 @@ fn read(c: &mut Ctx, p: &Value) -> Result<Value> {
     let doc = c.doc()?;
     let ids = super::art::paint_order(doc, &ids);
     let b = ops::union_bounds(doc, &ids).ok_or_else(|| EngineError::new("the objects have no bounds"))?;
+    let mut drawn = std::borrow::Cow::Borrowed(doc);
+    if let [id] = ids[..] {
+        if let Some((svg, (w, h), at)) = artwork::whole_svg(doc, id) {
+            return Ok(json!({"kind": "objects", "ids": ids, "svg": svg, "at": at.as_coeffs(), "width": w, "height": h}));
+        }
+        // The frame keeps its own opacity and blending when it becomes artwork.
+        if let Some(it) = doc.item(id).filter(|i| !matches!(i.kind, ItemKind::Group { .. } | ItemKind::States { .. }) && (i.opacity < 1.0 || i.blend != "normal")) {
+            let mut it = it.clone();
+            it.opacity = 1.0;
+            it.blend = "normal".into();
+            if let Some(x) = drawn.to_mut().item_mut(id) {
+                *x = it;
+            }
+        }
+    }
+    let shapes = artwork::drawn_out(&drawn, &renderer, &ids)?;
+    let doc = shapes.as_ref();
     let opts = SceneOpts { printing: false, bleed: false, overprint: false };
     let far = formdesign_render::scene::items_scene(doc, &lay, &ids, Affine::IDENTITY, (0.0, 0.0), &opts);
     let r = match artwork::extent(&far.ops) {
@@ -172,7 +193,7 @@ fn read(c: &mut Ctx, p: &Value) -> Result<Value> {
 
 pub fn register(r: &mut Registry) {
     cmd("artwork.new", "New Artwork").menu(&["Object", "Artwork", "New Artwork..."])
-        .sig("{svg: the drawing as SVG text, doc?: the drawing editor's document (JSON), width?, height?: its frame in points (the SVG's own size by default), rect?: [x0, y0, x1, y1] in spread points to fit it in, spread?, page?: 0-based page to centre it on, name?, ids?: objects it takes the place of}")
+        .sig("{svg: the drawing as SVG text, doc?: the drawing editor's document (JSON), width?, height?: its frame in points (the SVG's own size by default), rect?: [x0, y0, x1, y1] in spread points to fit it in, at?: [a, b, c, d, e, f] from its points to the spread's in place of rect, spread?, page?: 0-based page to centre it on, name?, ids?: objects it takes the place of}")
         .help("Puts a vector drawing on the page as artwork: a frame of real shapes that stays editable.").reg(r, new);
     cmd("artwork.edit", "Edit Artwork").menu(&["Object", "Artwork", "Edit Artwork..."]).needs(Needs::Items)
         .sig("{svg: the changed drawing as SVG text, doc?: the drawing editor's document (JSON), width?, height?: a new frame size in points, id?: the artwork (the selection by default)}")

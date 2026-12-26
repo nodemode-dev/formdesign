@@ -1,10 +1,11 @@
 node_modules/
 frontend/dist/
-frontend/vendor/
 backend/venv/
 backend/build/
 backend/dist-engine/
 backend/app/fonts/
+backend/vendor/
+frontend/vendor/
 __pycache__/
 *.pyc
 .env

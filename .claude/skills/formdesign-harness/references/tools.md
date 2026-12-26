@@ -10,7 +10,7 @@ Generated from the engine's catalogue by `./formdesign agents sync`; do not edit
 - Any command: `run_commands`, `find_commands`, `undo`, `redo`
 - PDF sources: `read_pdf`, `pdf_page_image`
 - Brands and templates: `list_brands`, `save_brand`, `validate_template`, `save_template`, `library`
-- Other: `publish_website`, `review`, `place_word`, `outline`, `inspect`, `look`, `use_tool`, `show`, `list_commands`, `run_command`
+- Other: `publish_website`, `review`, `place_word`, `send_to`, `outline`, `inspect`, `look`, `use_tool`, `show`, `list_commands`, `run_command`
 
 ## intake
 
@@ -172,6 +172,17 @@ Places a .docx with Microsoft Word Import Options. scan (path): the Word paragra
 - `frame`: integer
 
 Note: writes or replaces files.
+
+## send_to
+
+Hands work to another Form app on this computer; the person opens it there. apps: the apps that can take work, running ones first, and the parcels waiting for the person in FormDesign's window. send (app, what: selection, page or document, format): puts a copy in that app's inbox. edit (id): sends one placed picture to FormVis, or a drawing to FormPath, with a return address; when it comes back the person chooses Replace, which is one undo step.
+
+- `action`: string (apps | send | edit); required
+- `app`: string; App id from apps, such as formpath.
+- `what`: string (selection | page | document)
+- `format`: string (svg | png | pdf | idml)
+- `page`: integer; With what page: counts from 1.
+- `id`: integer; The object to edit elsewhere.
 
 ## run_commands
 

@@ -7,6 +7,8 @@ call oc_install.bat || ( popd & exit /b 1 )
 popd
 echo [formdesign] installing the font library
 call setup\install_fonts.bat || echo [formdesign] the font library did not install, retry with formdesign.bat install-fonts
+echo [formdesign] installing formlink, which sends work to the other Form apps
+call setup\install_link.bat || echo [formdesign] formlink did not install, retry with formdesign.bat install-link
 if /i not "%~1"=="--lite" goto :core
 if exist native\target\release\formdesign-core.exe goto :kept
 if exist native\bin\formdesign-core.exe goto :kept

@@ -33,7 +33,9 @@ Documents saved by FormDesign before v0.17.0 hold the previous engine's document
 
 ### Artwork in document.fdoc
 
-Artwork is an ordinary group in `doc.json`, so every reader of the format draws it. The group's `shape` is its frame (`[0, 0, width, height]` in points), its first child is that frame without paint, named by `extra.clipMask`, and the rest are the drawn shapes. `extra.artwork` marks it: `{"doc": 41, "width": 360, "height": 240}`. The number is the asset that holds what the drawing editor opens again: `doc` is the editor's own document (`application/vnd.formvector+json`), `svg` the SVG it came from (`image/svg+xml`) when there is no such document. Both are stored like placed files, under `assets/<id>`.
+Artwork is an ordinary group in `doc.json`, so every reader of the format draws it. The group's `shape` is its frame (`[0, 0, width, height]` in points), its first child is that frame without paint, named by `extra.clipMask`, and the rest are the drawn shapes. `extra.artwork` marks it: `{"doc": 41, "width": 360, "height": 240}`. The number is the asset that holds what the drawing editor opens again: `doc` is the editor's own document (`application/vnd.formvector+json`), `svg` the SVG it came from (`application/vnd.formvector+svg`) when there is no such document. Both are stored like placed files, under `assets/<id>`, and neither is a link.
+
+A placed `.svg` is not artwork. It is a graphic frame like a placed picture, with the file's own bytes as an `image/svg+xml` asset. A FormDesign before artwork cannot draw one: the frame is empty there and stays whole when it saves.
 
 `format` stays 1. A FormDesign without artwork opens the file, shows, moves and exports the drawing as a group, and keeps the mark and the asset when it saves; double-clicking enters the group there, and shapes changed that way are drawn over the next time the artwork is edited. A document without artwork is written as before.
 

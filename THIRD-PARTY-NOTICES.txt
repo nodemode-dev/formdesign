@@ -7,7 +7,8 @@ window, the Rust crates compiled into the desktop shell and the layout core, and
 the fonts, dictionary and colour profile the app carries. NOTICE.md is the human
 ledger with the reason each component is there.
 
-FormDesign downloads no programs. Programs it can use when they are already
+FormDesign downloads one program, and only when asked: the reader for .cdr and
+.cmx drawings, which brings its own licences (see NOTICE.md). Programs it can use when they are already
 installed (ffmpeg, a word processor for document conversion, the agent programs)
 keep their own licences, and dictionaries fetched on request keep the licence
 listed beside each one in Edit > Language Dictionaries.
@@ -15623,6 +15624,12 @@ available under the [Apache 2 license](https://github.com/linebender/vello/blob/
 
 - The logic for bitmap glyphs in `bitmap.rs`.
 [[ end file NOTICE.md ]]
+
+==============================================================================
+crate: krilla-svg 0.8.1
+Licence: MIT OR Apache-2.0
+Source: https://github.com/LaurenzV/krilla
+Note: The published crate carries no licence file; its SPDX licence and repository are given above.
 
 ==============================================================================
 crate: kurbo 0.13.1

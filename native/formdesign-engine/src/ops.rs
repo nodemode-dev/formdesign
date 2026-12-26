@@ -4,7 +4,7 @@ use formdesign_model::color::Paint;
 use formdesign_model::doc::{Doc, Home};
 use formdesign_model::geom::{Affine, Point, Rect, Vec2};
 use formdesign_model::ids::{ItemId, LayerId, StoryId};
-use formdesign_model::item::{Graphic, Item, ItemKind, Shape, Stroke, TextFrame};
+use formdesign_model::item::{Graphic, Item, ItemKind, Shape, Stroke, StrokeAlign, TextFrame};
 use formdesign_model::story::Para;
 
 use crate::{EngineError, Result};
@@ -90,6 +90,28 @@ pub fn ref_point(b: Rect, name: &str) -> Point {
 
 pub fn union_bounds(doc: &Doc, ids: &[ItemId]) -> Option<Rect> {
     ids.iter().filter_map(|i| doc.bounds(*i)).reduce(|a, b| a.union(b))
+}
+
+pub fn visual_bounds(doc: &Doc, ids: &[ItemId]) -> Option<Rect> {
+    let framed = |i: ItemId| doc.item(i).and_then(|it| it.group).is_some_and(|mut g| loop {
+        let Some(it) = doc.item(g) else { break false };
+        if it.artwork().is_some() {
+            break !ids.contains(&i);
+        }
+        let Some(up) = it.group else { break false };
+        g = up;
+    });
+    let reach = |i: ItemId| {
+        let s = &doc.item(i)?.stroke;
+        let out = match s.align {
+            _ if matches!(s.paint, Paint::None) => 0.0,
+            StrokeAlign::Center => s.weight / 2.0,
+            StrokeAlign::Outside => s.weight,
+            StrokeAlign::Inside => 0.0,
+        };
+        Some(doc.bounds(i)?.inflate(out, out))
+    };
+    doc.walk(ids).into_iter().filter(|i| doc.item(*i).is_some_and(|it| it.artwork().is_some() || it.all_children().is_empty()) && !framed(*i)).filter_map(reach).reduce(|a, b| a.union(b))
 }
 
 pub fn transform_items(doc: &mut Doc, ids: &[ItemId], m: Affine) {

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+py=python3
+[ -x "$FORMDESIGN_ROOT/backend/venv/bin/python" ] && py="$FORMDESIGN_ROOT/backend/venv/bin/python"
+exec "$py" "$FORMDESIGN_ROOT/setup/formlink.py" "$@"
