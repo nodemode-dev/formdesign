@@ -74,7 +74,7 @@ class ArtworkEditor {
   private live: { root: HTMLElement; fonts: Fonts; drawing: DrawingEditor | null; doc: number | null } | null = null;
 
   constructor(private readonly ws: Workspace) {
-    window.addEventListener('beforeunload', (e) => { if (this.live) e.preventDefault(); });
+    window.addEventListener('beforeunload', (e) => { if (this.live && !('__TAURI_INTERNALS__' in window)) e.preventDefault(); });
     ws.commands.hold = (id) => {
       const d = this.live?.drawing?.engine;
       if (!this.live) return false;
