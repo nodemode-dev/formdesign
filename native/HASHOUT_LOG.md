@@ -7,6 +7,32 @@ Last updated: 2026-12-23 · no core change in 0.99.1 (the version string only) �
 
 ---
 
+## after v0.99.1 · artwork: an SVG as the engine's own shapes, with its editor's document beside them (2026-12-26) {#artwork}
+
+- refers-to: formdesign-engine/src/artwork.rs :: read_svg, window, linear, Reader, fill_group, release, take_over, place_file, as_placed, placed_copy, extent; formdesign-engine/src/cmd/artwork.rs; formdesign-engine/src/cmd/prod.rs :: svg_ops, svg_text; formdesign-engine/src/tools/geo.rs :: hit_item; formdesign-engine/src/tools/select.rs :: selection (Double); formdesign-engine/src/tools/misc.rs :: finish (G::Place); formdesign-engine/src/ops.rs :: duplicate, ungroup; formdesign-model/src/item.rs :: Item::artwork, Asset::is_drawing; formdesign-model/src/doc.rs :: bounds, follow_masks; formdesign-text/src/fonts.rs :: database; formdesign-render/src/scene.rs :: items_scene; formdesign-core/src/web.rs
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+The drawing editor is the family's (formvector, TypeScript, in the window). It hands back an SVG and its own document. The choice here was how the page draws it. A placed SVG or PDF would need a new kind of content every older app shows as an empty frame, so the SVG becomes a group of shapes the engine already lays out, separates, exports and prints, and the editor's document is an asset named by `extra.artwork` on the group. Without artwork nothing new is written. The group's own `shape` is the frame, its first child is the same rectangle without paint and is the group's `clipMask`: an older app needs the child to clip, this one reads the shape for bounds and hits, so what hangs over the frame does not widen the selection and an empty spot of the drawing can still be clicked.
+
+The shapes stay in the drawing's own points and the group's transform carries everything done to it on the page, so Edit Artwork replaces the children and touches no transform.
+
+SVG is read through resvg's usvg (0.47, MIT OR Apache-2.0), which resolves CSS, `use`, units, text and nested viewports into paths; 0.47 is the last on the fontdb 0.23 this workspace has, so the font index is shared and not loaded twice. Its default resolver opens any file an `<image href>` names, so `resolve_string` is replaced: only data addresses are drawn.
+
+- A linear gradient under any transform is still a linear function of the point, so its angle and the stops seen across the shape's box say it exactly; `window` restates the stops and writes out mirror and repeat. A radial one is exact when it stays a circle: off the box's centre it is a clipped square with the gradient at its middle. A stretched or focal radial gradient, a filter and an alpha mask have no shape form here and become a PNG at 300 ppi of that object alone; the reply counts them in `pictures`.
+- A stroke under an uneven scale, a dash offset, or a radial or pattern stroke is outlined with kurbo. A clip of several shapes, or an even-odd one, goes through i_overlay because the renderers clip nonzero.
+- Fill and stroke split into two objects when either is see-through, when the path is open, or when the stroke is painted first, which is what SVG draws.
+
+IDML and EPUB have no place for the group's clip, masks, opacity and gradient geometry, and the IDML writer drops unnamed gradients and opacity, so `as_placed` gives them a copy of the document where each artwork is one graphic frame holding a PDF or an SVG drawn from the same operations. Ids are handed out in one order, so `web` and `web.asset`, two calls, name the same asset.
+
+A blended group is also isolated. The raster canvas blends a group as one picture, but krilla's `push_blend_mode` sets the mode for each object drawn after it, so two overlapping circles in a Multiply group multiplied each other in the PDF only. `PushOpacity(1.0)`, which Isolate Blending has always emitted, did nothing in krilla either; it is now `push_isolated`, except in PDF/X, whose older levels allow no transparency group.
+
+Two more faults showed on the way and are fixed for every group: a copied group (Duplicate, paste, snippet, library) kept `clipMask` and `opacityMask` pointing at the original's child, so the copy lost its mask; and SVG export wrote a mask as a bare `<g>`, so a drop shadow or feather came out as a flat block.
+
+A double-click on artwork asks the window for `artwork.edit` through `requests` and enters no isolation; Direct Selection takes it whole, because a child changed on the page would be drawn over at the next edit. Ungroup is the way out, and drops the frame, the mark and the asset.
+
+---
+
 ## v0.98.0 · file.print takes the sheet's paper, orientation, scale and position (2026-12-15)
 
 - refers-to: formdesign-engine/src/cmd/prod.rs :: file_print, job_options, PAPERS, POSITIONS, registration of `file.print`; ../backend/app/command_meta.json (`file.print`)

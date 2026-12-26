@@ -611,6 +611,7 @@ pub fn export(scenes: &[PageScene], doc: &Doc, images: &Images, opts: &PdfOpts) 
                         });
                         surface.push_clip_path(&p, &FillRule::NonZero);
                     }
+                    Op::PushOpacity(o) if *o >= 1.0 && !opts.mesh_cmyk => surface.push_isolated(),
                     Op::PushOpacity(o) => surface.push_opacity(nf(*o)),
                     Op::PushBlend(m) => surface.push_blend_mode(blend(m)),
                     Op::PushMask(inner) => {

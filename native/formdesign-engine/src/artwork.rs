@@ -85,6 +85,24 @@ fn even_scale(m: Affine) -> Option<f64> {
     (x > 1e-9 && (x - y).abs() <= x * 0.002 && (a * c + b * d).abs() <= x * y * 0.002).then_some((x + y) / 2.0)
 }
 
+/// The scale of a radial gradient that is still a circle about its own focus after `m`; None for any other.
+fn round_scale(paint: &usvg::Paint, m: Affine) -> Option<f64> {
+    let usvg::Paint::RadialGradient(g) = paint else { return None };
+    let small = g.r().get() * 0.002;
+    even_scale(m * aff(g.transform())).filter(|_| (g.fx() - g.cx()).hypot(g.fy() - g.cy()) <= small && g.fr().get() <= small)
+}
+
+/// Family names with a word that starts with a digit are not CSS names until they are quoted, and some writers leave
+/// the quotes out.
+fn quoted_families(svg: &[u8]) -> Cow<'_, [u8]> {
+    let Ok(text) = std::str::from_utf8(svg) else { return Cow::Borrowed(svg) };
+    let re = fancy_regex::Regex::new(r#"font-family="((?:[^"',]* )?\d[^"',]*)""#).expect("a fixed pattern");
+    match re.replace_all(text, "font-family=\"'$1'\"") {
+        Cow::Borrowed(_) => Cow::Borrowed(svg),
+        Cow::Owned(s) => Cow::Owned(s.into_bytes()),
+    }
+}
+
 fn color(c: usvg::Color) -> Color {
     Color::Rgb([c.red as f64 / 255.0, c.green as f64 / 255.0, c.blue as f64 / 255.0])
 }
@@ -266,7 +284,7 @@ impl Reader {
             }
             None => None,
         };
-        let mut layer = Layer { parts, opacity: g.opacity().get() as f64, blend: blend_name(g.blend_mode()).into(), isolate: g.isolate(), clip: None, mask };
+        let mut layer = Layer { parts, opacity: g.opacity().get() as f64, blend: blend_name(g.blend_mode()).into(), isolate: g.isolate() || g.blend_mode() != usvg::BlendMode::Normal, clip: None, mask };
         let mut outer = None;
         if let Some((path, next)) = clip {
             layer.clip = Some(path);
@@ -297,6 +315,9 @@ impl Reader {
     fn path(&mut self, n: &usvg::Node, p: &usvg::Path, at: &At, out: &mut Vec<Part>) -> Result<()> {
         if !p.is_visible() {
             return Ok(());
+        }
+        if [p.fill().map(|f| f.paint()), p.stroke().map(|s| s.paint())].into_iter().flatten().any(|x| matches!(x, usvg::Paint::RadialGradient(_)) && round_scale(x, at.m).is_none()) {
+            return self.raster(n, at, "normal", out);
         }
         let own = bez(p.data());
         let path = at.m * own.clone();
@@ -385,19 +406,21 @@ impl Reader {
             usvg::Paint::LinearGradient(g) => Ok(Some((linear(g, at.m, b, 1.0), opacity))),
             usvg::Paint::RadialGradient(g) => {
                 let m = at.m * aff(g.transform());
-                let centred = (g.fx() - g.cx()).hypot(g.fy() - g.cy()) <= g.r().get() * 0.002 && g.fr().get() <= g.r().get() * 0.002;
-                let Some(k) = even_scale(m).filter(|_| centred) else {
-                    self.raster(n, at, "normal", out)?;
-                    return Ok(None);
-                };
+                let Some(k) = round_scale(paint, at.m) else { return Ok(None) };
                 let c = m * Point::new(g.cx() as f64, g.cy() as f64);
                 let r = (g.r().get() as f64 * k).max(1e-9);
                 let own = b.width().max(b.height()) / 2.0;
-                if (c - b.center()).hypot() <= own * 0.002 {
+                let mut reach = 0.0f64;
+                kurbo::flatten(path.iter(), 0.05, |el| {
+                    if let kurbo::PathEl::MoveTo(p) | kurbo::PathEl::LineTo(p) = el {
+                        reach = reach.max(p.distance(c));
+                    }
+                });
+                let reach = reach.max(1e-6);
+                if (c - b.center()).hypot() <= own * 0.002 && (r <= own || reach <= own * 1.002) {
                     let stops = window(g, 0.0, own / r, 1.0);
                     return Ok(Some((Paint::Gradient { gradient: Gradient { radial: true, angle: 0.0, stops } }, opacity)));
                 }
-                let reach = (c.x - b.x0).abs().max((b.x1 - c.x).abs()).max((c.y - b.y0).abs()).max((b.y1 - c.y).abs());
                 let square = Rect::new(c.x - reach, c.y - reach, c.x + reach, c.y + reach);
                 self.count()?;
                 let ground = Part::Shape { path: square.to_path(0.1), closed: true, fill: Some(Paint::Gradient { gradient: Gradient { radial: true, angle: 0.0, stops: window(g, 0.0, reach / r, 1.0) } }), even_odd: false, stroke: None, opacity };
@@ -515,7 +538,7 @@ fn outline(path: &BezPath, s: &usvg::Stroke) -> BezPath {
 pub fn read_svg(renderer: &Renderer, svg: &[u8], size: Option<(f64, f64)>) -> Result<Drawing> {
     let mut opt = usvg::Options { fontdb: Arc::new(renderer.fonts.database()), font_family: "Source Serif 4".into(), ..usvg::Options::default() };
     opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
-    let tree = usvg::Tree::from_data(svg, &opt).map_err(|e| EngineError::new(format!("cannot read this SVG: {e}")))?;
+    let tree = usvg::Tree::from_data(&quoted_families(svg), &opt).map_err(|e| EngineError::new(format!("cannot read this SVG: {e}")))?;
     let (tw, th) = (tree.size().width() as f64, tree.size().height() as f64);
     let (width, height) = size.unwrap_or((tw * 0.75, th * 0.75));
     if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
