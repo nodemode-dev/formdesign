@@ -1,4 +1,5 @@
 .fl-notices { position: fixed; right: var(--space-4); bottom: calc(var(--cv-status-h) + var(--space-3)); z-index: var(--z-toast); display: flex; flex-direction: column; gap: var(--space-2); pointer-events: none; }
+body:has(.cv-scrim:not([hidden], .cv-scrim-through)) .fl-notices { visibility: hidden; }
 .fl-notice { width: 340px; box-sizing: border-box; }
 .fl-title, .fl-from { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-from { color: var(--text-muted); }
