@@ -7,6 +7,26 @@ Last updated: 2026-12-23 · 0.99.1: right-click no longer opens the browser's me
 
 ---
 
+## after v0.99.1 · New Artwork and Edit Artwork open the shared drawing editor (2026-12-26) {#artwork}
+
+- refers-to: src/features/artwork.ts :: ArtworkEditor, Fonts, sizeOf; src/features/artwork/library.ts :: loadDrawing; src/styles/artwork.css; src/ui/shell.ts :: onRequest; src/ui/commands.ts :: Commands.hold; src/ui/dialogs.ts :: holdShortcuts; vite.config.ts; vite.demo.config.ts :: noDrawing; tsconfig.json; package.json; formvector.json; ../setup/formvector.py; ../setup/formvector_update.py; ../.github/workflows/formvector-update.yml; ../setup/notices_assets.py
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+formvector is pinned and installed the way FormPath does it (../.docs/wiki/Formvector.md). FormDesign calls one function of it, `openVectorEditor`, and the layout core does the rest (../native/HASHOUT_LOG.md#artwork). `library.ts` finds the editor with `import.meta.glob`, not a plain dynamic import: the editor came after 0.6.0, the newest published release when this was written, and a glob that matches nothing is an empty list where an import would fail the build. It is one chunk of its own, asked for the first time an artwork is opened. The types it needs are written out there, so the type check does not walk the library, which has its own.
+
+The editor works in points (`unit: 'pt'`), so the view box it writes is the frame's size. Its document is kept as text and handed back as it was; its shape is the library's business.
+
+Fonts: the browser has none of the families the layout core lays out with, and the core outlines the text. `Fonts` gives the editor the core's family list and loads a family's faces from `/api/core/font` when it is picked or already in the drawing, under its real name, and takes them away on close.
+
+While it is open the page behind must not move. `holdShortcuts` counts it as a dialog, so the canvas and the menu bar ignore keys. The macOS menu bar runs commands without any key event reaching the page, so `Commands.hold` answers first: Undo, Redo and the clipboard go to the drawing, everything else is dropped. The document is remembered by uid and made active again before Done writes to it, since an agent may have switched it.
+
+Done without a change closes without an undo step. A failed write leaves the editor open with the drawing in it.
+
+`onRequest` opened the generic parameter form for every `dialog` request even when a feature had taken the command over; it now runs the override with the request's parameters.
+
+---
+
 ## v0.99.1 · right-click no longer opens the browser's menu (2026-12-23) {#browser-menu}
 
 - refers-to: src/ui/browser-menu.ts (new, the family's file, kept identical in every Form app) :: hideBrowserMenu, keepsBrowserMenu; src/main.ts; public/splash.html

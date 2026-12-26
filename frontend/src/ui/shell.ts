@@ -686,6 +686,8 @@ export class Shell implements Workspace {
     if (kind === 'dialog') {
       const id = String(r.id ?? '');
       const cmd = editor.commands.find((c) => c.id === id || c.id.endsWith(`.${id}`));
+      const own = cmd && this.overrides.get(cmd.id);
+      if (own) { own((r.params ?? {}) as Record<string, unknown>); return; }
       if (cmd) this.paramsDialog(cmd, 'Set the options, then run.', (r.params ?? {}) as Record<string, unknown>);
     }
   }

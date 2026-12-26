@@ -1,0 +1,1 @@
+.fd-artwork { position: fixed; top: var(--cv-titlebar-h); left: 0; right: 0; bottom: 0; z-index: var(--z-context); background: var(--bg-primary); }
