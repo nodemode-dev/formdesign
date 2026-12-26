@@ -9,7 +9,7 @@ Last updated: 2026-12-23 · no engine change in 0.99.1 (the version string only)
 
 ## after v0.99.1 · work handed between the Form apps; .cdr and .cmx (2026-12-26) {#form-link}
 
-- refers-to: app/services/link.py (new); app/routers/link.py (new); app/routers/drawings.py (new); app/services/vectorimport.py (new, the family's client copied unchanged from formai-binaries/vectorimport/client); app/main.py :: lifespan; app/routers/mcp.py :: _send_to; formlink.json (new); ../setup/formlink.py (new, the family file unchanged), ../setup/install_link(.bat), ../setup/freeze_backend(.bat)
+- refers-to: app/services/link.py (new); app/services/drawingdoc.py (new) :: pack, unpack, size; app/routers/link.py (new); app/routers/drawings.py (new); app/services/vectorimport.py (new, the family's client copied unchanged from formai-binaries/vectorimport/client); app/main.py :: lifespan; app/routers/mcp.py :: _send_to; formlink.json (new); ../setup/formlink.py (new, the family file unchanged), ../setup/install_link(.bat), ../setup/freeze_backend(.bat)
 - kind: feat
 - logged: after v0.99.1 · 2026-12-26
 
@@ -22,6 +22,8 @@ A parcel is taken, used, then dropped; any failure puts it back, so a refused Re
 The return address is a random token; `sent.json` in the data folder maps it to the document's uid, path and object. The other app never learns a path, and what comes back can only fill the object this app wrote down, not one a parcel names. The uid counts only within one run of the engine (`SESSION`), then the saved path does. Return addresses for documents opened here are kept in memory only, so they are not written into a `.fdes` that may be shared.
 
 A JPEG, GIF, WebP or BMP goes out as PNG with its density and profile, not turned upright by its EXIF tag, because the core draws it as stored and the crop would no longer fit. A placed PDF page has no Edit In: the reply could not say which page it was. Word and Markdown parcels have no Send Back, because FormDesign cannot write those formats. Place takes a copy with no way back; the frame it lands in is not known until the click.
+
+Artwork goes as two files, its SVG and an `.fpth` that `drawingdoc.pack` makes of the drawing editor's document, for a target that takes both. The two formats hold the same document; they differ in the pictures, which the editor keeps as data addresses and an `.fpth` as files under `images/`. An answer has both files too, and formlink lets an answer hold formats this app does not announce, so `fpth` is not in `ACCEPTS`: alone it could not be drawn here. `_best` picks the file this app reads, whatever the order. `replace_parcel` asks what the object is now, not what was sent: artwork gets `artwork.edit` with the SVG, the document and the artboard's size, one undo step; anything else, a placed .svg among them, gets `frame.replaceContent`. An answer with the SVG alone still leaves artwork, opened from that SVG the next time.
 
 `.cdr` pages are kept as SVG under `.cache/drawings` between the scan and the choice. The preview is served sandboxed. `vectorimport.json` is the family's install record, unchanged, and goes into the frozen engine. It names Linux x64 only for now; on a computer it does not name, the window says there is no reader yet and offers nothing.
 

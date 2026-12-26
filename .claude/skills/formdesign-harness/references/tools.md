@@ -175,7 +175,7 @@ Note: writes or replaces files.
 
 ## send_to
 
-Hands work to another Form app on this computer; the person opens it there. apps: the apps that can take work, running ones first, and the parcels waiting for the person in FormDesign's window. send (app, what: selection, page or document, format): puts a copy in that app's inbox. edit (id): sends one placed picture to FormVis, or a drawing to FormPath, with a return address; when it comes back the person chooses Replace, which is one undo step.
+Hands work to another Form app on this computer; the person opens it there. apps: the apps that can take work, running ones first, and the parcels waiting for the person in FormDesign's window. send (app, what: selection, page or document, format): puts a copy in that app's inbox. edit (id): sends one placed picture to FormVis, or a drawing or artwork (with its layers) to FormPath, with a return address; when it comes back the person chooses Replace, which is one undo step and keeps artwork editable.
 
 - `action`: string (apps | send | edit); required
 - `app`: string; App id from apps, such as formpath.

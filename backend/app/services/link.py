@@ -15,6 +15,7 @@ from app.core import config, startup
 from app.core.files import write_atomic
 from app.engine.core import CoreError, core
 from app.engine.documents import documents
+from app.services import drawingdoc
 
 if not config.FROZEN and str(config.BACKEND_DIR / "vendor") not in sys.path:
     sys.path.insert(0, str(config.BACKEND_DIR / "vendor"))
@@ -151,6 +152,11 @@ def _name(app: str) -> str:
         return EDITOR_NAMES.get(app, app)
 
 
+def _best(parcel) -> int:
+    known = {f for _, formats in ACCEPTS for f in formats}
+    return next((i for i, f in enumerate(parcel.files) if f.format in known), 0)
+
+
 async def waiting() -> list[dict]:
     if not ready():
         return []
@@ -158,7 +164,7 @@ async def waiting() -> list[dict]:
     names = {a: await asyncio.to_thread(_name, a) for a in {p.sender for p in parcels}}
     out = []
     for p in parcels:
-        fmt = p.files[0].format
+        fmt = p.files[_best(p)].format
         answer = _ledger().get(p.back.document) if p.returned else None
         out.append({"id": p.id, "from": p.sender, "name": names[p.sender], "kind": p.kind, "title": p.title or p.files[0].name, "format": fmt, "returned": bool(p.returned),
                     "document": (answer or {}).get("title") or "", "canOpen": any(k == p.kind and fmt in f for k, f in ACCEPTS), "canPlace": fmt in PLACEABLE,
@@ -311,15 +317,28 @@ async def _original(asset: dict, target, kind: str, fmt: str) -> tuple[str, str,
     return None
 
 
-async def _make(what: str, ids: list[int], page: int, target, kind: str, fmt: str) -> tuple[str, str, bytes]:
+async def _artwork(item: int, target) -> tuple[str, str, bytes, bytes | None] | None:
+    if not (await _object(item) or {}).get("artwork") or not _takes(target, "vector", "svg"):
+        return None
+    source = await core.exec("artwork.source", {"id": item})
+    if not source.get("svg"):
+        return None
+    whole = await asyncio.to_thread(lambda: drawingdoc.pack(json.loads(source["doc"]))) if source.get("doc") and _takes(target, "vector", "fpth") else None
+    return "vector", "svg", source["svg"].encode(), whole
+
+
+async def _make(what: str, ids: list[int], page: int, target, kind: str, fmt: str) -> tuple[str, str, bytes, bytes | None]:
     if what == "selection":
         if not ids:
             raise LinkError("Select what to send first.")
+        art = await _artwork(ids[0], target) if len(ids) == 1 and kind in ("", "vector") and fmt in ("", "svg") else None
+        if art:
+            return art
         asset = await _placed(ids[0]) if len(ids) == 1 else None
         if asset:
             made = await _original(asset, target, kind, fmt)
             if made:
-                return made
+                return *made, None
         order = [("vector", "svg"), ("picture", "png")]
     elif what == "page":
         order = [("vector", "svg"), ("picture", "png"), ("layout", "pdf")]
@@ -332,15 +351,16 @@ async def _make(what: str, ids: list[int], page: int, target, kind: str, fmt: st
         raise LinkError(f"{target.name if target else 'That app'} cannot take the {what} in that form.")
     k, f = choice
     if f == "svg":
-        return k, f, await _export_svg(**({"ids": ids} if what == "selection" else {"page": page + 1}))
+        return k, f, await _export_svg(**({"ids": ids} if what == "selection" else {"page": page + 1})), None
     if f == "png":
-        return k, f, await _export_png(**({"ids": ids} if what == "selection" else {"page": page}), scale=PRINT_SCALE)
+        return k, f, await _export_png(**({"ids": ids} if what == "selection" else {"page": page}), scale=PRINT_SCALE), None
     _, data, _ = await documents.export(f, None, {"pages": f"+{page + 1}"} if what == "page" else {})
-    return k, f, data or b""
+    return k, f, data or b"", None
 
 
-async def _post(to: str, kind: str, fmt: str, data: bytes, title: str, back: dict | None) -> dict:
-    ident = await _away(formlink.send, to, kind, [(formlink.safe_name(title, fmt), data)], title[:200], back)
+async def _post(to: str, kind: str, fmt: str, data: bytes, title: str, back: dict | None, whole: bytes | None = None) -> dict:
+    files = [(formlink.safe_name(title, fmt), data), *([(formlink.safe_name(title, "fpth"), whole)] if whole else [])]
+    ident = await _away(formlink.send, to, kind, files, title[:200], back)
     target = await _app(to)
     return {"id": ident, "to": to, "name": target.name if target else to, "kind": kind, "format": fmt, "title": title, "running": bool(target and target.running)}
 
@@ -360,8 +380,8 @@ async def send(to: str, what: str = "", kind: str = "", fmt: str = "", page: int
     chosen = ids if ids else await _selection()
     if not what:
         what = "selection" if chosen else "document" if any(target.takes("layout", f) for f in SENDS["layout"]) else "page"
-    kind, fmt, data = await _make(what, chosen, page or 0, target, kind, fmt)
-    return await _post(to, kind, fmt, data, _title(doc), None)
+    kind, fmt, data, whole = await _make(what, chosen, page or 0, target, kind, fmt)
+    return await _post(to, kind, fmt, data, _title(doc), None, whole)
 
 
 def _title(doc: dict) -> str:
@@ -381,6 +401,8 @@ async def _object(item: int) -> dict | None:
 def _drawn(one: dict | None) -> bool:
     if one is None:
         return False
+    if one.get("artwork"):
+        return True
     if one.get("kind") == "group":
         return bool(one.get("children")) and all(_drawn(c) for c in one["children"])
     return str(one.get("kind") or "").startswith("<")
@@ -408,15 +430,15 @@ async def edit_in(item: int | None = None) -> dict:
     where = await editor_for(item)
     target = await _target(where["app"])
     asset = where["asset"]
-    made = await _original(asset, target, "", "") if asset else None
+    made, whole = await _original(asset, target, "", "") if asset else None, None
     if made is None:
         if asset or not target.takes("vector", "svg"):
             raise LinkError(f"{target.name} cannot take this object.")
-        made = ("vector", "svg", await _export_svg(ids=[item]))
+        *made, whole = await _artwork(item, target) or ("vector", "svg", await _export_svg(ids=[item]), None)
     kind, fmt, data = made
     title = Path(asset["name"]).stem if asset else _title(doc)
     token = _remember({"uid": uid, "path": doc.get("path"), "title": doc.get("title") or "Untitled", "item": item})
-    return await _post(where["app"], kind, fmt, data, title, {"app": ME, "document": token, "object": str(item)})
+    return await _post(where["app"], kind, fmt, data, title, {"app": ME, "document": token, "object": str(item)}, whole)
 
 
 async def _claim(ident: str):
@@ -427,8 +449,8 @@ async def _claim(ident: str):
 async def _with(ident: str, act) -> dict:
     parcel = await _claim(ident)
     try:
-        data = await _away(parcel.read, 0)
-        done = await act(parcel, parcel.files[0], data)
+        at = _best(parcel)
+        done = await act(parcel, parcel.files[at], await _away(parcel.read, at))
     except BaseException:
         await asyncio.to_thread(formlink.release, ME, ident)
         raise
@@ -526,6 +548,20 @@ async def _find(entry: dict) -> None:
         await core.call("docs.activate", {"index": hit}, source="window")
 
 
+async def _redrawn(parcel, svg: bytes) -> dict:
+    out = {"svg": svg.decode("utf-8", "replace")}
+    at = next((i for i, f in enumerate(parcel.files) if f.format == "fpth"), None)
+    if at is not None:
+        raw = await _away(parcel.read, at)
+        try:
+            doc = await asyncio.to_thread(drawingdoc.unpack, raw)
+        except drawingdoc.DrawingError as exc:
+            raise LinkError(str(exc)) from exc
+        size = drawingdoc.size(doc)
+        out |= {"doc": json.dumps(doc, ensure_ascii=False), **({"width": size[0], "height": size[1]} if size else {})}
+    return out
+
+
 async def replace_parcel(ident: str) -> dict:
     async def act(parcel, one, data: bytes) -> dict:
         entry = _ledger().get(parcel.back.document) if parcel.returned else None
@@ -534,8 +570,12 @@ async def replace_parcel(ident: str) -> dict:
         if one.format not in REPLACES:
             raise LinkError(f"A {one.format} file cannot fill a frame. Choose Open.")
         await _find(entry)
+        item = int(entry["item"])
         try:
-            done = await core.exec("frame.replaceContent", {"id": int(entry["item"]), "name": one.name, "base64": base64.b64encode(data).decode()}, source="window")
+            if one.format == "svg" and (await _object(item) or {}).get("artwork"):
+                done = await core.exec("artwork.edit", {"id": item, **await _redrawn(parcel, data)}, source="window")
+            else:
+                done = await core.exec("frame.replaceContent", {"id": item, "name": one.name, "base64": base64.b64encode(data).decode()}, source="window")
         except CoreError as exc:
             if str(exc).startswith("no object with id"):
                 raise LinkError(f"The object is no longer in {entry.get('title') or 'the document'}. Choose Place to put this somewhere else.") from exc
