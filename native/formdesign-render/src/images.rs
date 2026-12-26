@@ -47,12 +47,24 @@ pub struct Images {
     cache: RwLock<Cache>,
     pix: RwLock<PixCache>,
     drawn: RwLock<PdfCache>,
+    made_from: RwLock<HashMap<AssetId, Arc<Vec<u8>>>>,
     fonts: Shelf,
 }
 
 impl Images {
     pub fn with_fonts(fonts: Shelf) -> Images {
         Images { fonts, ..Images::default() }
+    }
+
+    /// Asset numbers start over in every document, so what is kept under one goes when another document's file has it.
+    fn same_file(&self, asset: &Asset) {
+        if self.made_from.read().ok().and_then(|m| m.get(&asset.id).map(|d| Arc::ptr_eq(d, &asset.data))) == Some(true) {
+            return;
+        }
+        self.forget(asset.id);
+        if let Ok(mut m) = self.made_from.write() {
+            m.insert(asset.id, asset.data.clone());
+        }
     }
 
     pub fn pdf_of(&self, asset: &Asset) -> Option<Arc<Vec<u8>>> {
@@ -62,6 +74,7 @@ impl Images {
         if !is_svg(asset) {
             return None;
         }
+        self.same_file(asset);
         if let Some(hit) = self.drawn.read().ok().and_then(|m| m.get(&asset.id).cloned()) {
             return hit;
         }
@@ -73,6 +86,7 @@ impl Images {
     }
 
     pub fn pixmap(&self, asset: &Asset, scale: f64) -> Option<Arc<vello_cpu::Pixmap>> {
+        self.same_file(asset);
         let key = (asset.id, if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
         if let Some(hit) = self.pix.read().ok().and_then(|m| m.get(&key).cloned()) {
             return hit;
@@ -105,6 +119,7 @@ impl Images {
     }
 
     pub fn get(&self, asset: &Asset, scale: f64) -> Option<Arc<Decoded>> {
+        self.same_file(asset);
         let key = (asset.id, if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
         if let Some(hit) = self.cache.read().ok().and_then(|m| m.get(&key).cloned()) {
             return hit;
