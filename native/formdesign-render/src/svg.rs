@@ -10,13 +10,19 @@ pub const PT_PER_PX: f64 = 0.75;
 const MAX_SIDE: f64 = 14400.0;
 
 /// Family names with a word that starts with a digit are not CSS names until they are quoted, and some writers leave
-/// the quotes out.
-fn quoted_families(svg: &[u8]) -> Cow<'_, [u8]> {
+/// the quotes out. Inter, the default typeface of the drawing editor and of FormPath, is not among the bundled fonts:
+/// Inter Tight stands in for it where the computer has no Inter.
+fn named_families(svg: &[u8]) -> Cow<'_, [u8]> {
     let Ok(text) = std::str::from_utf8(svg) else { return Cow::Borrowed(svg) };
-    let re = fancy_regex::Regex::new(r#"font-family="((?:[^"',]* )?\d[^"',]*)""#).expect("a fixed pattern");
-    match re.replace_all(text, "font-family=\"'$1'\"") {
-        Cow::Borrowed(_) => Cow::Borrowed(svg),
+    let digits = fancy_regex::Regex::new(r#"font-family="((?:[^"',]* )?\d[^"',]*)""#).expect("a fixed pattern");
+    let inter = fancy_regex::Regex::new(r#"(font-family="(?:[^"]*, ?)?)Inter(?=[,"])"#).expect("a fixed pattern");
+    let quoted = digits.replace_all(text, "font-family=\"'$1'\"");
+    match inter.replace_all(&quoted, "${1}Inter, 'Inter Tight'") {
         Cow::Owned(s) => Cow::Owned(s.into_bytes()),
+        Cow::Borrowed(_) => match quoted {
+            Cow::Borrowed(_) => Cow::Borrowed(svg),
+            Cow::Owned(s) => Cow::Owned(s.into_bytes()),
+        },
     }
 }
 
@@ -30,7 +36,7 @@ pub fn read(data: &[u8], fonts: Database) -> Result<usvg::Tree, String> {
         font_family: "Source Serif 4".into(),
         ..Default::default()
     };
-    usvg::Tree::from_data(&quoted_families(data), &options).map_err(|e| e.to_string())
+    usvg::Tree::from_data(&named_families(data), &options).map_err(|e| e.to_string())
 }
 
 fn points(t: &usvg::Tree) -> Result<(f64, f64), String> {
