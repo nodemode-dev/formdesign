@@ -7,6 +7,18 @@ Last updated: 2026-12-23 · 0.99.1: right-click no longer opens the browser's me
 
 ---
 
+## after v0.99.1 · Send To, Edit In, arriving work and the page of a drawing (2026-12-26) {#form-link}
+
+- refers-to: src/features/link.ts (new) :: Link, SendDialog, PageDialog; src/features/drawing-place.ts (new) :: DrawingDialog, readerReady; src/styles/link.css (new); src/engine/client.ts :: on; src/ui/shell.ts :: place; src/features/index.ts
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+The notices are a list of their own, not toasts: a toast goes after seconds, and the toast root drops its oldest child past four, which would lose a parcel's buttons. They sit at the right, above the status bar, on the toast layer, patched by parcel id, and only the four oldest show. One command per app is added the first time the app is seen and stays, so shortcuts and the palette keep it; the submenu's list is replaced, and on macOS the menu bar is rebuilt only when the set of apps changes. Edit in asks the engine which app fits 180 ms after the selection settles, because the picture's type is known only there.
+
+The page pictures of a drawing are blob URLs in `<img>`, where an SVG runs no script and loads nothing from outside; they are revoked when the dialog closes.
+
+---
+
 ## v0.99.1 · right-click no longer opens the browser's menu (2026-12-23) {#browser-menu}
 
 - refers-to: src/ui/browser-menu.ts (new, the family's file, kept identical in every Form app) :: hideBrowserMenu, keepsBrowserMenu; src/main.ts; public/splash.html

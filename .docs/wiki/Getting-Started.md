@@ -13,7 +13,7 @@ This page is for running FormDesign from its source folder, and for getting the 
 | --- | --- | --- |
 | Node | 20.19 or newer (22 recommended) | the Vite window |
 | Python | 3.12 or newer | the engine |
-| Rust | stable (1.90 or newer) | the layout core, which is built from source (`install-core` stops with a message when Rust is missing; it downloads nothing) |
+| Rust | stable (1.92 or newer) | the layout core, which is built from source (`install-core` stops with a message when Rust is missing; it downloads nothing) |
 | git | any | cloning the repository; the core has no git dependencies |
 
 Linux desktop builds also need the webview packages: `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev patchelf`.
@@ -37,6 +37,7 @@ On Windows use `formdesign.bat install` and `formdesign.bat boot`; every command
 | `install [--lite]` | engine, fonts, core and frontend; `--lite` keeps a core that is already built |
 | `install-core` | build formdesign-core from source with cargo |
 | `install-fonts` | convert the bundled OFL font library into backend/app/fonts (made by the install, not committed) |
+| `install-link` | fetch formlink, which sends work to the other Form apps, by its pin in `backend/formlink.json` (part of the install; `FORMLINK_ARCHIVE` names a local archive) |
 | `install-desktop` | PyInstaller, and a check of Rust and the webview libraries |
 | `backend`, `frontend` | one side only |
 | `build`, `serve` | build the window into `frontend/dist`; serve it from the engine on 8196 |

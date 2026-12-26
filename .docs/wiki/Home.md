@@ -8,11 +8,11 @@ FormDesign is the form family's page-layout application for magazines, newslette
 
 | Area | State |
 | --- | --- |
-| Layout core: 394 commands, 41 tools, tiles, overlays, slots, threads, fonts | Stable |
+| Layout core: 396 commands, 41 tools, tiles, overlays, slots, threads, fonts | Stable |
 | Intake (Markdown, Word, RTF, text, HTML, CSV, spreadsheets, PDF, images, briefs) | Stable |
 | Templates (71), brand kits, the template checker | Stable |
 | The Make pass (rank, fill, continue, fit, report) | Stable; swept across all 71 templates every release |
-| MCP server (38 tools), stdio bridge, agent installers, CLI | Stable |
+| MCP server (39 tools), stdio bridge, agent installers, CLI | Stable |
 | The editor: canvas, tools, menus, Properties, Character, Paragraph, Make, Slots, Pages, Layers, Links, Swatches, Styles, Preflight, Info | Working; verified in the browser at v0.6.1 |
 | Rulers, Glyphs, Tabs, Table, Book, Story Editor | Working; new at v0.7.0, verified once each |
 | Separations and Overprint Preview, Track Changes, Notes, Conditional Text, Object Style Options | Working; new at v0.8.0, verified once each |

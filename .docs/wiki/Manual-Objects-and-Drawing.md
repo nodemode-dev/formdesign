@@ -15,6 +15,14 @@ Frames, pictures, drawing, colour, guides and pages. Part of the [[User-Manual]]
 1. File > Place... (`Ctrl+D`) places an image, text, a video or a sound into the selected frame or a new one; choose several files and click or drag to place them one after another.
 2. Object > Fitting fits content to the frame, the frame to the content, or fills proportionally; Frame Fitting Options... keeps it fitted.
 3. The Links panel lists every placed file with its page and effective resolution, and relinks, updates or embeds it. Edit > Edit Original opens the file in its own program.
+4. SVG drawings stay vectors. A `.cdr` or `.cmx` drawing is placed through a separate reader, one page at a time; without the reader FormDesign says so.
+
+**Working with the other Form apps:**
+
+- File > Send To hands the selection, the page or the document to another Form app on this computer. Installed apps that are not running say Open First and are opened before sending.
+- Object > Edit in FormVis (a placed picture) or Edit in FormPath (a placed SVG or a drawn object) sends one object with a note of where it belongs.
+- Work that arrives waits in a notice with Open, Place and Decline. A piece that comes back also has Replace: same frame, crop and position, one undo step.
+- File > Send Back returns a document another app sent for editing.
 
 **Editing pictures without touching the original:**
 
