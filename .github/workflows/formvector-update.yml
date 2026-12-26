@@ -1,0 +1,110 @@
+name: formvector update
+
+# Runs only when someone starts it from the Actions tab: no schedule, and it never opens an issue. It looks for a
+# formvector release newer than the one frontend/formvector.json pins. When there is one, it verifies the archive
+# against the release's record and SHA256SUMS, builds FormDesign's window with it, and pushes a branch that moves the
+# pin. It opens a pull request when the organization lets Actions do that; otherwise (nodemode-dev does not) the run's
+# summary has the results and a link that opens the pull request. Nothing reaches users until that pull request is
+# merged and FormDesign is released: installed copies keep the library they were built with, and a release that breaks
+# FormDesign's build never becomes its pin. The commit is made through the GitHub API, so GitHub signs it. GitHub starts
+# no workflow for a branch or pull request this token makes, so the build runs here.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: formvector-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: A newer formvector release
+        id: find
+        run: python setup/formvector_update.py
+      - name: A pull request for it already
+        id: open
+        if: steps.find.outputs.newer == 'true'
+        run: |
+          branch="formvector/update-${{ steps.find.outputs.version }}"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/branches/$branch" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Already proposed::$branch exists; it carries formvector ${{ steps.find.outputs.version }}"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify the release and move the pin
+        if: steps.find.outputs.newer == 'true' && steps.open.outputs.exists == 'false'
+        run: python setup/formvector_update.py --apply
+      - uses: actions/setup-node@v4
+        if: steps.find.outputs.newer == 'true' && steps.open.outputs.exists == 'false'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build FormDesign's window with it
+        id: test
+        if: steps.find.outputs.newer == 'true' && steps.open.outputs.exists == 'false'
+        working-directory: frontend
+        run: |
+          result=passed
+          npm ci || result=failed
+          if [ "$result" = passed ]; then npm run build || result=failed; fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - name: Open the pull request
+        if: steps.find.outputs.newer == 'true' && steps.open.outputs.exists == 'false'
+        run: |
+          version="${{ steps.find.outputs.version }}"
+          branch="${{ steps.open.outputs.branch }}"
+          base=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$base" != "$(git rev-parse HEAD)" ]; then
+            echo "::error title=main moved::main moved while this ran; the next run proposes formvector $version"; exit 1
+          fi
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$base" --jq .tree.sha)
+          entries=""
+          for path in frontend/formvector.json NOTICE.md THIRD-PARTY-NOTICES.txt; do
+            # on stdin: the notices file is over a megabyte, and Linux takes at most 128 KB in one argument
+            blob=$(base64 -w0 "$path" | jq -Rs '{encoding: "base64", content: .}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
+            entries="$entries{\"path\":\"$path\",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":\"$blob\"},"
+          done
+          newtree=$(printf '{"base_tree":"%s","tree":[%s]}' "$tree" "${entries%,}" | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
+          commit=$(printf '{"message":"build(formvector): pin formvector %s","tree":"%s","parents":["%s"]}' "$version" "$newtree" "$base" \
+            | gh api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" >/dev/null
+          {
+            echo "formvector $version is published in formai-binaries. Its archive matched the release's record and SHA256SUMS, and this moves \`frontend/formvector.json\` to it, with the version in \`NOTICE.md\` and \`THIRD-PARTY-NOTICES.txt\`."
+            echo
+            echo "The window's type check and build with it on this runner:**${{ steps.test.outputs.result }}**."
+            echo
+            echo "Before merging: let CI run on the pull request, read the release notes in formai-binaries, then release FormDesign as usual. If the result above is failed, the pin on main stays where it is until FormDesign is fixed for this version."
+          } > "$RUNNER_TEMP/body.md"
+          title="build(formvector): pin formvector $version"
+          if url=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md" 2>"$RUNNER_TEMP/pr.err"); then
+            echo "::notice title=Pull request::$url (close and reopen it to start CI, which GitHub does not start for a pull request this token opens)"
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/pr.err"
+          compare="https://github.com/$GITHUB_REPOSITORY/compare/main...$branch?expand=1&title=$(printf '%s' "$title" | jq -sRr @uri)"
+          {
+            echo "**Open the pull request:** $compare"
+            echo
+            echo "The organization does not let GitHub Actions open pull requests. The branch \`$branch\` is pushed and its commit is signed by GitHub. The link opens the pull request with its title filled in; paste the text below as its body. CI runs on it as on any pull request you open."
+            echo
+            echo "---"
+            echo
+            cat "$RUNNER_TEMP/body.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Branch pushed::$branch; the link that opens its pull request is in this run's summary"

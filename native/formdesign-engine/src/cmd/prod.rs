@@ -601,20 +601,37 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
         None => 0,
     };
     let scene = formdesign_render::page_scene(doc, &lay, page, &formdesign_render::SceneOpts { printing: true, bleed: false, overprint: false }).ok_or_else(|| EngineError::new(format!("no page {}", page + 1)))?;
-    let mut body = String::new();
     let mut defs = String::new();
-    let mut n = 0usize;
+    let body = svg_ops(doc, &renderer, &scene.ops, &mut defs, &mut 0);
+    let svg = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.3}pt\" height=\"{h:.3}pt\" viewBox=\"0 0 {w:.3} {h:.3}\"><title>{}</title><defs>{defs}</defs><rect width=\"{w:.3}\" height=\"{h:.3}\" fill=\"#ffffff\"/>{body}</svg>\n",
+        esc(&doc.page_name(page)),
+        w = scene.width,
+        h = scene.height
+    );
+    crate::cmd::file::deliver(p, svg.into_bytes(), json!({"page": page + 1}))
+}
+
+/// Drawing operations as an SVG with no paper behind them, a unit of the drawing being a point.
+pub(crate) fn svg_text(doc: &Doc, renderer: &formdesign_render::Renderer, ops: &[Op], w: f64, h: f64) -> String {
+    let mut defs = String::new();
+    let body = svg_ops(doc, renderer, ops, &mut defs, &mut 0);
+    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.3}\" height=\"{h:.3}\" viewBox=\"0 0 {w:.3} {h:.3}\"><defs>{defs}</defs>{body}</svg>\n")
+}
+
+fn svg_ops(doc: &Doc, renderer: &formdesign_render::Renderer, ops: &[Op], defs: &mut String, n: &mut usize) -> String {
+    let mut body = String::new();
     let mut open: Vec<&str> = Vec::new();
     // SVG has no mesh gradient that browsers draw, so meshes go out as their quads.
-    let ops = formdesign_render::scene::flat_meshes(&scene.ops);
+    let ops = formdesign_render::scene::flat_meshes(ops);
     for op in &ops {
         match op {
             Op::Fill { path, brush, even_odd } => {
-                let (f, a) = paint_attr(brush, &mut defs, &mut n);
+                let (f, a) = paint_attr(brush, defs, n);
                 let _ = write!(body, "<path d=\"{}\" fill=\"{f}\"{}{}/>", svg_path(path), if a < 0.999 { format!(" fill-opacity=\"{a:.3}\"") } else { String::new() }, if *even_odd { " fill-rule=\"evenodd\"" } else { "" });
             }
             Op::Stroke { path, brush, style } => {
-                let (f, a) = paint_attr(brush, &mut defs, &mut n);
+                let (f, a) = paint_attr(brush, defs, n);
                 let dash = if style.dash.is_empty() { String::new() } else { format!(" stroke-dasharray=\"{}\"", style.dash.iter().map(|d| format!("{d:.2}")).collect::<Vec<_>>().join(" ")) };
                 let _ = write!(body, "<path d=\"{}\" fill=\"none\" stroke=\"{f}\" stroke-width=\"{:.3}\" stroke-linecap=\"{}\" stroke-linejoin=\"{}\" stroke-miterlimit=\"{}\"{}{dash}/>", svg_path(path), style.width, style.cap, formdesign_render::scene::join_parts(&style.join).0, formdesign_render::scene::join_parts(&style.join).1, if a < 0.999 { format!(" stroke-opacity=\"{a:.3}\"") } else { String::new() });
             }
@@ -631,11 +648,11 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
                 }
                 let d = svg_path(&path);
                 if let Some(b) = &g.fill {
-                    let (f, a) = paint_attr(b, &mut defs, &mut n);
+                    let (f, a) = paint_attr(b, defs, n);
                     let _ = write!(body, "<path d=\"{d}\" fill=\"{f}\"{}><title>{}</title></path>", if a < 0.999 { format!(" fill-opacity=\"{a:.3}\"") } else { String::new() }, esc(&g.text));
                 }
                 if let Some((b, w)) = &g.stroke {
-                    let (f, _) = paint_attr(b, &mut defs, &mut n);
+                    let (f, _) = paint_attr(b, defs, n);
                     let _ = write!(body, "<path d=\"{d}\" fill=\"none\" stroke=\"{f}\" stroke-width=\"{w:.3}\"/>");
                 }
             }
@@ -652,7 +669,7 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
                 let _ = write!(body, "<image transform=\"matrix({:.6} {:.6} {:.6} {:.6} {:.4} {:.4})\" width=\"{w:.3}\" height=\"{h:.3}\" preserveAspectRatio=\"none\" href=\"data:{mime};base64,{}\"/>", k[0], k[1], k[2], k[3], k[4], k[5], formdesign_interchange::idml::b64(&data));
             }
             Op::PushClip(path) => {
-                n += 1;
+                *n += 1;
                 let _ = write!(defs, "<clipPath id=\"c{n}\"><path d=\"{}\"/></clipPath>", svg_path(path));
                 let _ = write!(body, "<g clip-path=\"url(#c{n})\">");
                 open.push("g");
@@ -661,8 +678,12 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
                 let _ = write!(body, "<g opacity=\"{o:.3}\">");
                 open.push("g");
             }
-            Op::PushMask(_) => {
-                body.push_str("<g>");
+            Op::PushMask(inner) => {
+                *n += 1;
+                let id = *n;
+                let drawn = svg_ops(doc, renderer, inner, defs, n);
+                let _ = write!(defs, "<mask id=\"m{id}\" maskUnits=\"userSpaceOnUse\" x=\"-100000\" y=\"-100000\" width=\"200000\" height=\"200000\">{drawn}</mask>");
+                let _ = write!(body, "<g mask=\"url(#m{id})\">");
                 open.push("g");
             }
             Op::PushBlend(m) => {
@@ -688,13 +709,7 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
     while open.pop().is_some() {
         body.push_str("</g>");
     }
-    let svg = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.3}pt\" height=\"{h:.3}pt\" viewBox=\"0 0 {w:.3} {h:.3}\"><title>{}</title><defs>{defs}</defs><rect width=\"{w:.3}\" height=\"{h:.3}\" fill=\"#ffffff\"/>{body}</svg>\n",
-        esc(&doc.page_name(page)),
-        w = scene.width,
-        h = scene.height
-    );
-    crate::cmd::file::deliver(p, svg.into_bytes(), json!({"page": page + 1}))
+    body
 }
 
 fn lists_of(doc: &Doc) -> Map<String, Value> {

@@ -114,7 +114,10 @@ export class Commands {
   keyLabel(cmd: Command): string { const k = cmd.keys?.[0]; return k ? formatKeys(k) : ''; }
   forEvent(e: KeyboardEvent): Command | undefined { return this.byKey.get(comboOf(e)); }
 
+  hold: ((id: string) => boolean) | null = null;
+
   run(id: string, params?: Record<string, unknown>): boolean {
+    if (this.hold?.(id)) return true;
     const cmd = this.map.get(id);
     if (!cmd || !this.enabled(cmd)) return false;
     const label = this.label(cmd);

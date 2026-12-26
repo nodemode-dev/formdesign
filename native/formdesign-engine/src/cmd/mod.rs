@@ -23,6 +23,7 @@ pub mod table;
 pub mod text;
 pub mod xml;
 pub mod artboard;
+pub mod artwork;
 
 use crate::registry::Registry;
 
@@ -53,5 +54,6 @@ pub fn registry() -> Registry {
     more::register(&mut r);
     imaging::register(&mut r);
     artboard::register(&mut r);
+    artwork::register(&mut r);
     r
 }

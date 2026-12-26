@@ -205,6 +205,11 @@ impl<'a> Mapper<'a> {
             }
             ItemKind::Plain => {}
         }
+        for a in crate::artwork::source_ids(&src) {
+            if let Some(n) = self.asset(dst, a) {
+                crate::artwork::point_source(&mut it, a, n);
+            }
+        }
         let nid = dst.insert_item(it, home);
         if story_paras.is_some() {
             self.frames.push((id, nid));
@@ -222,6 +227,7 @@ impl<'a> Mapper<'a> {
                 for c in children {
                     self.item(dst, *c, Home::Group(nid), offset);
                 }
+                dst.follow_masks(children, nid);
             }
             ItemKind::States { states, .. } => {
                 for (si, s) in states.iter().enumerate() {

@@ -31,6 +31,12 @@ Opening a `.fdes` sends `document.fdoc` to the core with `file.openBytes`, named
 
 Documents saved by FormDesign before v0.17.0 hold the previous engine's document instead of `document.fdoc` and no longer open; the error asks for an IDML export of the document instead.
 
+### Artwork in document.fdoc
+
+Artwork is an ordinary group in `doc.json`, so every reader of the format draws it. The group's `shape` is its frame (`[0, 0, width, height]` in points), its first child is that frame without paint, named by `extra.clipMask`, and the rest are the drawn shapes. `extra.artwork` marks it: `{"doc": 41, "width": 360, "height": 240}`. The number is the asset that holds what the drawing editor opens again: `doc` is the editor's own document (`application/vnd.formvector+json`), `svg` the SVG it came from (`image/svg+xml`) when there is no such document. Both are stored like placed files, under `assets/<id>`.
+
+`format` stays 1. A FormDesign without artwork opens the file, shows, moves and exports the drawing as a group, and keeps the mark and the asset when it saves; double-clicking enters the group there, and shapes changed that way are drawn over the next time the artwork is edited. A document without artwork is written as before.
+
 ## .fdbook books
 
 JSON, kept under `~/FormDesign/Projects/Books/`:

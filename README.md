@@ -84,9 +84,9 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h4>394 layout commands</h4>Spreads and parent pages · Threaded stories · Styles · Tables · Footnotes · Books · Track changes · Preflight · Find/Change · Libraries</td>
+    <td width="33%" valign="top"><h4>397 layout commands</h4>Spreads and parent pages · Threaded stories · Styles · Tables · Footnotes · Books · Track changes · Preflight · Find/Change · Libraries</td>
     <td width="33%" valign="top"><h4>41 tools</h4>Selection · Type · Pen · Shape Builder · Curvature · Knife · Gradient mesh · Artboards · Hand · Zoom</td>
-    <td width="33%" valign="top"><h4>Formats</h4>Opens: Markdown, Word, RTF, HTML, CSV, spreadsheets, PDF, images · Saves: PDF, IDML, EPUB, HTML, PNG, JPEG, SVG, website</td>
+    <td width="33%" valign="top"><h4>Formats</h4>Opens: Markdown, Word, RTF, HTML, CSV, spreadsheets, PDF, SVG, images · Saves: PDF, IDML, EPUB, HTML, PNG, JPEG, SVG, website</td>
   </tr>
 </table>
 

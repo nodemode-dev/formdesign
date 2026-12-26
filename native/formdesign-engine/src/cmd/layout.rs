@@ -94,7 +94,9 @@ fn item_json(doc: &Doc, id: ItemId, overset: &dyn Fn(formdesign_model::ids::Stor
         _ => {}
     }
     let kids = it.children();
-    if matches!(it.kind, ItemKind::Group { .. } | ItemKind::States { .. }) {
+    if let Some(a) = it.artwork() {
+        o.insert("artwork".into(), json!({"width": a.get("width"), "height": a.get("height"), "shapes": doc.walk(&kids).len().saturating_sub(1)}));
+    } else if matches!(it.kind, ItemKind::Group { .. } | ItemKind::States { .. }) {
         o.insert("children".into(), Value::Array(kids.iter().filter_map(|k| item_json(doc, *k, overset)).collect()));
     }
     Some(Value::Object(o))

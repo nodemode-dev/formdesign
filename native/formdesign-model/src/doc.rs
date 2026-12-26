@@ -542,7 +542,7 @@ impl Doc {
             None => Affine::IDENTITY,
         };
         match &it.kind {
-            ItemKind::Group { .. } | ItemKind::States { .. } => {
+            ItemKind::Group { .. } | ItemKind::States { .. } if it.artwork().is_none() => {
                 let kids = it.children();
                 let mut r: Option<Rect> = None;
                 for k in kids {
@@ -553,6 +553,27 @@ impl Doc {
                 r.or_else(|| Some((parent_xf * it.xf).transform_rect_bbox(it.shape.bbox())))
             }
             _ => Some((parent_xf * it.xf).transform_rect_bbox(it.shape.bbox())),
+        }
+    }
+
+    /// Points a copied group's masks at its own children, which were copied in the order of `from`.
+    pub fn follow_masks(&mut self, from: &[ItemId], id: ItemId) {
+        let Some(to) = self.item(id).map(|i| i.children()) else { return };
+        if from.len() != to.len() {
+            return;
+        }
+        let Some(it) = self.item(id) else { return };
+        let moved: Vec<(&str, u64)> = ["clipMask", "opacityMask"]
+            .into_iter()
+            .filter_map(|k| {
+                let old = it.extra.get(k)?.as_u64()?;
+                Some((k, to[from.iter().position(|c| c.0 == old)?].0))
+            })
+            .collect();
+        if let Some(it) = self.item_mut(id).filter(|_| !moved.is_empty()) {
+            for (k, v) in moved {
+                it.extra.insert(k.into(), Value::from(v));
+            }
         }
     }
 

@@ -524,6 +524,13 @@ impl Item {
         }
     }
 
+    pub fn artwork(&self) -> Option<&serde_json::Value> {
+        match &self.kind {
+            ItemKind::Group { .. } => self.extra.get("artwork"),
+            _ => None,
+        }
+    }
+
     pub fn image_path(&self, key: &str) -> Option<BezPath> {
         let g = self.graphic()?;
         let d = self.extra.get(key)?.get("d")?.as_str()?;
@@ -562,6 +569,7 @@ impl Item {
             ItemKind::Text(_) => "Text frame",
             ItemKind::Graphic(g) if g.asset.is_some() => "Graphic frame",
             ItemKind::Graphic(_) => "Empty graphic frame",
+            ItemKind::Group { .. } if self.artwork().is_some() => "Artwork",
             ItemKind::Group { .. } => "Group",
             ItemKind::States { .. } => "Multi-state object",
             ItemKind::Plain => match self.shape {
@@ -611,5 +619,10 @@ impl Asset {
 
     pub fn is_media(&self) -> bool {
         self.mime.starts_with("video/") || self.mime.starts_with("audio/")
+    }
+
+    /// What an artwork's editor opens again, kept in the document and never a link.
+    pub fn is_drawing(&self) -> bool {
+        self.link.is_none() && (self.mime == "application/vnd.formvector+json" || self.mime == "image/svg+xml")
     }
 }

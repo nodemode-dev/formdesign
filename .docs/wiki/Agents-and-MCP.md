@@ -24,7 +24,7 @@ The catalogue lives in `backend/app/routers/mcp.py` (`TOOLS`), with a `layout_st
 | Look at the layout | `outline`, `inspect`, `look`, `show` |
 | Tools and commands by id | `use_tool` (one of the 41 layout tools by click or drag), `list_commands`, `run_command` |
 
-The fast path for a finished piece is five calls: `intake` (files and a brief into a pack), `make_layout` (the Make pass and its report), `preview` (page images), `set_slots` (replace what is still sample text), `export_document` (PDF, IDML, PNG, HTML, EPUB, a website or `.fdes`). `run_commands` reaches all 394 core commands for anything else; `find_commands` searches them by words.
+The fast path for a finished piece is five calls: `intake` (files and a brief into a pack), `make_layout` (the Make pass and its report), `preview` (page images), `set_slots` (replace what is still sample text), `export_document` (PDF, IDML, PNG, HTML, EPUB, a website or `.fdes`). `run_commands` reaches all 397 core commands for anything else; `find_commands` searches them by words.
 
 For the web, `export_document {format: "web"}` writes a responsive site to a folder or a .zip (options `split`, `layout`, `edition`, `baseUrl`, `title`, `description`, `language`) and returns its pages and `warnings`; `publish_website` publishes the active document's site at `http://127.0.0.1:PORT/sites/SLUG/`, lists published sites and unpublishes them.
 

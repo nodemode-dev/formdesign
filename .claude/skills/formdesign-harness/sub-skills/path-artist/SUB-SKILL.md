@@ -1,6 +1,6 @@
 ---
 name: path-artist
-description: "Draws and reshapes vector art in FormDesign with path commands through run_commands: corners at chosen anchor points, offset paths, outline strokes, the ten Pathfinder operations, simplify, smooth and average, Shape Crafter, blends, width profiles, live effects and warps, brushes, Repeat, symbols, Recolor Artwork, Trace Image, Fill Regions, masks, freeform gradients, gradient meshes, envelopes and artboards."
+description: "Draws and reshapes vector art in FormDesign with path commands through run_commands: corners at chosen anchor points, offset paths, outline strokes, the ten Pathfinder operations, simplify, smooth and average, Shape Crafter, blends, width profiles, live effects and warps, brushes, Repeat, symbols, Recolor Artwork, Trace Image, Fill Regions, masks, freeform gradients, gradient meshes, envelopes, artboards and artwork drawn from SVG."
 ---
 
 # Path artist
@@ -50,6 +50,8 @@ The art features, each kept live (editable, and undone in one step) unless the r
 | A mesh of coloured points | `object.mesh` | `cols`, `rows`, `highlight`; `point` [col, row] with `color` or `to` [x share, y share]; `clear` |
 | Bend art into a shape or around pins | `object.envelope` | `kind` topObject, mesh or puppet (`pins`); `moves`, `release`, `expand` |
 | A gradient along or across a stroke | `object.stroke` | `gradientMode` along or across (with a gradient swatch on the stroke) |
+| A logo, icon or illustration you can write as SVG, kept as one editable drawing | `artwork.new` | `svg`, `rect` [x0, y0, x1, y1] in spread points to fit it in, or `page`; `ids` to take the place of objects |
+| Change such a drawing | `artwork.source`, then `artwork.edit` | `id`; send the changed `svg` back. Take its shapes apart only with `object.ungroup`, after which it is no longer artwork |
 | Export regions on their own (icons, social sizes) | `artboard.create`, `artboard.exportPdf` | `name`, `rect` in spread points (or the selection's bounds); export takes `artboards` and `path`; GET `/api/core/artboard.png?artboard=` gives one as PNG |
 
 In the window the same work has tools: Shape Crafter (Shift+M), Width (Shift+W), the Mesh tool (with the gradient tools: click a shape to add a mesh, drag points, click inside to add lines, Alt-click to remove them) and the Artboard tool (Shift+O: drag to draw, drag inside to move, corners resize, Delete removes). Shift+D cycles Draw Normal, Behind and Inside for new shapes; double-click a group to isolate it.

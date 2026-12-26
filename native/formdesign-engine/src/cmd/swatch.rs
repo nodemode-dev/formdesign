@@ -359,7 +359,7 @@ fn links_list(c: &mut Ctx, _: &Value) -> Result<Value> {
     Ok(Value::Array(
         doc.assets
             .values()
-            .filter(|a| !views.contains(&a.id.0))
+            .filter(|a| !views.contains(&a.id.0) && !a.is_drawing())
             .map(|a| json!({"asset": a.id, "name": a.name, "path": a.link, "status": status(a), "pixels": a.pixels.map(|(w, h)| json!([w, h])), "mime": a.mime, "uses": uses.remove(&a.id).unwrap_or_default()}))
             .collect(),
     ))
@@ -507,7 +507,7 @@ fn snippet_export(c: &mut Ctx, p: &Value) -> Result<Value> {
     for st in d.stories.values_mut() {
         Arc::make_mut(st).frames.retain(|f| keep.contains(f));
     }
-    let used: Vec<AssetId> = d.items.values().filter_map(|i| i.graphic().and_then(|g| g.asset)).collect();
+    let used: Vec<AssetId> = d.items.values().flat_map(|i| i.graphic().and_then(|g| g.asset).into_iter().chain(crate::artwork::source_ids(i))).collect();
     d.assets.retain(|k, _| used.contains(k));
     for s in d.spreads.iter_mut() {
         s.items.retain(|i| ids.contains(i));
@@ -547,13 +547,14 @@ pub fn import_items(dst: &mut Doc, src: &Doc, roots: &[ItemId], home: Home, offs
             {
                 smap.insert(sid, StoryId(dst.alloc()));
             }
-            if let Some(a) = it.graphic().and_then(|g| g.asset)
-                && !amap.contains_key(&a)
-                && let Some(asset) = src.assets.get(&a)
-            {
-                let mut x = asset.clone();
-                x.id = AssetId(0);
-                amap.insert(a, dst.add_asset(x));
+            for a in it.graphic().and_then(|g| g.asset).into_iter().chain(crate::artwork::source_ids(it)) {
+                if !amap.contains_key(&a)
+                    && let Some(asset) = src.assets.get(&a)
+                {
+                    let mut x = asset.clone();
+                    x.id = AssetId(0);
+                    amap.insert(a, dst.add_asset(x));
+                }
             }
         }
     }
@@ -590,10 +591,20 @@ pub fn import_items(dst: &mut Doc, src: &Doc, roots: &[ItemId], home: Home, offs
             ItemKind::Graphic(g) => g.asset = g.asset.and_then(|a| amap.get(&a).copied()),
             ItemKind::Plain => {}
         }
+        for a in crate::artwork::source_ids(it) {
+            if let Some(n) = amap.get(&a) {
+                crate::artwork::point_source(&mut x, a, *n);
+            }
+        }
         if roots.contains(id) {
             x.xf = Affine::translate(offset) * x.xf;
         }
         dst.items.insert(x.id, Arc::new(x));
+    }
+    for id in &all {
+        if let Some(ItemKind::Group { children }) = src.item(*id).map(|i| &i.kind) {
+            dst.follow_masks(children, imap[id]);
+        }
     }
     for (old, new) in &smap {
         let Some(st) = src.story(*old) else { continue };

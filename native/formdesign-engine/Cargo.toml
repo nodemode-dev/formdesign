@@ -21,6 +21,7 @@ quick-xml = "0.38"
 i_overlay = { version = "2.2", default-features = false }
 qrcodegen = "1.8"
 moxcms = "0.8"
+resvg = { version = "0.47", default-features = false, features = ["text", "raster-images"] }
 
 [lints.rust]
 unsafe_code = "forbid"

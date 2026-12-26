@@ -3,6 +3,7 @@ import { icon } from './icons';
 
 let openCount = 0;
 export const anyDialogOpen = (): boolean => openCount > 0;
+export const holdShortcuts = (on: boolean): void => { openCount += on ? 1 : -1; };
 
 export class Dialog {
   readonly scrim: HTMLElement;

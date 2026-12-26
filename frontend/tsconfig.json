@@ -10,7 +10,11 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "useDefineForClassFields": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@formai/vector": ["./vendor/formvector/index.ts"],
+      "@formai/vector/*": ["./vendor/formvector/*"]
+    }
   },
   "include": ["src"]
 }

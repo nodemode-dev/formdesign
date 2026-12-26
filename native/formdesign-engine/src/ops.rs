@@ -145,6 +145,7 @@ pub fn duplicate(doc: &mut Doc, id: ItemId, offset: Vec2, home: Option<Home>) ->
             for c in children {
                 duplicate(doc, *c, offset, Some(Home::Group(nid)));
             }
+            doc.follow_masks(children, nid);
         }
         ItemKind::States { states, .. } => {
             for (si, s) in states.iter().enumerate() {
@@ -253,6 +254,9 @@ pub fn group(doc: &mut Doc, ids: &[ItemId]) -> Result<ItemId> {
 }
 
 pub fn ungroup(doc: &mut Doc, gid: ItemId) -> Result<Vec<ItemId>> {
+    if doc.item(gid).is_some_and(|g| g.artwork().is_some()) {
+        crate::artwork::release(doc, gid);
+    }
     let g = doc.item(gid).cloned().ok_or_else(|| EngineError::new("no such group"))?;
     let ItemKind::Group { children } = &g.kind else { return Err(EngineError::new("the selection is not a group")) };
     let home = doc.home(gid).ok_or_else(|| EngineError::new("no such group"))?;

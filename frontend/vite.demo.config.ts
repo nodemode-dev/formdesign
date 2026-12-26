@@ -51,6 +51,15 @@ const covers = (mode: string): Plugin => ({
   },
 });
 
+const noDrawing = (): Plugin => ({
+  name: 'formdesign-demo-no-drawing',
+  enforce: 'pre',
+  transform(_code, id) {
+    if (!id.endsWith('/frontend/src/features/artwork/library.ts')) return null;
+    return { code: 'export const loadDrawing = async () => null;', map: null };
+  },
+});
+
 const sharedBundle = (mode: string, out: string): Plugin => ({
   name: 'formdesign-demo-shared-bundle',
   enforce: 'post',
@@ -99,7 +108,7 @@ export default defineConfig(({ mode }) => {
     root: fileURLToPath(new URL('.', import.meta.url)),
     base: './',
     publicDir: false,
-    plugins: [demoPage(id), pageLogo(), covers(id), classicScript(), sharedBundle(id, out), escapeSymbols()],
+    plugins: [demoPage(id), pageLogo(), covers(id), noDrawing(), classicScript(), sharedBundle(id, out), escapeSymbols()],
     server: { host: false, port: DEMO_PORT, strictPort: true, fs: { allow: ['..'] } },
     preview: { host: false, port: DEMO_PORT + 1, strictPort: true },
     build: {
