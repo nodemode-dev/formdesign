@@ -23,7 +23,7 @@ The return address is a random token; `sent.json` in the data folder maps it to 
 
 A JPEG, GIF, WebP or BMP goes out as PNG with its density and profile, not turned upright by its EXIF tag, because the core draws it as stored and the crop would no longer fit. A placed PDF page has no Edit In: the reply could not say which page it was. Word and Markdown parcels have no Send Back, because FormDesign cannot write those formats. Place takes a copy with no way back; the frame it lands in is not known until the click.
 
-`.cdr` pages are kept as SVG under `.cache/drawings` between the scan and the choice. The preview is served sandboxed. `vectorimport.json` is the install record; until it is there the reader is only found through `VECTORIMPORT_BIN` or the data folder, and the message says it is missing.
+`.cdr` pages are kept as SVG under `.cache/drawings` between the scan and the choice. The preview is served sandboxed. `vectorimport.json` is the family's install record, unchanged, and goes into the frozen engine. It names Linux x64 only for now; on a computer it does not name, the window says there is no reader yet and offers nothing.
 
 ---
 

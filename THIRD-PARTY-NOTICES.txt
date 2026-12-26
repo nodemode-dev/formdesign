@@ -7,7 +7,8 @@ window, the Rust crates compiled into the desktop shell and the layout core, and
 the fonts, dictionary and colour profile the app carries. NOTICE.md is the human
 ledger with the reason each component is there.
 
-FormDesign downloads no programs. Programs it can use when they are already
+FormDesign downloads one program, and only when asked: the reader for .cdr and
+.cmx drawings, which brings its own licences (see NOTICE.md). Programs it can use when they are already
 installed (ffmpeg, a word processor for document conversion, the agent programs)
 keep their own licences, and dictionaries fetched on request keep the licence
 listed beside each one in Edit > Language Dictionaries.

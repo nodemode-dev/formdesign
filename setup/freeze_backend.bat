@@ -13,7 +13,7 @@ python "%ROOT%\setup\formlink.py" || echo [formdesign] formlink is missing; the 
 set "LINK="
 if exist "%ROOT%\backend\vendor\formlink" set "LINK=--paths "%ROOT%\backend\vendor" --collect-submodules formlink"
 cd /d "%ROOT%\backend"
-set "DATA=--add-data "%ROOT%\frontend\dist;frontend_dist" --add-data "%ROOT%\backend\app\templates\library;templates/library" --add-data "%ROOT%\backend\app\assets;app/assets" --add-data "%ROOT%\backend\app\demos;app/demos" --add-data "%ROOT%\THIRD-PARTY-NOTICES.txt;." --add-data "%ROOT%\setup\mcp_stdio.py;.""
+set "DATA=--add-data "%ROOT%\frontend\dist;frontend_dist" --add-data "%ROOT%\backend\app\templates\library;templates/library" --add-data "%ROOT%\backend\app\assets;app/assets" --add-data "%ROOT%\backend\app\demos;app/demos" --add-data "%ROOT%\THIRD-PARTY-NOTICES.txt;." --add-data "%ROOT%\setup\mcp_stdio.py;." --add-data "%ROOT%\backend\vectorimport.json;.""
 if exist "%ROOT%\backend\app\fonts" set "DATA=!DATA! --add-data "%ROOT%\backend\app\fonts;fonts""
 set "WINDOW=--noconsole"
 if "%FORMDESIGN_ENGINE_WINDOWED%"=="0" set "WINDOW="

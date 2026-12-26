@@ -48,6 +48,7 @@ FormDesign names no other application or its maker (see `CLAUDE.md`); formats ar
 | Work | License | Notes |
 | --- | --- | --- |
 | Hunspell dictionaries from the LibreOffice dictionaries repository (https://github.com/LibreOffice/dictionaries) | each its own (GPL, LGPL, MPL, BSD or Creative Commons, listed in the dictionary's folder there) | fetched by Edit > Language Dictionaries > Get into your data folder; none ships with FormDesign |
+| vectorimport 0.1.0, the reader for `.cdr` and `.cmx` drawings (https://github.com/nodemode-dev/formai-binaries), with libcdr 0.1.11, librevenge 0.0.7, Little CMS and zlib | Apache-2.0 (vectorimport), MPL-2.0 (libcdr, librevenge, both unmodified), MIT (Little CMS), Zlib, BSL-1.0 | a program of its own, fetched into your data folder when you say yes in File > Place; its licences and the source offer come in the archive, checked file by file against `backend/vectorimport.json` |
 
 ## Distributed with the app
 

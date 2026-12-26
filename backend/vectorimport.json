@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "program": "vectorimport",
+  "release": "0.1.0",
+  "licence": "Apache-2.0 AND MPL-2.0 AND MIT AND Zlib AND BSL-1.0",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/vectorimport-0.1.0/{archive}",
+  "targets": {
+    "x86_64-unknown-linux-gnu": {
+      "archive": "vectorimport-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+      "folder": "vectorimport-0.1.0-x86_64-unknown-linux-gnu",
+      "program": "vectorimport"
+    }
+  },
+  "files": [
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "vectorimport",
+      "sha256": "064ae0c98214f8a07b26941df1983bcdce5c180ae608f53a0b67fe0d07e18d30"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "BOOST-LICENSE_1_0.txt",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "LCMS2-LICENSE.txt",
+      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "LICENSE.txt",
+      "sha256": "123732b7c5f9970392cb3e0f8aaafb7fd449a0e208c96a3624313448b0783fb0"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "MPL-2.0.txt",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "README.md",
+      "sha256": "72b4ae2dac4e49cf0b8aa36621368b06df132bae42a2c1a4bedd80a896933ae6"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "SOURCE-OFFER.txt",
+      "sha256": "f350950452b05b178a45aa1f76e48e550c5000574fe6cb817b2e8ffdb987eab4"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "THIRD-PARTY-NOTICES.txt",
+      "sha256": "dd0c0e7212722b23f1c9cac2cf70d117c7112d04374ea8caded1697f77f42e92"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "ZLIB-LICENSE.txt",
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "lib/libcdr-0.1.so.1",
+      "sha256": "00153a895fc02b39f4a29df0a71b93a67dd51ca03af804b31b8e627929b07777"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "lib/librevenge-0.0.so.0",
+      "sha256": "c1a80746baf46647340a0c9448d5e377c2fc6ef9485f514b0af186f3cb8595e3"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "path": "lib/librevenge-stream-0.0.so.0",
+      "sha256": "1ddd940f0cbbc2b003677a06e1c66b0419bd3673ebf206eb9e228a8ba4fa9823"
+    }
+  ]
+}
