@@ -12,7 +12,7 @@ Frames, pictures, drawing, colour, guides and pages. Part of the [[User-Manual]]
 
 ## Frames, images and links
 
-1. File > Place... (`Ctrl+D`) places an image, text, a video or a sound into the selected frame or a new one; choose several files and click or drag to place them one after another.
+1. File > Place... (`Ctrl+D`) places an image, a drawing (`.svg`), text, a video or a sound into the selected frame or a new one; choose several files and click or drag to place them one after another.
 2. Object > Fitting fits content to the frame, the frame to the content, or fills proportionally; Frame Fitting Options... keeps it fitted.
 3. The Links panel lists every placed file with its page and effective resolution, and relinks, updates or embeds it. Edit > Edit Original opens the file in its own program.
 
@@ -37,6 +37,19 @@ Frames, pictures, drawing, colour, guides and pages. Part of the [[User-Manual]]
 - Object > Trace Image turns a picture into shapes; Object > Fill Regions fills the regions lines make; Object > Clipping Mask and Opacity Mask clip or fade art; Object > Freeform Gradient... and Create Gradient Mesh... colour by points; Object > Envelope Distort bends art.
 - `Shift+D` cycles Draw Normal, Draw Behind and Draw Inside; a chip in the status bar shows the mode. Double-click a group to work inside it alone; `Escape` leaves.
 - **Artboards** are export regions apart from pages: Object > Artboards > New Artboard, or the Artboard tool (`Shift+O`). File > Export Artboards as PNG... or as PDF....
+
+## Artwork
+
+Artwork is a frame that holds a whole vector drawing, made in a drawing editor of its own: pen, pencil and brushes, shapes, type, gradients, patterns, blends, layers and the rest.
+
+1. Object > Artwork > New Artwork... opens the editor. With an empty frame selected the drawing takes its place and size; otherwise it lands in the middle of the page. Draw, then choose Done. Cancel leaves the page as it was.
+2. Double-click artwork, or select it and choose Object > Artwork > Edit Artwork..., to open the same drawing again with its layers and live objects. However much you change, Done is one step to undo.
+3. File > Place... takes an `.svg` file and makes artwork of it, so it can be edited the same way.
+4. To turn objects you drew on the page into artwork, select them and choose Edit Artwork.... They change only when you choose Done; text becomes outlines.
+
+On the page artwork moves, turns, scales, wraps text and takes opacity like any other object. It is made of real shapes: PDF and SVG export keep them as vectors, an `.idml` gets each artwork as a placed vector PDF, and a reflowable EPUB, HTML and a website get it as SVG. A fixed-layout EPUB draws whole pages as pictures. A blur or another pixel effect inside a drawing becomes a picture at 300 pixels per inch.
+
+Object > Ungroup takes artwork apart into ordinary shapes; it can then no longer be opened in the drawing editor.
 
 ## Colour and swatches
 
