@@ -798,6 +798,31 @@ pub fn finish(ses: &mut Session, ev: &Ev, view: View) {
             let doc = ses.active().map(|s| s.doc.clone()).expect("checked");
             let text = formdesign_interchange::text::is_text_name(&name);
             let target = if g.moved { None } else { geo::hit_top(&doc, g.slot, p, view.tol(4.0)).filter(|i| doc.item(*i).is_some_and(|it| !matches!(it.kind, ItemKind::Group { .. } | ItemKind::States { .. }))) };
+            if !text && crate::artwork::is_svg(&name, &data) {
+                let rect = if g.moved { Some(Rect::from_points(g.start_sp, p)) } else { None };
+                let renderer = ses.renderer.clone();
+                let (layer, slot) = (layer_of(ses), g.slot);
+                let mut why = None;
+                ses.edit_now_if("Place", |d, sel| match crate::artwork::place_file(d, &renderer, &name, &data, target, Some((super::draw::home(slot), layer, p, rect))) {
+                    Ok(id) => {
+                        *sel = Selection::items(vec![id]);
+                        true
+                    }
+                    Err(e) => {
+                        why = Some(e.0);
+                        false
+                    }
+                });
+                if let Some(why) = why {
+                    ses.requests.push(json!({"kind": "toast", "text": format!("cannot place {name}: {why}")}));
+                }
+                ses.place_gun.remove(0);
+                if ses.place_gun.is_empty() {
+                    ses.tool = "selection".into();
+                    ses.sel_rev += 1;
+                }
+                return;
+            }
             let made = if text { None } else { Some(assets::make(&name, data.clone(), path.clone(), page)) };
             let mut why = made.as_ref().and_then(|m| m.as_ref().err()).map(|e| e.0.clone());
             let asset = made.and_then(Result::ok);

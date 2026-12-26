@@ -79,6 +79,22 @@ fn to_path(shapes: &Shapes) -> BezPath {
     p
 }
 
+pub(crate) fn simplified(path: &BezPath, rule: FillRule) -> BezPath {
+    let empty: Contours = Vec::new();
+    to_path(&contours(path).overlay(&empty, OverlayRule::Subject, rule))
+}
+
+/// The union of closed outlines, each with its own rule (true for even-odd), as one nonzero outline.
+pub(crate) fn united(list: &[(BezPath, bool)]) -> BezPath {
+    let empty: Contours = Vec::new();
+    let mut acc: Shapes = Vec::new();
+    for (path, even_odd) in list {
+        let one = contours(path).overlay(&empty, OverlayRule::Subject, if *even_odd { FillRule::EvenOdd } else { FillRule::NonZero });
+        acc = acc.overlay(&one, OverlayRule::Union, FillRule::NonZero);
+    }
+    to_path(&acc)
+}
+
 fn world_shape(doc: &Doc, id: ItemId) -> Option<Shapes> {
     let it = doc.item(id)?;
     if matches!(it.kind, ItemKind::Group { .. } | ItemKind::States { .. }) || !it.shape.closed() {

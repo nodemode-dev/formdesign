@@ -331,6 +331,13 @@ fn file_place(c: &mut Ctx, p: &Value) -> Result<Value> {
         c.label("Place");
         return Ok(json!({"frame": frame, "story": sid}));
     }
+    if crate::artwork::is_svg(&name, &data) {
+        let renderer = c.session.renderer.clone();
+        let id = crate::artwork::place_file(c.doc_mut()?, &renderer, &name, &data, Some(frame), None)?;
+        c.set_selection(Selection::items(vec![id]));
+        c.label("Place");
+        return Ok(json!({"frame": id, "artwork": true}));
+    }
     let asset = assets::make(&name, data, path.clone(), page)?;
     place_image(c.doc_mut()?, frame, asset)?;
     c.set_selection(Selection::items(vec![frame]));
@@ -520,7 +527,8 @@ fn interactive_info(c: &mut Ctx, p: &Value) -> Result<Value> {
 }
 
 fn export_idml(c: &mut Ctx, p: &Value) -> Result<Value> {
-    let bytes = formdesign_interchange::idml::write::write(c.doc()?).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
+    let doc = crate::artwork::placed_copy(c.doc()?, &c.session.renderer, crate::artwork::Form::Pdf)?;
+    let bytes = formdesign_interchange::idml::write::write(&doc).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
     deliver(p, bytes, json!({}))
 }
 
@@ -567,7 +575,8 @@ fn page_text(doc: &Doc, lay: &formdesign_text::layout::DocLayout, page: usize) -
 fn export_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let cover = if args::opt_bool(p, "cover").unwrap_or(false) { Some(page_png(c, 0, 1.5)?.0) } else { None };
-    let bytes = publish::epub(c.doc()?, &o, cover, None).map_err(EngineError::new)?;
+    let doc = crate::artwork::placed_copy(c.doc()?, &c.session.renderer, crate::artwork::Form::Svg)?;
+    let bytes = publish::epub(&doc, &o, cover, None).map_err(EngineError::new)?;
     deliver(p, bytes, json!({"warnings": []}))
 }
 
@@ -586,7 +595,7 @@ fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
 
 fn export_html(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
-    let html = publish::html(c.doc()?, &o);
+    let html = publish::html(crate::artwork::placed_copy(c.doc()?, &c.session.renderer, crate::artwork::Form::Svg)?.as_ref(), &o);
     if args::opt_str(p, "path").is_some() {
         return deliver(p, html.into_bytes(), json!({}));
     }
@@ -812,7 +821,7 @@ fn package(c: &mut Ctx, p: &Value) -> Result<Value> {
     let mut missing = Vec::new();
     let ids: Vec<_> = doc.assets.keys().copied().collect();
     for id in ids {
-        let Some(a) = doc.assets.get_mut(&id) else { continue };
+        let Some(a) = doc.assets.get_mut(&id).filter(|a| !a.is_drawing()) else { continue };
         let name = a.name.clone();
         let data: Option<Vec<u8>> = match &a.link {
             Some(l) if Path::new(l).exists() => std::fs::read(l).ok(),
@@ -844,7 +853,7 @@ fn package(c: &mut Ctx, p: &Value) -> Result<Value> {
     std::fs::write(dir.join(&native), native_bytes(&doc)?).map_err(|e| EngineError::new(format!("cannot write the document: {e}")))?;
     files.insert(0, native);
     if args::opt_bool(p, "idml").unwrap_or(false) {
-        let b = formdesign_interchange::idml::write::write(&doc).map_err(EngineError::new)?;
+        let b = formdesign_interchange::idml::write::write(crate::artwork::placed_copy(&doc, &c.session.renderer, crate::artwork::Form::Pdf)?.as_ref()).map_err(EngineError::new)?;
         let n = format!("{title}.idml");
         std::fs::write(dir.join(&n), b).map_err(|e| EngineError::new(format!("cannot write IDML: {e}")))?;
         files.push(n);

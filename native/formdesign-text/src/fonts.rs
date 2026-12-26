@@ -319,6 +319,15 @@ impl FontBook {
         self.invalidate();
     }
 
+    /// A copy of the font index for a reader with its own text layout; the font files themselves are shared.
+    pub fn database(&self) -> Database {
+        let mut db = self.db.read().map(|d| d.clone()).unwrap_or_default();
+        db.set_serif_family("Source Serif 4");
+        db.set_sans_serif_family("Source Sans 3");
+        db.set_monospace_family("JetBrains Mono");
+        db
+    }
+
     pub fn len(&self) -> usize {
         self.db.read().map(|d| d.len()).unwrap_or(0)
     }

@@ -2118,6 +2118,15 @@ pub fn artboard_scene(doc: &Doc, lay: &DocLayout, si: usize, area: Rect, opts: &
     Some(PageScene { page: doc.first_page_of_spread(si), width: area.width(), height: area.height(), bleed: Edges::default(), ops: ctx.ops })
 }
 
+/// Some objects on their own, in the order given: `base` takes spread coordinates to the scene's.
+pub fn items_scene(doc: &Doc, lay: &DocLayout, ids: &[ItemId], base: Affine, size: (f64, f64), opts: &SceneOpts) -> PageScene {
+    let mut ctx = Ctx { doc, lay, opts, ops: Vec::new(), page: None, vert: false, depth: 0 };
+    for id in ids {
+        ctx.emit(*id, base);
+    }
+    PageScene { page: 0, width: size.0, height: size.1, bleed: Edges::default(), ops: ctx.ops }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     Spread(usize),

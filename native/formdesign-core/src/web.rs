@@ -368,7 +368,8 @@ fn block(d: &Doc, pl: &Placed, frames_page: &BTreeMap<u64, usize>) -> Option<Val
 
 pub fn content(core: &Core, _p: &Value) -> Result<Value, String> {
     let st = core.ses.active().ok_or("no document open")?;
-    let d = &st.doc;
+    let drawn = formdesign_engine::artwork::placed_copy(&st.doc, &core.ses.renderer, formdesign_engine::artwork::Form::Svg).map_err(|e| e.0)?;
+    let d = drawn.as_ref();
     let mut all = placed(d);
     let frames_page: BTreeMap<u64, usize> = all.iter().map(|p| (p.item.0, p.page)).collect();
     all.sort_by_key(|p| (p.page, p.pos.0, p.pos.1));
@@ -423,7 +424,8 @@ pub fn content(core: &Core, _p: &Value) -> Result<Value, String> {
 pub fn asset(core: &Core, p: &Value) -> Result<Reply, String> {
     let id = p.get("asset").and_then(Value::as_u64).ok_or("missing `asset`")?;
     let st = core.ses.active().ok_or("no document open")?;
-    let a = st.doc.assets.get(&AssetId(id)).ok_or_else(|| format!("no asset {id}"))?;
+    let drawn = if st.doc.assets.contains_key(&AssetId(id)) { None } else { Some(formdesign_engine::artwork::placed_copy(&st.doc, &core.ses.renderer, formdesign_engine::artwork::Form::Svg).map_err(|e| e.0)?) };
+    let a = drawn.as_deref().unwrap_or(&st.doc).assets.get(&AssetId(id)).ok_or_else(|| format!("no asset {id}"))?;
     if a.data.is_empty() {
         return Err(format!("asset {id} ({}) has no data: relink it in the Links panel", a.name));
     }
