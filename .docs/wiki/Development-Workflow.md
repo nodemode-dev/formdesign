@@ -33,6 +33,7 @@ How changes are made to FormDesign. The branch model, commit format and version 
 | An MCP tool | `TOOLS` in `backend/app/routers/mcp.py` | `./formdesign agents sync` |
 | A built-in template | a category folder under `backend/app/templates/library/` | the checker, both sweeps, `./formdesign agents sync` |
 | A dependency | `frontend/package.json`, `backend/requirements.txt` (and the macOS twin), `native/Cargo.toml` | licence check, `NOTICE.md` |
+| The drawing editor for artwork | formvector in formai-binaries, never `frontend/vendor/` | move the pin ([[Formvector]]) |
 
 Then update the folder's `HASHOUT_LOG.md` for anything a reader would need explained, and this wiki's page when a contract changed.
 
@@ -44,7 +45,7 @@ Then update the folder's `HASHOUT_LOG.md` for anything a reader would need expla
 
 | Job | What it checks |
 | --- | --- |
-| frontend | `npm ci`, `npm audit --audit-level=low`, `npm run build` |
+| frontend | `setup/formvector.py` ([[Formvector]]), `npm ci`, `npm audit --audit-level=low`, `npm run build` |
 | backend | install, compile every module, `formdesign_engine.py --selfcheck`, the template library lint, `setup/agents.py sync --check`, then boot the engine and probe it |
 | layout | install the engine, fonts and core, and lay out a newsletter and a flyer from the command line |
 | test | `cargo test` for the layout core, the engine tests, and `setup/notices.py --check` |

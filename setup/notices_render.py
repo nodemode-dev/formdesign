@@ -2,8 +2,8 @@ import re
 from typing import Dict, List, Tuple
 
 RULE = "=" * 78
-HEADER_LINE = re.compile(r"^(python|npm|crate|runtime|font|data): (\S+) (\S+)$")
-KIND_ORDER = {"runtime": 0, "python": 1, "npm": 2, "crate": 3, "font": 4, "data": 5}
+HEADER_LINE = re.compile(r"^(python|npm|crate|runtime|library|font|data): (\S+) (\S+)$")
+KIND_ORDER = {"runtime": 0, "python": 1, "npm": 2, "library": 3, "crate": 4, "font": 5, "data": 6}
 BEGIN = re.compile(r"^\[\[ begin file (.+) \]\]$")
 SHARED_REF = re.compile(r"^\[\[ file (.+): shared text (T\d+) \]\]$")
 SHARED_BEGIN = re.compile(r"^\[\[ begin shared text (T\d+) \]\]$")
