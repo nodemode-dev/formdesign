@@ -21,7 +21,7 @@ How changes are made to FormDesign. The branch model, commit format and version 
 | Licences | Vet a dependency's licence before adding it: permissive is fine everywhere, GPL never in what ships, AGPL never. Record non-trivial choices in `NOTICE.md`. |
 | No comments in code | What a comment would say goes in the folder's HASHOUT log, anchored by file and symbol. |
 | Versions with dots | `X.Y.Z` in version files, `vX.Y.Z` in prose and tags. |
-| Commits by nodemode-ai | Commits are authored as nodemode-ai; the owner's `fpush` signs them, opens the pull request and merges it with a merge commit, never squashed. |
+| Commits under your own name | nodemode-ai's own work is authored as nodemode-ai; the owner's `fpush` signs it, opens the pull request and merges it with a merge commit, never squashed. A contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email; nobody re-authors, re-signs, squashes or rebases another person's commits. |
 
 ## Making a change
 

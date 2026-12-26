@@ -29,7 +29,7 @@ FormDesign is three processes with one owner of the truth. The Rust layout core 
 2. Decide the owning layer with the map; follow the matching recipe in `references/workflows.md`.
 3. Edit by hand, one region at a time; no scripted edits.
 4. Verify for real: `npx tsc --noEmit -p frontend`, import the backend (`venv/bin/python -c "import app.main"`), `cargo build --release -p formdesign-core` for core changes, `python -m app.templates.check` for compiler changes, and a browser run with screenshots for UI (look at them; throttle CPU 4x for zero-flash checks).
-5. Commit one coherent change per commit with the nodemode-ai identity; bump versions last.
+5. Commit one coherent change per commit; bump versions last. nodemode-ai's own work carries the nodemode-ai identity. A contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email; nobody re-authors, re-signs, squashes or rebases another person's commits.
 
 ## Gates
 
