@@ -803,20 +803,38 @@ fn as_placed(doc: &Doc, renderer: &Renderer, form: Form) -> Result<Doc> {
     Ok(out)
 }
 
-/// What the drawing operations cover, strokes included, so a converted object is not cut at its frame.
+/// What the drawing operations cover, strokes included and clips respected, so a converted object is not cut at its
+/// frame and a cropped one is no larger than what shows.
 pub fn extent(ops: &[Op]) -> Option<Rect> {
     let mut out: Option<Rect> = None;
-    let mut add = |r: Rect| {
-        if r.x0.is_finite() && r.x1.is_finite() && r.y0.is_finite() && r.y1.is_finite() {
-            out = Some(out.map_or(r, |a| a.union(r)));
-        }
-    };
+    let mut open: Vec<Option<Rect>> = Vec::new();
     for op in ops {
-        match op {
-            Op::Fill { path, .. } if !path.elements().is_empty() => add(path.bounding_box()),
-            Op::Stroke { path, style, .. } if !path.elements().is_empty() => add(path.bounding_box().inflate(style.width / 2.0, style.width / 2.0)),
-            Op::Image { xf, w, h, .. } => add(xf.transform_rect_bbox(Rect::new(0.0, 0.0, *w, *h))),
-            _ => {}
+        let r = match op {
+            Op::PushClip(path) => {
+                let b = path.bounding_box();
+                open.push(Some(open.iter().rev().find_map(|x| *x).map_or(b, |a| a.intersect(b))));
+                continue;
+            }
+            Op::PushOpacity(_) | Op::PushMask(_) | Op::PushBlend(_) => {
+                open.push(None);
+                continue;
+            }
+            Op::Pop => {
+                open.pop();
+                continue;
+            }
+            Op::Fill { path, .. } if !path.elements().is_empty() => path.bounding_box(),
+            Op::Stroke { path, style, .. } if !path.elements().is_empty() => path.bounding_box().inflate(style.width / 2.0, style.width / 2.0),
+            Op::Image { xf, w, h, .. } => xf.transform_rect_bbox(Rect::new(0.0, 0.0, *w, *h)),
+            _ => continue,
+        };
+        let r = match open.iter().rev().find_map(|x| *x) {
+            Some(clip) if clip.is_zero_area() || !clip.overlaps(r) => continue,
+            Some(clip) => r.intersect(clip),
+            None => r,
+        };
+        if r.is_finite() {
+            out = Some(out.map_or(r, |a| a.union(r)));
         }
     }
     out

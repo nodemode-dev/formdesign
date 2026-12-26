@@ -22,7 +22,9 @@ fn quoted_families(svg: &[u8]) -> Cow<'_, [u8]> {
 
 /// The one reader of SVG files. Nothing outside the file is read: only pictures inside it as data addresses are drawn.
 pub fn read(data: &[u8], fonts: Database) -> Result<usvg::Tree, String> {
+    let bare = fonts.is_empty();
     let options = usvg::Options {
+        font_resolver: if bare { usvg::FontResolver { select_font: Box::new(|_, _| None), select_fallback: Box::new(|_, _, _| None) } } else { Default::default() },
         image_href_resolver: usvg::ImageHrefResolver { resolve_data: usvg::ImageHrefResolver::default_data_resolver(), resolve_string: Box::new(|_, _| None) },
         fontdb: Arc::new(fonts),
         font_family: "Source Serif 4".into(),
