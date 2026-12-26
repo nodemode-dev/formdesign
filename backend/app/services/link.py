@@ -448,7 +448,7 @@ async def _new_from(name: str, title: str, data: bytes) -> dict:
 
 async def _new_text(name: str, title: str, data: bytes) -> None:
     await documents.new({"preset": "Letter", "pages": 1, "facingPages": False, "margins": 54, "title": title}, source="window")
-    page = (await core.call("layout")).result["pages"][0]["rect"]
+    page = (await core.inspect())["spreads"][0]["pages"][0]["bounds"]
     frame = await core.exec("frame.create", {"spread": 0, "rect": [page[0] + 54, page[1] + 54, page[2] - 54, page[3] - 54], "content": "text"}, source="window")
     await core.exec("file.place", {"name": name, "base64": base64.b64encode(data).decode(), "frame": frame["id"]}, source="window")
 
