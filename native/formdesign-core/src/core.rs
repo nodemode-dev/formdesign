@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::proto::Reply;
 
-const BUNDLED_FONTS: [&[u8]; 13] = [
+static BUNDLED_FONTS: [&[u8]; 13] = [
     include_bytes!("../fonts/SourceSerif4-Regular.ttf"),
     include_bytes!("../fonts/SourceSerif4-It.ttf"),
     include_bytes!("../fonts/SourceSerif4-Bold.ttf"),
@@ -52,6 +52,7 @@ impl Core {
     }
 
     pub fn load_fonts_from_env(&mut self) {
+        formdesign_render::svg::bundle(&BUNDLED_FONTS);
         let fonts = &self.ses.renderer.fonts;
         for data in BUNDLED_FONTS {
             fonts.load_data(data.to_vec());

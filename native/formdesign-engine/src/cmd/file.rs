@@ -520,7 +520,19 @@ fn interactive_info(c: &mut Ctx, p: &Value) -> Result<Value> {
 }
 
 fn export_idml(c: &mut Ctx, p: &Value) -> Result<Value> {
-    let bytes = formdesign_interchange::idml::write::write(c.doc()?).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
+    let renderer = c.session.renderer.clone();
+    let doc = c.doc()?;
+    let mut drawn = doc.clone();
+    for a in drawn.assets.values_mut().filter(|a| formdesign_render::images::is_svg(a)) {
+        if let Some(pdf) = renderer.images.pdf_of(a) {
+            a.data = pdf;
+            a.mime = "application/pdf".into();
+            a.name = format!("{}.pdf", a.name.trim_end_matches(".svg"));
+            a.link = None;
+            a.embedded = true;
+        }
+    }
+    let bytes = formdesign_interchange::idml::write::write(&drawn).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
     deliver(p, bytes, json!({}))
 }
 

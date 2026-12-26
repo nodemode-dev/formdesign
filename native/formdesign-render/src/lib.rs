@@ -11,6 +11,7 @@ pub mod retouch;
 pub mod marks;
 pub mod scene;
 pub mod sep;
+pub mod svg;
 pub mod view;
 
 use formdesign_model::doc::Doc;

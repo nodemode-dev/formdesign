@@ -591,6 +591,42 @@ fn paint_attr(b: &Brush, defs: &mut String, n: &mut usize) -> (String, f64) {
     }
 }
 
+pub fn objects_scene(doc: &Doc, lay: &formdesign_text::layout::DocLayout, ids: &[ItemId], opts: &formdesign_render::SceneOpts) -> Result<(formdesign_render::PageScene, String)> {
+    if let Some(bad) = ids.iter().find(|i| doc.item(**i).is_none()) {
+        return Err(EngineError::new(format!("no object with id {bad}")));
+    }
+    let spread = doc.spread_of(ids[0]).ok_or_else(|| EngineError::new("the object is on a parent page: only objects on a document page can be exported alone"))?;
+    if ids.iter().any(|i| doc.spread_of(*i) != Some(spread)) {
+        return Err(EngineError::new("the objects are on more than one spread: export those of one spread at a time"));
+    }
+    let area = ops::visual_bounds(doc, ids).ok_or_else(|| EngineError::new("the objects have no area"))?;
+    let mut only = doc.clone();
+    let mut roots: Vec<ItemId> = Vec::new();
+    for id in ids {
+        let parent = doc.item(*id).and_then(|i| i.group).map(|g| doc.world_xf(g)).unwrap_or_default();
+        if let Some(it) = only.item_mut(*id) {
+            it.xf = parent * it.xf;
+            it.group = None;
+            it.anchored_in = None;
+        }
+        if !roots.contains(id) {
+            roots.push(*id);
+        }
+    }
+    only.spreads[spread].items = doc.walk(&doc.spreads[spread].items).into_iter().chain(ids.iter().copied()).filter(|i| roots.contains(i)).fold(Vec::new(), |mut out, i| {
+        if !out.contains(&i) {
+            out.push(i);
+        }
+        out
+    });
+    let scene = formdesign_render::scene::artboard_scene(&only, lay, spread, area, opts).ok_or_else(|| EngineError::new("the objects could not be drawn"))?;
+    let name = match ids {
+        [one] => doc.item(*one).map(|i| i.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| doc.title.clone()),
+        _ => doc.title.clone(),
+    };
+    Ok((scene, name))
+}
+
 fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
     let lay = c.layout()?;
     let renderer = c.session.renderer.clone();
@@ -600,7 +636,13 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
         Some(n) => n as usize - 1,
         None => 0,
     };
-    let scene = formdesign_render::page_scene(doc, &lay, page, &formdesign_render::SceneOpts { printing: true, bleed: false, overprint: false }).ok_or_else(|| EngineError::new(format!("no page {}", page + 1)))?;
+    let opts = formdesign_render::SceneOpts { printing: true, bleed: false, overprint: false };
+    let some = crate::target::ids_param(p, "ids").filter(|v| !v.is_empty());
+    let (scene, title) = match &some {
+        None => (formdesign_render::page_scene(doc, &lay, page, &opts).ok_or_else(|| EngineError::new(format!("no page {}", page + 1)))?, doc.page_name(page)),
+        Some(ids) => objects_scene(doc, &lay, ids, &opts)?,
+    };
+    let ground = if some.is_some() || args::opt_bool(p, "clear") == Some(true) { String::new() } else { format!("<rect width=\"{:.3}\" height=\"{:.3}\" fill=\"#ffffff\"/>", scene.width, scene.height) };
     let mut body = String::new();
     let mut defs = String::new();
     let mut n = 0usize;
@@ -642,7 +684,7 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
             Op::Image { asset, xf, w, h } => {
                 let Some(a) = doc.assets.get(asset) else { continue };
                 let (mime, data) = match a.mime.as_str() {
-                    "image/jpeg" | "image/png" | "image/gif" | "image/webp" => (a.mime.clone(), a.data.as_ref().clone()),
+                    "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/svg+xml" => (a.mime.clone(), a.data.as_ref().clone()),
                     _ => match renderer.images.get(a, 2.0).and_then(|d| formdesign_render::encode_png(&formdesign_render::Raster { width: d.width, height: d.height, rgba: d.rgba.clone() })) {
                         Some(png) => ("image/png".to_string(), png),
                         None => continue,
@@ -689,8 +731,8 @@ fn export_svg(c: &mut Ctx, p: &Value) -> Result<Value> {
         body.push_str("</g>");
     }
     let svg = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.3}pt\" height=\"{h:.3}pt\" viewBox=\"0 0 {w:.3} {h:.3}\"><title>{}</title><defs>{defs}</defs><rect width=\"{w:.3}\" height=\"{h:.3}\" fill=\"#ffffff\"/>{body}</svg>\n",
-        esc(&doc.page_name(page)),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.3}pt\" height=\"{h:.3}pt\" viewBox=\"0 0 {w:.3} {h:.3}\"><title>{}</title><defs>{defs}</defs>{ground}{body}</svg>\n",
+        esc(&title),
         w = scene.width,
         h = scene.height
     );
@@ -1265,7 +1307,7 @@ pub fn register(r: &mut Registry) {
     cmd("place.load", "Load Place Cursor").sig("{paths: [files]}").reg(r, place_load);
     cmd("file.print", "Print").menu(&["File", "Print..."]).key("Mod+P").query().sig("{printer?, copies?, pages?, paper?: auto|Letter|Legal|Tabloid|Ledger|Executive|A3|A4|A5|A6|B4|B5|Statement, orientation?: auto|portrait|landscape|reversePortrait|reverseLandscape, scale?: fit|fill|percent, position?: center|top-left|top|top-right|left|right|bottom-left|bottom|bottom-right, collate?: bool, reverse?: bool, bleed?, separations?: bool, inks?: [plate names], marks?: bool | {crop, bleed, registration, colorBars, pageInfo, type, weight, offset}, cropMarks?, bleedMarks?, registrationMarks?, colorBars?, pageInformation?, markType?: default|japanese, markWeight?: pt, markOffset?: pt}").reg(r, file_print);
     cmd("file.printers", "Printers").query().sig("{}").reg(r, printers);
-    cmd("file.exportSvg", "Export SVG").menu(&["File", "Export", "SVG..."]).query().sig("{page?: 1-based, path?}").reg(r, export_svg);
+    cmd("file.exportSvg", "Export SVG").menu(&["File", "Export", "SVG..."]).query().sig("{page?: 1-based, ids?: only these objects on a clear ground, clear?: leave the white ground out, path?}").reg(r, export_svg);
     cmd("list.define", "Define Lists").menu(&["Type", "Bulleted and Numbered Lists", "Define Lists..."]).sig("{name, acrossStories?, continueFromPrevious?}").reg(r, list_define);
     cmd("list.list", "Lists").query().sig("{}").reg(r, list_list);
     cmd("list.delete", "Delete List").sig("{name}").reg(r, list_delete);

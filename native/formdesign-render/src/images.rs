@@ -29,18 +29,45 @@ pub fn is_pdf(a: &Asset) -> bool {
     a.mime == "application/pdf" || a.data.starts_with(b"%PDF")
 }
 
+pub fn is_svg(a: &Asset) -> bool {
+    a.mime == "image/svg+xml" && !a.data.starts_with(b"%PDF")
+}
+
+pub fn is_vector(a: &Asset) -> bool {
+    is_pdf(a) || is_svg(a)
+}
+
 type Cache = HashMap<(AssetId, u32), Option<Arc<Decoded>>>;
 type PixCache = HashMap<(AssetId, u32), Option<Arc<vello_cpu::Pixmap>>>;
+type PdfCache = HashMap<AssetId, Option<Arc<Vec<u8>>>>;
 
 #[derive(Default)]
 pub struct Images {
     cache: RwLock<Cache>,
     pix: RwLock<PixCache>,
+    drawn: RwLock<PdfCache>,
 }
 
 impl Images {
+    pub fn pdf_of(&self, asset: &Asset) -> Option<Arc<Vec<u8>>> {
+        if is_pdf(asset) {
+            return Some(asset.data.clone());
+        }
+        if !is_svg(asset) {
+            return None;
+        }
+        if let Some(hit) = self.drawn.read().ok().and_then(|m| m.get(&asset.id).cloned()) {
+            return hit;
+        }
+        let made = crate::svg::to_pdf(&asset.data).ok().map(Arc::new);
+        if let Ok(mut m) = self.drawn.write() {
+            m.insert(asset.id, made.clone());
+        }
+        made
+    }
+
     pub fn pixmap(&self, asset: &Asset, scale: f64) -> Option<Arc<vello_cpu::Pixmap>> {
-        let key = (asset.id, if is_pdf(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
+        let key = (asset.id, if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
         if let Some(hit) = self.pix.read().ok().and_then(|m| m.get(&key).cloned()) {
             return hit;
         }
@@ -66,14 +93,17 @@ impl Images {
         if let Ok(mut m) = self.pix.write() {
             m.retain(|k, _| k.0 != asset);
         }
+        if let Ok(mut m) = self.drawn.write() {
+            m.remove(&asset);
+        }
     }
 
     pub fn get(&self, asset: &Asset, scale: f64) -> Option<Arc<Decoded>> {
-        let key = (asset.id, if is_pdf(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
+        let key = (asset.id, if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
         if let Some(hit) = self.cache.read().ok().and_then(|m| m.get(&key).cloned()) {
             return hit;
         }
-        let decoded = if is_pdf(asset) { render_pdf(asset, key.1 as f64 / 4.0) } else { decode(&asset.data) }.map(Arc::new);
+        let decoded = if is_vector(asset) { self.pdf_of(asset).and_then(|data| render_pdf(data, asset.page, key.1 as f64 / 4.0)) } else { decode(&asset.data) }.map(Arc::new);
         if let Ok(mut m) = self.cache.write() {
             if key.1 != 0 {
                 let top = m.keys().filter(|k| k.0 == key.0).map(|k| k.1).max().unwrap_or(0);
@@ -111,10 +141,10 @@ pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     Some(Decoded { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() })
 }
 
-fn render_pdf(asset: &Asset, scale: f64) -> Option<Decoded> {
-    let pdf = hayro::hayro_syntax::Pdf::new(asset.data.clone()).ok()?;
+fn render_pdf(data: Arc<Vec<u8>>, page: u32, scale: f64) -> Option<Decoded> {
+    let pdf = hayro::hayro_syntax::Pdf::new(data).ok()?;
     let pages = pdf.pages();
-    let page = pages.get(asset.page as usize).or_else(|| pages.first())?;
+    let page = pages.get(page as usize).or_else(|| pages.first())?;
     let (w, h) = page.render_dimensions();
     let s = scale.clamp(0.25, 16.0).min(8000.0 / (w.max(h) as f64).max(1.0)) as f32;
     let settings = hayro::RenderSettings { x_scale: s, y_scale: s, ..Default::default() };

@@ -7,6 +7,24 @@ Last updated: 2026-12-23 · no core change in 0.99.1 (the version string only) �
 
 ---
 
+## after v0.99.1 · SVG drawings placed as vectors; content replaced in its frame (2026-12-26) {#svg-replace}
+
+- refers-to: formdesign-render/src/svg.rs (new) :: size, to_pdf, bundle, fonts; formdesign-render/src/images.rs :: is_svg, is_vector, Images::pdf_of; formdesign-render/src/pdf.rs; formdesign-engine/src/assets.rs :: make; formdesign-engine/src/cmd/replace.rs (new) :: over_old, swap_picture, into_frame, measure; formdesign-engine/src/cmd/imaging.rs :: content_replaced; formdesign-engine/src/cmd/prod.rs :: objects_scene, export_svg; formdesign-engine/src/cmd/file.rs :: export_idml; formdesign-engine/src/ops.rs :: visual_bounds; formdesign-engine/src/view.rs :: page_image
+- kind: feat
+- logged: after v0.99.1 · 2026-12-26
+
+The window offered .svg in Place, but `assets::make` could not read one. The asset now keeps the SVG bytes, so Edit in FormPath sends back what was placed, and the renderer turns it into a one-page PDF with krilla-svg once per asset. From there it takes the path placed PDFs already had: rasterised by hayro on screen, vector in PDF export. IDML gets that PDF, because the IDML writer has no SVG element. The natural size is the drawing's CSS size at 96 px to the inch, in points; `pixels` is rounded up and `ppi` corrected, so `natural_size()` is exact.
+
+An SVG is untrusted input. `resolve_string` answers None, because usvg's default opens any file an `href` names; only data URIs load. Sides over 14400 points are refused. Text uses the fonts the core bundles, the engine's font folders and the system's, in a database of its own, loaded the first time a drawing is drawn.
+
+krilla-svg 0.8.1 needs Rust 1.92, hence the workspace's `rust-version`. 0.7.0 would have pulled a second krilla.
+
+`frame.replaceContent` always adds a new asset, never writes over the old id: the render caches are keyed by asset id, so an Undo would otherwise show the new pixels. The new content is scaled over the old one's box when the shapes agree within one percent; otherwise it covers the box, centred, so no strip of the frame goes empty. Live adjustments are rebuilt on a raster picture and dropped for a vector one; layer choices belong to the old file and are dropped. A drawn object or a group becomes a graphic frame under its own id, so its place in the stack, its group, and a second round trip still work; its paint and effects are cleared because the drawing that comes back already has them.
+
+`file.exportSvg` and `page.png` take `ids` (only these objects, cropped to their bounds with strokes, clear ground) and `clear` (the page without white). Effects drawn as soft masks are still left out of SVG, as before.
+
+---
+
 ## v0.98.0 · file.print takes the sheet's paper, orientation, scale and position (2026-12-15)
 
 - refers-to: formdesign-engine/src/cmd/prod.rs :: file_print, job_options, PAPERS, POSITIONS, registration of `file.print`; ../backend/app/command_meta.json (`file.print`)

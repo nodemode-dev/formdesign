@@ -450,7 +450,7 @@ fn preflight(c: &mut Ctx, _: &Value) -> Result<Value> {
                 "modified" => issues.push(json!({"severity": "warning", "kind": "modifiedLink", "message": format!("Modified link: {}", a.name), "item": it.id, "page": doc.page_of(it.id)})),
                 _ => {}
             }
-            if !a.mime.starts_with("application/pdf")
+            if !formdesign_render::images::is_vector(a)
                 && let Some(ppi) = effective_ppi(doc, it.id)
                 && ppi < 150.0
                 && doc.settings.intent == formdesign_model::doc::Intent::Print
