@@ -67,6 +67,7 @@ FormDesign names no other application or its maker (see `CLAUDE.md`); formats ar
 | certifi | MPL-2.0 | engine: its `cacert.pem`, frozen unedited |
 | Other Python packages frozen into the engine | MIT: annotated-doc, annotated-types, anyio, et-xmlfile, h11, httptools, jaraco.classes, jaraco.context, jaraco.functools, jeepney, mdurl, more-itertools, pydantic, pydantic-core, pyyaml, typing-inspection, watchfiles; MIT-0: cffi; BSD-3-Clause: click, idna, pycparser, python-dotenv, secretstorage, starlette, websockets; Apache-2.0: opentelemetry-api; MIT OR Apache-2.0: uvloop; Apache-2.0 OR BSD-3-Clause: cryptography (its wheel bundles OpenSSL 3, Apache-2.0); PSF-2.0: typing-extensions and the CPython runtime | read from the installed metadata of `backend/requirements.txt`, 2026-10-23 |
 | @tauri-apps/api, tauri | Apache-2.0 or MIT | desktop shell |
+| tauri-plugin-single-instance | Apache-2.0 or MIT | desktop shell: a second start hands its files to the open window |
 | fastapi, uvicorn, python-multipart | MIT, BSD-3-Clause, Apache-2.0 | engine |
 | Pillow | MIT-CMU | engine, image intake |
 | pypdfium2 (with PDFium) | Apache-2.0 or BSD-3-Clause (PDFium: BSD-3-Clause and Apache-2.0) | engine, reading PDFs into content packs |

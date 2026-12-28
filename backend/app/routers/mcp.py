@@ -551,9 +551,10 @@ async def _run(name: str, a: dict) -> dict:
             picks += [r["id"] for r in R.rank(pack, limit=n + 1) if r["id"] not in picks]
         reps = []
         for tid in picks[:n]:
-            rep = await M.make(core, pack, tid, brand=b, fills=a.get("fills"), options={"title": a.get("title"), "placeholders": a.get("placeholders", True)}, source="mcp")
-            await documents.adopt(template={"id": tid, "name": (registry.get(tid) or {}).get("name")}, brand=b, brief=(pack.get("brief") or {}).get("text", ""),
-                                  pack_id=pack["id"], slots=rep.pop("slots", {}))
+            with core.hold_document():
+                rep = await M.make(core, pack, tid, brand=b, fills=a.get("fills"), options={"title": a.get("title"), "placeholders": a.get("placeholders", True)}, source="mcp")
+                await documents.adopt(template={"id": tid, "name": (registry.get(tid) or {}).get("name")}, brand=b, brief=(pack.get("brief") or {}).get("text", ""),
+                                      pack_id=pack["id"], slots=rep.pop("slots", {}))
             reps.append(rep)
         return _text(reps[0] if len(reps) == 1 else {"variations": reps, "active": "the last one; switch_document to change"})
     if name == "preview":

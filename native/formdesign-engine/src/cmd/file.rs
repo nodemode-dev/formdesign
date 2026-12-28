@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -5,13 +6,13 @@ use formdesign_interchange::idml::{b64, unb64};
 use formdesign_interchange::publish;
 use formdesign_interchange::text as timport;
 use formdesign_model::attrs::Attrs;
-use formdesign_model::doc::{Doc, DocSettings, Intent};
+use formdesign_model::doc::{Doc, DocSettings, Headings, Intent, LinkDest};
 use formdesign_model::geom::{Affine, Edges};
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{Graphic, ItemKind, TextFrame};
-use formdesign_model::story::{Para, Seg};
+use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::{BASIC_PARA, StyleKind, style_key};
-use formdesign_render::scene::{Brush, Op, PageScene, SceneOpts, page_scene};
+use formdesign_render::scene::{Brush, LinkTarget, Op, PageScene, SceneOpts, anchor_page, page_scene};
 use serde_json::{Value, json};
 
 use crate::cmd::object::fit_content;
@@ -97,7 +98,10 @@ pub fn new_doc(p: &Value, untitled: usize) -> Result<Doc> {
 }
 
 fn file_new(c: &mut Ctx, p: &Value) -> Result<Value> {
-    let n = c.session.docs.len() + 1;
+    let mut n = c.session.docs.len() + 1;
+    while c.session.docs.iter().any(|d| d.title() == format!("Untitled-{n}")) {
+        n += 1;
+    }
     let doc = new_doc(p, n)?;
     let i = c.session.open_doc(doc, None);
     c.session.sel_rev += 1;
@@ -159,7 +163,26 @@ fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
     {
         std::fs::create_dir_all(dir).map_err(|e| EngineError::new(format!("cannot create {}: {e}", dir.display())))?;
     }
-    std::fs::write(path, bytes).map_err(|e| EngineError::new(format!("cannot write {path}: {e}")))
+    write_whole(Path::new(path), bytes).map_err(|e| EngineError::new(format!("cannot write {path}: {e}")))
+}
+
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut name = std::ffi::OsString::from(".");
+    name.push(path.file_name().unwrap_or_default());
+    name.push(format!(".{}.part", std::process::id()));
+    let part = path.with_file_name(name);
+    let done = std::fs::File::create(&part)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes).and_then(|()| f.sync_all()))
+        .and_then(|()| match std::fs::metadata(&path) {
+            Ok(m) => std::fs::set_permissions(&part, m.permissions()),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&part, &path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done
 }
 
 fn mark_saved(c: &mut Ctx, path: Option<PathBuf>) -> Result<()> {
@@ -434,6 +457,16 @@ fn export_pdf(c: &mut Ctx, p: &Value) -> Result<Value> {
                     Op::PushOpacity(o) if *o < 1.0 && !what.contains(&"opacity") => what.push("opacity"),
                     Op::PushBlend(m) if m != "normal" && !what.contains(&"a blend mode") => what.push("a blend mode"),
                     Op::PushMask(_) if !what.contains(&"a soft mask (shadow, feather or glow)") => what.push("a soft mask (shadow, feather or glow)"),
+                    Op::Image { asset, .. } => {
+                        let Some(a) = doc.assets.get(asset) else { continue };
+                        if a.data.starts_with(b"%PDF") {
+                            if !what.contains(&"a placed PDF") {
+                                what.push("a placed PDF");
+                            }
+                        } else if !what.contains(&"a picture with transparency") && formdesign_render::images::decode(&a.data).is_some_and(|d| d.rgba.iter().skip(3).step_by(4).any(|v| *v < 255)) {
+                            what.push("a picture with transparency");
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -442,7 +475,7 @@ fn export_pdf(c: &mut Ctx, p: &Value) -> Result<Value> {
             }
         }
         if !bad.is_empty() {
-            return Err(EngineError::new(format!("PDF/X-{} allows no transparency, and {}. Remove it (Object > Effects > Clear Effects, set opacity to 100 percent and blending to Normal) or export PDF/X-4", if level == "x1a" { "1a:2001" } else { "3:2002" }, bad.join("; "))));
+            return Err(EngineError::new(format!("PDF/X-{} allows no transparency, and {}. Remove it (Object > Effects > Clear Effects, set opacity to 100 percent and blending to Normal, and place pictures without transparency) or export PDF/X-4", if level == "x1a" { "1a:2001" } else { "3:2002" }, bad.join("; "))));
         }
     }
     if args::opt_bool(p, "spreads") == Some(true) {
@@ -521,20 +554,72 @@ fn interactive_info(c: &mut Ctx, p: &Value) -> Result<Value> {
 
 fn export_idml(c: &mut Ctx, p: &Value) -> Result<Value> {
     let doc = crate::artwork::placed_copy(c.doc()?, &c.session.renderer, crate::artwork::Form::Pdf)?;
-    let bytes = formdesign_interchange::idml::write::write(&doc).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
-    deliver(p, bytes, json!({}))
+    let (bytes, lost) = formdesign_interchange::idml::write::write_counted(&doc).map_err(|e| EngineError::new(format!("IDML export: {e}")))?;
+    let mut warnings: Vec<String> = (lost > 0).then(|| format!("links that overlap another link, or lead nowhere, are not written ({lost})")).into_iter().collect();
+    let refs: usize = c.doc()?.stories.values().map(|s| cross_references(&s.paras)).sum();
+    if refs > 0 {
+        warnings.push(format!("cross-references are written as plain text and no longer update ({refs})"));
+    }
+    deliver(p, bytes, json!({"warnings": warnings}))
 }
 
-fn pub_opts(c: &Ctx, p: &Value) -> Result<publish::Opts> {
+fn cross_references(paras: &[Para]) -> usize {
+    paras
+        .iter()
+        .flat_map(|p| &p.segs)
+        .map(|seg| match seg {
+            Seg::Inline { inline: Inline::Xref { text, .. }, .. } => usize::from(!text.is_empty()),
+            Seg::Inline { inline: Inline::Footnote { paras }, .. } => cross_references(paras),
+            Seg::Inline { inline: Inline::Table { table }, .. } => table.cells.iter().map(|c| cross_references(&c.paras)).sum(),
+            _ => 0,
+        })
+        .sum()
+}
+
+fn link_warnings(doc: &Doc) -> Vec<String> {
+    let n = publish::uncarried_links(doc);
+    (n > 0).then(|| format!("links on objects left out of the text, or with an address or anchor it cannot follow, are not written ({n})")).into_iter().collect()
+}
+
+/// The first and last page each paragraph is set on, so that a link to a page lands on the right words.
+fn para_pages(c: &mut Ctx) -> Result<BTreeMap<(StoryId, usize), (usize, usize)>> {
+    let lay = c.layout()?;
+    let doc = c.doc()?;
+    let mut out: BTreeMap<(StoryId, usize), (usize, usize)> = BTreeMap::new();
+    for (sid, sl) in &lay.stories {
+        for line in &sl.flow.lines {
+            let Some(page) = sl.frames.get(line.frame).and_then(|f| doc.page_of(*f)) else { continue };
+            let e = out.entry((*sid, line.para)).or_insert((page, page));
+            *e = (e.0.min(page), e.1.max(page));
+        }
+    }
+    Ok(out)
+}
+
+/// Headings by page for the writers that have no layout of their own.
+fn headings(c: &mut Ctx) -> Result<Headings> {
+    if !c.doc()?.variables.iter().any(|v| v.kind == "runningHeader") {
+        return Ok(Headings::default());
+    }
+    Ok(c.layout()?.heads.clone())
+}
+
+fn pub_opts(c: &mut Ctx, p: &Value) -> Result<publish::Opts> {
+    let heads = headings(c)?;
+    let para_pages = para_pages(c)?;
     let st = c.state()?;
     Ok(publish::Opts {
+        heads,
+        para_pages,
         title: args::opt_str(p, "title").map(str::to_string).unwrap_or_else(|| st.title()),
         author: args::opt_str(p, "author").unwrap_or("").to_string(),
         language: args::opt_str(p, "language").unwrap_or("en").to_string(),
     })
 }
 
-fn page_png(c: &mut Ctx, page: usize, scale: f64) -> Result<(Vec<u8>, String)> {
+type PageLinks = Vec<([f64; 4], LinkDest)>;
+
+fn page_png(c: &mut Ctx, page: usize, scale: f64) -> Result<(Vec<u8>, String, PageLinks)> {
     let lay = c.layout()?;
     let renderer = c.session.renderer.clone();
     let doc = c.doc()?;
@@ -542,7 +627,21 @@ fn page_png(c: &mut Ctx, page: usize, scale: f64) -> Result<(Vec<u8>, String)> {
     let r = formdesign_render::rasterize(&scene, doc, &renderer.outlines, &renderer.images, &formdesign_render::RasterOpts { scale, ..Default::default() });
     let png = formdesign_render::encode_png(&r).ok_or_else(|| EngineError::new("could not encode a page image"))?;
     let text = page_text(doc, &lay, page);
-    Ok((png, text))
+    let links = scene
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Link { rect, target } => {
+                let to = match target {
+                    LinkTarget::Url(u) => LinkDest::Url(u.clone()),
+                    LinkTarget::Page(p) => LinkDest::Page(*p),
+                };
+                Some(([rect.x0, rect.y0, rect.x1, rect.y1], to))
+            }
+            _ => None,
+        })
+        .collect();
+    Ok((png, text, links))
 }
 
 fn page_text(doc: &Doc, lay: &formdesign_text::layout::DocLayout, page: usize) -> String {
@@ -570,29 +669,43 @@ fn export_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let cover = if args::opt_bool(p, "cover").unwrap_or(false) { Some(page_png(c, 0, 1.5)?.0) } else { None };
     let doc = crate::artwork::placed_copy(c.doc()?, &c.session.renderer, crate::artwork::Form::Svg)?;
     let bytes = publish::epub(&doc, &o, cover, None).map_err(EngineError::new)?;
-    deliver(p, bytes, json!({"warnings": []}))
+    let warnings = link_warnings(c.doc()?);
+    deliver(p, bytes, json!({"warnings": warnings}))
 }
 
 fn export_fixed_epub(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let n = c.doc()?.page_count();
     let mut pages = Vec::new();
+    let mut unfollowed = 0;
     for i in 0..n {
-        let (png, text) = page_png(c, i, 2.0)?;
+        let (png, text, links) = page_png(c, i, 2.0)?;
+        unfollowed += links.iter().filter(|l| matches!(&l.1, LinkDest::Url(u) if !publish::follows(u))).count();
         let pg = c.doc()?.page(i).ok_or_else(|| EngineError::new("no page"))?;
-        pages.push(publish::FixedPage { png, width: pg.width, height: pg.height, text });
+        pages.push(publish::FixedPage { png, width: pg.width, height: pg.height, text, links });
     }
     let bytes = publish::epub(c.doc()?, &o, None, Some(pages)).map_err(EngineError::new)?;
-    deliver(p, bytes, json!({"pages": n, "warnings": ["fixed-layout pages are drawn as images with the page text kept for search and reading aids"]}))
+    let mut warnings = vec!["fixed-layout pages are drawn as images with the page text kept for search and reading aids".to_string()];
+    if unfollowed > 0 {
+        warnings.push(format!("links to an address that a book reader cannot follow are not written ({unfollowed})"));
+    }
+    let lay = c.layout()?;
+    let doc = c.doc()?;
+    let unplaced = doc.hyperlinks.iter().filter(|h| matches!(&h.dest, LinkDest::Anchor(a) if anchor_page(doc, &lay, a).is_none())).count();
+    if unplaced > 0 {
+        warnings.push(format!("links to an anchor that is in overset text or no longer there are not written ({unplaced})"));
+    }
+    deliver(p, bytes, json!({"pages": n, "warnings": warnings}))
 }
 
 fn export_html(c: &mut Ctx, p: &Value) -> Result<Value> {
     let o = pub_opts(c, p)?;
     let html = publish::html(crate::artwork::placed_copy(c.doc()?, &c.session.renderer, crate::artwork::Form::Svg)?.as_ref(), &o);
+    let warnings = link_warnings(c.doc()?);
     if args::opt_str(p, "path").is_some() {
-        return deliver(p, html.into_bytes(), json!({}));
+        return deliver(p, html.into_bytes(), json!({"warnings": warnings}));
     }
-    Ok(json!({"text": html, "mime": "text/html"}))
+    Ok(json!({"text": html, "mime": "text/html", "warnings": warnings}))
 }
 
 fn rtf_escape(s: &str) -> String {
@@ -641,7 +754,7 @@ fn export_text(c: &mut Ctx, p: &Value) -> Result<Value> {
         "rtf" => {
             let mut o = String::from("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\n");
             for para in &st.paras {
-                o.push_str(&rtf_escape(&para.plain()));
+                o.push_str(&rtf_escape(&para.full()).replace('\n', "\\par\n"));
                 o.push_str("\\par\n");
             }
             o.push('}');
@@ -652,18 +765,23 @@ fn export_text(c: &mut Ctx, p: &Value) -> Result<Value> {
             for para in &st.paras {
                 o.push_str(&format!("<ParaStyle:{}>", tagged_escape(&para.style)));
                 for s in &para.segs {
-                    if let Seg::Text { text, style, .. } = s {
-                        match style {
+                    match s {
+                        Seg::Text { text, style, .. } => match style {
                             Some(cs) => o.push_str(&format!("<CharStyle:{}>{}<CharStyle:>", tagged_escape(cs), tagged_escape(text))),
                             None => o.push_str(&tagged_escape(text)),
+                        },
+                        Seg::Inline { inline: Inline::Table { .. } | Inline::Footnote { .. }, .. } => {
+                            let one = Para { style: para.style.clone(), over: Default::default(), segs: vec![s.clone()] };
+                            o.push_str(&tagged_escape(&one.full()).replace('\n', &format!("\r\n<ParaStyle:{}>", tagged_escape(&para.style))));
                         }
+                        _ => {}
                     }
                 }
                 o.push_str("\r\n");
             }
             o
         }
-        _ => st.plain(),
+        _ => st.paras.iter().map(Para::full).collect::<Vec<_>>().join("\n"),
     };
     if args::opt_str(p, "path").is_some() {
         return deliver(p, text.into_bytes(), json!({}));
@@ -926,8 +1044,8 @@ fn recovery_save(c: &mut Ctx, p: &Value) -> Result<Value> {
         let base = dir.join(format!("{}.{NATIVE_EXT}", st.uid));
         let meta = dir.join(format!("{}.json", st.uid));
         if st.is_dirty() {
-            std::fs::write(&base, native_bytes(&st.doc)?).map_err(|e| EngineError::new(format!("cannot write {}: {e}", base.display())))?;
-            let _ = std::fs::write(&meta, json!({"title": st.title(), "path": st.path.as_ref().map(|p| p.display().to_string())}).to_string());
+            write_whole(&base, &native_bytes(&st.doc)?).map_err(|e| EngineError::new(format!("cannot write {}: {e}", base.display())))?;
+            let _ = write_whole(&meta, json!({"title": st.title(), "path": st.path.as_ref().map(|p| p.display().to_string())}).to_string().as_bytes());
             saved += 1;
         } else {
             let _ = std::fs::remove_file(&base);
@@ -973,6 +1091,7 @@ fn recovery_list(_c: &mut Ctx, p: &Value) -> Result<Value> {
 fn recovery_open(c: &mut Ctx, p: &Value) -> Result<Value> {
     let dir = PathBuf::from(args::str_(p, "dir", "the recovery folder")?);
     let mut opened = 0;
+    let mut documents = Vec::new();
     for (path, meta) in recovery_entries(&dir) {
         let Ok(bytes) = std::fs::read(&path) else { continue };
         let Ok(mut doc) = formdesign_model::format::load(&bytes) else { continue };
@@ -991,12 +1110,13 @@ fn recovery_open(c: &mut Ctx, p: &Value) -> Result<Value> {
         let i = c.session.open_doc(doc, orig);
         let st = &mut c.session.docs[i];
         st.saved = Arc::new((*st.doc).clone());
+        documents.push(json!({"uid": st.uid, "from": path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u64>().ok()), "path": st.path.as_ref().map(|p| p.display().to_string()), "title": st.title()}));
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("json"));
         opened += 1;
     }
     c.session.sel_rev += 1;
-    Ok(json!({"opened": opened}))
+    Ok(json!({"opened": opened, "documents": documents}))
 }
 
 pub fn register(r: &mut Registry) {

@@ -1,8 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
-use formdesign_model::doc::{Doc, Home};
-use formdesign_model::geom::{Rect, Vec2};
-use formdesign_model::ids::{ItemId, StoryId};
+use formdesign_model::doc::{DataRows, Doc, Home};
+use formdesign_model::geom::{Affine, Rect, Vec2};
+use formdesign_model::ids::{AssetId, ItemId, StoryId};
 use formdesign_model::item::{Item, ItemKind, TextFrame};
 use formdesign_model::story::{Inline, Para, Seg};
 use formdesign_model::style::{BASIC_PARA, NamedStyle};
@@ -505,7 +506,14 @@ fn xref_list(c: &mut Ctx, _: &Value) -> Result<Value> {
 fn parse_csv(text: &str, delim: Option<char>) -> Vec<Vec<String>> {
     let text = text.trim_start_matches('\u{FEFF}');
     let first = text.lines().next().unwrap_or("");
-    let d = delim.unwrap_or(if first.matches('\t').count() > first.matches(',').count() { '\t' } else { ',' });
+    let count = |c: char| {
+        let mut quoted = false;
+        first.chars().filter(|x| {
+            quoted ^= *x == '"';
+            !quoted && *x == c
+        }).count()
+    };
+    let d = delim.unwrap_or_else(|| [';', '\t'].into_iter().fold(',', |best, c| if count(c) > count(best) { c } else { best }));
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();
@@ -556,18 +564,34 @@ fn data_load(c: &mut Ctx, p: &Value) -> Result<Value> {
         return Err(EngineError::new("the data source has no header row"));
     }
     let fields: Vec<String> = rows.remove(0).into_iter().map(|f| f.trim().to_string()).collect();
-    rows.truncate(10_000);
+    let total = rows.len();
+    let mut bytes = 0;
+    let fit = rows.iter().take_while(|r| {
+        bytes += r.iter().map(String::len).sum::<usize>();
+        bytes <= MAX_SOURCE_BYTES
+    }).count();
+    rows.truncate(fit.min(MAX_SOURCE_ROWS));
     let n = rows.len();
     let source = args::opt_str(p, "path").unwrap_or("").to_string();
-    c.doc_mut()?.prefs.insert("dataMerge".into(), json!({"fields": fields, "records": rows, "source": source}));
+    let doc = c.doc_mut()?;
+    doc.prefs.insert("dataMerge".into(), json!({"fields": fields, "source": source, "total": total}));
+    doc.data_rows = DataRows(Arc::new(rows));
     c.label("Select Data Source");
-    Ok(json!({"fields": fields, "records": n}))
+    let mut out = json!({"fields": fields, "records": n, "total": total, "truncated": total > n});
+    if total > n {
+        out["message"] = json!(format!("Loaded the first {n} of {total} records"));
+    }
+    Ok(out)
 }
 
-fn data_get(c: &Ctx) -> Result<(Vec<String>, Vec<Vec<String>>)> {
-    let v = c.doc()?.prefs.get("dataMerge").ok_or_else(|| EngineError::new("no data source: load one with data.load"))?;
+fn data_get(c: &Ctx) -> Result<(Vec<String>, Arc<Vec<Vec<String>>>)> {
+    let doc = c.doc()?;
+    let v = doc.prefs.get("dataMerge").ok_or_else(|| EngineError::new("no data source: load one with data.load"))?;
     let fields: Vec<String> = v.get("fields").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    let records: Vec<Vec<String>> = v.get("records").and_then(Value::as_array).map(|a| a.iter().map(|r| r.as_array().map(|c| c.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default()).collect()).unwrap_or_default();
+    let records = match v.get("records").and_then(Value::as_array) {
+        Some(a) => Arc::new(a.iter().map(|r| r.as_array().map(|c| c.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default()).collect()),
+        None => doc.data_rows.0.clone(),
+    };
     Ok((fields, records))
 }
 
@@ -588,19 +612,13 @@ fn data_insert_field(c: &mut Ctx, p: &Value) -> Result<Value> {
     Ok(json!({"inserted": n}))
 }
 
-fn fill_record(doc: &mut Doc, ids: &[ItemId], fields: &[String], rec: &[String]) {
-    let value = |name: &str| fields.iter().position(|f| f == name).map(|i| rec.get(i).cloned().unwrap_or_default());
-    for id in doc.walk(ids) {
-        let Some(it) = doc.item(id).cloned() else { continue };
-        if let Some(sid) = it.story()
-            && let Some(st) = doc.story_mut(sid)
-        {
-            for para in st.paras.iter_mut() {
-                for seg in para.segs.iter_mut() {
-                    let Seg::Text { text, .. } = seg else { continue };
-                    if !text.contains("<<") {
-                        continue;
-                    }
+fn fill_paras(paras: &mut [Para], value: &dyn Fn(&str) -> Option<String>) {
+    for para in paras {
+        for seg in para.segs.iter_mut() {
+            match seg {
+                Seg::Inline { inline: Inline::Table { table }, .. } => table.cells.iter_mut().for_each(|c| fill_paras(&mut c.paras, value)),
+                Seg::Inline { inline: Inline::Footnote { paras }, .. } => fill_paras(paras, value),
+                Seg::Text { text, .. } if text.contains("<<") => {
                     let mut out = String::new();
                     let mut rest = text.as_str();
                     while let Some(a) = rest.find("<<") {
@@ -624,19 +642,62 @@ fn fill_record(doc: &mut Doc, ids: &[ItemId], fields: &[String], rec: &[String])
                     out.push_str(rest);
                     *text = out;
                 }
+                _ => {}
             }
+        }
+    }
+}
+
+const MAX_SOURCE_ROWS: usize = 100_000;
+const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+const MERGE_BLOCK: usize = 500;
+const MAX_MERGED_OBJECTS: usize = 200_000;
+const MAX_MERGED_PICTURE_BYTES: usize = 512 * 1024 * 1024;
+
+/// The pictures a merge has placed, so records naming one file share one copy of it.
+#[derive(Default)]
+struct Pictures {
+    placed: HashMap<String, AssetId>,
+    bytes: usize,
+}
+
+fn fill_record(doc: &mut Doc, ids: &[ItemId], fields: &[String], rec: &[String], missing: &mut BTreeSet<String>, pictures: &mut Pictures) {
+    let value = |name: &str| fields.iter().position(|f| f == name).map(|i| rec.get(i).cloned().unwrap_or_default());
+    let source = doc.prefs.get("dataMerge").and_then(|v| v.get("source")).and_then(Value::as_str).unwrap_or("").to_string();
+    let folder = std::path::Path::new(&source).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    for id in doc.walk(ids) {
+        let Some(it) = doc.item(id).cloned() else { continue };
+        if let Some(sid) = it.story()
+            && let Some(st) = doc.story_mut(sid)
+        {
+            fill_paras(&mut st.paras, &value);
         }
         let key = [it.label.as_str(), it.name.as_str()].into_iter().find_map(|s| s.strip_prefix("<<").and_then(|s| s.strip_suffix(">>")).map(|s| s.trim_start_matches('@').to_string()));
         if let Some(k) = key
             && !matches!(it.kind, ItemKind::Text(_) | ItemKind::Group { .. } | ItemKind::States { .. })
             && let Some(path) = value(&k).filter(|v| !v.is_empty())
-            && let Ok(asset) = crate::assets::load(&path, 0)
         {
-            let aid = doc.add_asset(asset);
-            if let Some(m) = doc.item_mut(id) {
-                m.kind = ItemKind::Graphic(formdesign_model::item::Graphic { asset: Some(aid), content: formdesign_model::geom::Affine::IDENTITY, fitting: None });
+            let full = if std::path::Path::new(&path).is_relative() && !source.is_empty() && !path.starts_with('~') { folder.join(&path).to_string_lossy().into_owned() } else { path.clone() };
+            let loaded = match pictures.placed.get(&full) {
+                Some(aid) => Ok(*aid),
+                None => crate::assets::load(&full, 0).map(|asset| {
+                    pictures.bytes += asset.data.len();
+                    let aid = doc.add_asset(asset);
+                    pictures.placed.insert(full.clone(), aid);
+                    aid
+                }),
+            };
+            match loaded {
+                Ok(aid) => {
+                    if let Some(m) = doc.item_mut(id) {
+                        m.kind = ItemKind::Graphic(formdesign_model::item::Graphic { asset: Some(aid), content: formdesign_model::geom::Affine::IDENTITY, fitting: None });
+                    }
+                    let _ = crate::cmd::object::fit_content(doc, id, "fillProportionally", None);
+                }
+                Err(_) => {
+                    missing.insert(path);
+                }
             }
-            let _ = crate::cmd::object::fit_content(doc, id, "fillProportionally", None);
         }
     }
 }
@@ -650,8 +711,8 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
         Some(Value::Array(a)) if a.len() == 2 => (a[0].as_u64().unwrap_or(1).max(1) as usize, a[1].as_u64().unwrap_or(records.len() as u64) as usize),
         _ => (1, records.len()),
     };
-    let to = to.min(records.len()).min(from + 499);
-    if from > to {
+    let asked = to.min(records.len());
+    if from > asked {
         return Err(EngineError::new(format!("no records in {from}..{to} (the source has {})", records.len())));
     }
     let base: Doc = c.doc()?.clone();
@@ -659,39 +720,83 @@ fn data_merge(c: &mut Ctx, p: &Value) -> Result<Value> {
     let mut doc = base.clone();
     let n0 = base.page_count();
     let originals: Vec<ItemId> = base.spreads.iter().flat_map(|s| s.items.clone()).collect();
-    fill_record(&mut doc, &originals, &fields, &records[from - 1]);
-    for (k, rec) in records.iter().enumerate().take(to).skip(from) {
-        let block = k - from + 1;
-        let mut m = crate::transplant::Mapper::new(&base);
-        let mut copies: Vec<ItemId> = Vec::new();
-        for id in &originals {
-            let Some(Home::Spread(si)) = base.home(*id) else { continue };
-            if let Some(n) = m.item(&mut doc, *id, Home::Spread(si), Vec2::ZERO) {
-                copies.push(n);
+    let base_pages: Vec<formdesign_model::page::Page> = base.spreads.iter().flat_map(|s| s.pages.clone()).collect();
+    let spots: HashMap<ItemId, (usize, Affine)> = base
+        .spreads
+        .iter()
+        .enumerate()
+        .flat_map(|(si, s)| {
+            let first = base.first_page_of_spread(si);
+            let items = &base.items;
+            s.items.iter().filter_map(move |id| {
+                let it = items.get(id)?;
+                let pi = s.nearest_page(it.own_bounds().center().x);
+                Some((*id, (first + pi, Affine::translate((-s.page_x(pi), 0.0)) * it.xf)))
+            })
+        })
+        .collect();
+    let mut missing = BTreeSet::new();
+    let mut pictures = Pictures::default();
+    fill_record(&mut doc, &originals, &fields, &records[from - 1], &mut missing, &mut pictures);
+    let mut done = from;
+    while done < asked && doc.items.len() < MAX_MERGED_OBJECTS && pictures.bytes < MAX_MERGED_PICTURE_BYTES {
+        let mut placed: HashMap<ItemId, (usize, Affine)> = HashMap::new();
+        let mut records_here = 0;
+        while records_here < MERGE_BLOCK && done < asked && doc.items.len() < MAX_MERGED_OBJECTS && pictures.bytes < MAX_MERGED_PICTURE_BYTES {
+            let offset = (done - from + 1) * n0;
+            let mut m = crate::transplant::Mapper::new(&base);
+            let mut copies: Vec<ItemId> = Vec::new();
+            for id in &originals {
+                let Some(Home::Spread(si)) = base.home(*id) else { continue };
+                if let Some(n) = m.item(&mut doc, *id, Home::Spread(si), Vec2::ZERO) {
+                    copies.push(n);
+                    if let Some((page, xf)) = spots.get(id) {
+                        placed.insert(n, (page + offset, *xf));
+                    }
+                }
             }
+            crate::ops::rethread(&mut doc, &m.frames);
+            fill_record(&mut doc, &copies, &fields, &records[done], &mut missing, &mut pictures);
+            done += 1;
+            records_here += 1;
         }
-        fill_record(&mut doc, &copies, &fields, rec);
-        let base_pages: Vec<formdesign_model::page::Page> = base.spreads.iter().flat_map(|s| s.pages.clone()).collect();
         doc.repaginate(|pages, carried, d| {
-            for pg in &base_pages {
-                let id = d.blank_page().id;
-                let mut x = pg.clone();
-                x.id = id;
-                pages.push(x);
+            for _ in 0..records_here {
+                for pg in &base_pages {
+                    let id = d.blank_page().id;
+                    let mut x = pg.clone();
+                    x.id = id;
+                    pages.push(x);
+                }
             }
             for c2 in carried.iter_mut() {
-                if copies.contains(&c2.0) {
-                    c2.1 += block * n0;
+                if let Some((page, xf)) = placed.get(&c2.0) {
+                    c2.1 = *page;
+                    c2.2 = *xf;
                 }
             }
         });
     }
     doc.prefs.remove("dataMerge");
+    doc.data_rows = DataRows::default();
     let pages = doc.page_count();
     doc.title = title;
     let i = c.session.open_doc(doc, None);
     c.session.sel_rev += 1;
-    Ok(json!({"document": i, "records": to - from + 1, "pages": pages}))
+    let merged = done - from + 1;
+    let requested = asked - from + 1;
+    let mut notes = Vec::new();
+    if done < asked {
+        notes.push(format!("Merged {merged} of {requested} records, as many as one document holds; merge the rest from record {}", done + 1));
+    }
+    if !missing.is_empty() {
+        notes.push(format!("Pictures not found: {}", missing.iter().cloned().collect::<Vec<_>>().join(", ")));
+    }
+    let mut out = json!({"document": i, "records": merged, "requested": requested, "truncated": done < asked, "missing": missing, "pages": pages});
+    if !notes.is_empty() {
+        out["message"] = json!(notes.join(". "));
+    }
+    Ok(out)
 }
 
 pub fn register(r: &mut Registry) {

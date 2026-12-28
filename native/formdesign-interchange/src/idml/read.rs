@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use formdesign_model::attrs::Attrs;
 use formdesign_model::color::{Color, Gradient, Paint, Stop, Swatch, SwatchValue};
-use formdesign_model::doc::{Doc, DocSettings, Home, Intent};
+use formdesign_model::doc::{Doc, DocSettings, Home, Hyperlink, Intent, LinkDest, LinkSource};
 use formdesign_model::geom::{Affine, BezPath, Edges, Point, Rect};
 use formdesign_model::ids::{AssetId, ItemId, LayerId, ParentId, StoryId};
 use formdesign_model::item::{Asset, AutoSize, Corner, FirstBaseline, Graphic, Item, ItemKind, PathText, Shape, Stroke, StrokeAlign, TextFrame, TextWrap, VJust, WrapMode};
 use formdesign_model::page::{Layer, Page, Parent, Section, Spread};
-use formdesign_model::story::{Inline, Marker, Para, Seg, Table, TableCell};
+use formdesign_model::story::{BreakKind, Inline, Marker, Para, Seg, Table, TableCell};
 use formdesign_model::style::{BASIC_PARA, NamedStyle, StyleKind};
 use serde_json::{Value, json};
 
@@ -28,6 +28,57 @@ struct Ctx {
     frames: Vec<(String, ItemId, String, String, String)>,
     pending_anchors: Vec<(ItemId, StoryId)>,
     item_ids: HashMap<String, ItemId>,
+    topics: HashMap<String, (String, String, String)>,
+    sources: HashMap<String, (StoryId, usize, usize)>,
+    dests: HashMap<String, String>,
+    nested: usize,
+    story_hangs: bool,
+}
+
+fn labelled(el: &El, key: &str) -> Option<String> {
+    el.prop("Label")?.all("KeyValuePair").iter().find(|p| p.attr("Key") == Some(key)).and_then(|p| p.attr("Value")).map(str::to_string)
+}
+
+fn topics(c: &mut Ctx, el: &El, parent: Option<&str>, refs: &HashMap<String, String>) {
+    for t in el.all("Topic") {
+        let name = t.attr("Name").unwrap_or("").to_string();
+        let see = t.all("CrossReference").iter().find(|x| x.attr("CrossReferenceType") == Some("See")).and_then(|x| x.attr("ReferencedTopic")).and_then(|r| refs.get(r)).cloned().unwrap_or_default();
+        let (topic, sub) = match parent {
+            Some(p) => (p.to_string(), name.clone()),
+            None => (name.clone(), String::new()),
+        };
+        c.topics.insert(t.attr("Self").unwrap_or("").to_string(), (topic, sub, see));
+        topics(c, t, parent.or(Some(&name)), refs);
+    }
+}
+
+fn wrap_of(w: &El) -> Option<TextWrap> {
+    let mode = match w.attr("TextWrapMode") {
+        Some("BoundingBoxTextWrap") => WrapMode::BoundingBox,
+        Some("Contour") => WrapMode::Contour,
+        Some("JumpObjectTextWrap") => WrapMode::JumpObject,
+        Some("NextColumnTextWrap") => WrapMode::NextColumn,
+        _ => return None,
+    };
+    let o = w.prop("TextWrapOffset");
+    let g = |k: &str| o.and_then(|o| o.num(k)).unwrap_or(0.0);
+    let side = match w.attr("TextWrapSide") {
+        Some("LeftSide") => "left",
+        Some("RightSide") => "right",
+        Some("LargestArea") => "largest",
+        _ => "both",
+    };
+    Some(TextWrap { mode, offsets: Edges { top: g("Top"), bottom: g("Bottom"), inside: g("Left"), outside: g("Right") }, invert: w.flag("Inverse") == Some(true), side: side.into() })
+}
+
+fn corner_kind(option: Option<&str>) -> &'static str {
+    match option {
+        Some("BevelCorner") => "bevel",
+        Some("InsetCorner") => "inset",
+        Some("InverseRoundedCorner") => "inverse",
+        Some("FancyCorner") => "fancy",
+        _ => "rounded",
+    }
 }
 
 fn matrix(s: Option<&str>) -> Affine {
@@ -278,6 +329,37 @@ impl Ctx {
                 }));
             }
         }
+        for (key, prefix, normal) in [("wordSpace", "WordSpacing", [80.0, 100.0, 133.0]), ("letterSpace", "LetterSpacing", [0.0, 0.0, 0.0]), ("glyphScale", "GlyphScaling", [100.0, 100.0, 100.0])] {
+            let v = ["Minimum", "Desired", "Maximum"].map(|p| el.num(&format!("{p}{prefix}")));
+            if v.iter().any(Option::is_some) {
+                a.insert(key.into(), json!([0, 1, 2].map(|i| v[i].unwrap_or(normal[i]) / 100.0)));
+            }
+        }
+        if let Some(kind) = el.attr("SpanColumnType") {
+            let count = el.prop("SpanSplitColumnCount").map(|x| x.text()).or_else(|| el.attr("SpanSplitColumnCount").map(str::to_string)).unwrap_or_default();
+            let count = if count.trim() == "All" { -1 } else { count.trim().parse::<i64>().unwrap_or(0) };
+            match kind {
+                "SpanColumns" => {
+                    a.insert("spanColumns".into(), json!(if count == 0 { -1 } else { count }));
+                }
+                "SplitColumns" => {
+                    a.insert("splitColumns".into(), json!(count.max(2)));
+                }
+                _ => {
+                    a.insert("spanColumns".into(), json!(0));
+                    a.insert("splitColumns".into(), json!(0));
+                }
+            }
+        }
+        if let Some(v) = el.flag("IgnoreEdgeAlignment") {
+            a.insert("opticalMargin".into(), json!(!v));
+        }
+        if let Some(v) = el.attr("NumberingExpression") {
+            a.insert("numberFormat".into(), json!(v));
+        }
+        if let Some(c) = el.prop("BulletChar").and_then(|b| b.num("BulletCharacterValue")).and_then(|v| char::from_u32(v as u32)) {
+            a.insert("bullet".into(), json!(c.to_string()));
+        }
         if let Some(tl) = el.prop("TabList") {
             let tabs: Vec<Value> = tl
                 .all("ListItem")
@@ -456,32 +538,10 @@ fn build_item(c: &mut Ctx, doc: &mut Doc, el: &El, xf: Affine, home: Home) -> Op
     if let Some(r) = el.num("TopLeftCornerRadius").filter(|r| *r > 0.0)
         && el.attr("TopLeftCornerOption").is_some_and(|o| o != "None")
     {
-        it.corner = Corner {
-            radius: r,
-            kind: match el.attr("TopLeftCornerOption") {
-                Some("BevelCorner") => "bevel",
-                Some("InsetCorner") => "inset",
-                Some("InverseRoundedCorner") => "inverse",
-                Some("FancyCorner") => "fancy",
-                _ => "rounded",
-            }
-            .into(),
-            each: Vec::new(),
-        };
+        it.corner = Corner { radius: r, kind: corner_kind(el.attr("TopLeftCornerOption")).into(), each: Vec::new() };
     }
     if let Some(w) = el.child("TextWrapPreference") {
-        let mode = match w.attr("TextWrapMode") {
-            Some("BoundingBoxTextWrap") => Some(WrapMode::BoundingBox),
-            Some("Contour") => Some(WrapMode::Contour),
-            Some("JumpObjectTextWrap") => Some(WrapMode::JumpObject),
-            Some("NextColumnTextWrap") => Some(WrapMode::NextColumn),
-            _ => None,
-        };
-        if let Some(m) = mode {
-            let o = w.prop("TextWrapOffset");
-            let g = |k: &str| o.and_then(|o| o.num(k)).unwrap_or(0.0);
-            it.wrap = Some(TextWrap { mode: m, offsets: Edges { top: g("Top"), bottom: g("Bottom"), inside: g("Left"), outside: g("Right") }, invert: w.flag("Inverse") == Some(true), side: "both".into() });
-        }
+        it.wrap = wrap_of(w);
     }
     if let ItemKind::Text(tf) = &mut it.kind
         && let Some(p) = el.child("TextFramePreference")
@@ -528,6 +588,9 @@ fn build_item(c: &mut Ctx, doc: &mut Doc, el: &El, xf: Affine, home: Home) -> Op
             Some("HeightAndWidth" | "HeightAndWidthProportionally") => AutoSize::Both,
             _ => AutoSize::Off,
         };
+        if let Some(v) = p.num("MinimumFirstBaselineOffset") {
+            tf.first_baseline_min = v;
+        }
         tf.ignore_wrap = p.flag("IgnoreWrap") == Some(true);
         tf.span_notes = p.flag("FootnotesSpanAcrossColumns") == Some(true);
     }
@@ -639,6 +702,16 @@ fn paragraph_range(c: &mut Ctx, doc: &mut Doc, sid: StoryId, psr: &El, paras: &m
     let style = psr.attr("AppliedParagraphStyle").map(|s| c.pstyles.get(s).cloned().unwrap_or_else(|| style_name(s))).unwrap_or_else(|| BASIC_PARA.into());
     let mut pover = Attrs::new();
     c.para_attrs(psr, &mut pover);
+    let hung = doc.styles.para_props(&style, &Attrs::new()).optical_margin;
+    match pover.get("opticalMargin").and_then(Value::as_bool) {
+        Some(false) if c.story_hangs && !hung && !psr.kids.iter().any(|k| matches!(k, Node::Pi(pi) if pi.starts_with("formdesign-own-margin"))) => {
+            pover.remove("opticalMargin");
+        }
+        None if c.story_hangs && !hung => {
+            pover.insert("opticalMargin".into(), json!(true));
+        }
+        _ => {}
+    }
     {
         let p = cur(paras, &style, &pover);
         if p.segs.is_empty() {
@@ -646,86 +719,156 @@ fn paragraph_range(c: &mut Ctx, doc: &mut Doc, sid: StoryId, psr: &El, paras: &m
             p.over = pover.clone();
         }
     }
+    let bare = El::default();
+    let run = Run { sid, style: &style, pover: &pover, csr: &bare, cstyle: None, over: Attrs::new() };
     for csr in psr.els() {
         if csr.name == "XMLElement" {
             paragraph_range(c, doc, sid, csr, paras);
             continue;
         }
-        if csr.name != "CharacterStyleRange" {
-            continue;
+        run_node(c, doc, &run, csr, paras);
+    }
+}
+
+struct Run<'a> {
+    sid: StoryId,
+    style: &'a str,
+    pover: &'a Attrs,
+    csr: &'a El,
+    cstyle: Option<String>,
+    over: Attrs,
+}
+
+fn story_pos(paras: &[Para]) -> usize {
+    paras.iter().map(|p| p.len() + 1).sum::<usize>().saturating_sub(1)
+}
+
+fn run_kids(c: &mut Ctx, doc: &mut Doc, r: &Run, holder: &El, paras: &mut Vec<Para>) {
+    for k in &holder.kids {
+        match k {
+            Node::El(e) => run_node(c, doc, r, e, paras),
+            Node::Pi(pi) if pi.starts_with("formdesign-continue") && paras.len() > 1 && paras.last().is_some_and(|p| p.segs.is_empty()) => {
+                paras.pop();
+            }
+            _ => {}
         }
-        let cstyle = csr.attr("AppliedCharacterStyle").map(|s| c.cstyles.get(s).cloned().unwrap_or_else(|| style_name(s))).filter(|s| s != "None");
-        let mut over = Attrs::new();
-        c.char_attrs(csr, &mut over);
-        for k in &csr.kids {
-            let Node::El(e) = k else { continue };
-            let push_inline = |paras: &mut Vec<Para>, inline: Inline| {
-                cur(paras, &style, &pover).segs.push(Seg::Inline { inline, style: cstyle.clone(), over: over.clone() });
-            };
-            match e.name.as_str() {
-                "Content" => {
-                    for n in &e.kids {
-                        match n {
-                            Node::Text(t) => cur(paras, &style, &pover).segs.push(Seg::Text { text: t.replace('\r', "").replace('\n', "\u{2028}"), style: cstyle.clone(), over: over.clone() }),
-                            Node::Pi(pi) => {
-                                let code: String = pi.chars().filter(|ch| ch.is_ascii_digit()).collect();
-                                let inline = match code.as_str() {
-                                    "18" => Some(Inline::Marker { marker: Marker::PageNumber }),
-                                    "19" => Some(Inline::Marker { marker: Marker::SectionName }),
-                                    "7" => Some(Inline::IndentHere),
-                                    "8" => Some(Inline::RightTab),
-                                    _ => None,
-                                };
-                                if let Some(i) = inline {
-                                    push_inline(paras, i);
-                                }
-                            }
-                            Node::El(_) => {}
-                        }
-                    }
-                }
-                "Br" => {
-                    let p = cur(paras, &style, &pover);
-                    if p.segs.is_empty() {
-                        p.segs.push(Seg::text(""));
-                    }
-                    paras.push(Para { style: style.clone(), over: pover.clone(), segs: Vec::new() });
-                }
-                "TextVariableInstance" => {
-                    let name = e.attr("AssociatedTextVariable").map(|v| unesc(v.trim_start_matches("dTextVariable"))).or_else(|| e.attr("Name").map(str::to_string)).unwrap_or_default();
-                    push_inline(paras, Inline::Variable { name });
-                }
-                "Note" => {
-                    let text = e.text();
-                    let id = doc.alloc();
-                    push_inline(paras, Inline::Note { id, author: e.attr("UserName").unwrap_or("").to_string(), text });
-                }
-                "Footnote" => {
-                    let mut fp = Vec::new();
-                    story_content(c, doc, sid, e, &mut fp);
-                    if fp.is_empty() {
-                        fp.push(Para::empty(BASIC_PARA));
-                    }
-                    for p in fp.iter_mut() {
-                        if p.segs.is_empty() {
-                            p.segs.push(Seg::text(""));
-                        }
-                    }
-                    push_inline(paras, Inline::Footnote { paras: fp });
-                }
-                "Table" => {
-                    let t = table_of(c, doc, sid, e);
-                    push_inline(paras, Inline::Table { table: Box::new(t) });
-                }
-                n if ITEM_TAGS.contains(&n) => {
-                    if let Some(id) = build_item(c, doc, e, matrix(e.attr("ItemTransform")), Home::Anchored(sid)) {
-                        c.pending_anchors.push((id, sid));
-                        push_inline(paras, Inline::Anchored { item: id, attrs: Attrs::new() });
-                    }
-                }
-                _ => {}
+    }
+}
+
+fn run_node(c: &mut Ctx, doc: &mut Doc, r: &Run, e: &El, paras: &mut Vec<Para>) {
+    let (sid, csr) = (r.sid, r.csr);
+    let push_inline = |paras: &mut Vec<Para>, inline: Inline| {
+        cur(paras, r.style, r.pover).segs.push(Seg::Inline { inline, style: r.cstyle.clone(), over: r.over.clone() });
+    };
+    match e.name.as_str() {
+        "CharacterStyleRange" => {
+            let cstyle = e.attr("AppliedCharacterStyle").map(|s| c.cstyles.get(s).cloned().unwrap_or_else(|| style_name(s))).filter(|s| s != "None");
+            let mut over = Attrs::new();
+            c.char_attrs(e, &mut over);
+            run_kids(c, doc, &Run { csr: e, cstyle, over, ..*r }, e, paras);
+        }
+        "HyperlinkTextSource" => {
+            let start = story_pos(paras);
+            run_kids(c, doc, r, e, paras);
+            if c.nested == 0 {
+                c.sources.insert(e.attr("Self").unwrap_or("").to_string(), (sid, start, story_pos(paras)));
             }
         }
+        "CrossReferenceSource" | "XMLElement" => run_kids(c, doc, r, e, paras),
+        "HyperlinkTextDestination" => {
+            let selfr = e.attr("Self").unwrap_or("");
+            let name = e.attr("Name").map(str::to_string).unwrap_or_else(|| unesc(selfr.trim_start_matches("HyperlinkTextDestination/")));
+            c.dests.insert(selfr.to_string(), name.clone());
+            push_inline(paras, Inline::Anchor { name });
+        }
+        "PageReference" => {
+            if let Some((topic, sub, see)) = e.attr("ReferencedTopic").and_then(|t| c.topics.get(t)).cloned() {
+                let see = labelled(e, "formdesign.see").unwrap_or(see);
+                push_inline(paras, Inline::Index { topic, sub, see });
+            }
+        }
+        "Content" => {
+            for n in &e.kids {
+                match n {
+                    Node::Text(t) => cur(paras, r.style, r.pover).segs.push(Seg::Text { text: t.replace('\r', "").replace('\n', "\u{2028}"), style: r.cstyle.clone(), over: r.over.clone() }),
+                    Node::Pi(pi) => {
+                        let code: String = pi.chars().filter(|ch| ch.is_ascii_digit()).collect();
+                        let inline = match code.as_str() {
+                            "18" => Some(Inline::Marker {
+                                marker: match csr.attr("PageNumberType") {
+                                    Some("NextPageNumber") => Marker::NextPageNumber,
+                                    Some("PreviousPageNumber") => Marker::PrevPageNumber,
+                                    _ => Marker::PageNumber,
+                                },
+                            }),
+                            "19" => Some(Inline::Marker { marker: Marker::SectionName }),
+                            "7" => Some(Inline::IndentHere),
+                            "8" => Some(Inline::RightTab),
+                            _ => None,
+                        };
+                        if let Some(i) = inline {
+                            push_inline(paras, i);
+                        }
+                    }
+                    Node::El(_) => {}
+                }
+            }
+        }
+        "Br" => {
+            let brk = match csr.attr("ParagraphBreakType") {
+                Some("NextColumn") => Some(BreakKind::Column),
+                Some("NextFrame") => Some(BreakKind::Frame),
+                Some("NextPage") => Some(BreakKind::Page),
+                Some("NextOddPage") => Some(BreakKind::OddPage),
+                Some("NextEvenPage") => Some(BreakKind::EvenPage),
+                _ => None,
+            };
+            if let Some(brk) = brk {
+                push_inline(paras, Inline::Break { brk });
+            }
+            let p = cur(paras, r.style, r.pover);
+            if p.segs.is_empty() {
+                p.segs.push(Seg::text(""));
+            }
+            paras.push(Para { style: r.style.to_string(), over: r.pover.clone(), segs: Vec::new() });
+        }
+        "TextVariableInstance" => {
+            let name = e.attr("AssociatedTextVariable").map(|v| unesc(v.trim_start_matches("dTextVariable"))).or_else(|| e.attr("Name").map(str::to_string)).unwrap_or_default();
+            push_inline(paras, Inline::Variable { name });
+        }
+        "Note" => {
+            let text = e.text();
+            let id = doc.alloc();
+            push_inline(paras, Inline::Note { id, author: e.attr("UserName").unwrap_or("").to_string(), text });
+        }
+        "Footnote" => {
+            let mut fp = Vec::new();
+            c.nested += 1;
+            story_content(c, doc, sid, e, &mut fp);
+            c.nested -= 1;
+            if fp.is_empty() {
+                fp.push(Para::empty(BASIC_PARA));
+            }
+            for p in fp.iter_mut() {
+                if p.segs.is_empty() {
+                    p.segs.push(Seg::text(""));
+                }
+            }
+            push_inline(paras, Inline::Footnote { paras: fp });
+        }
+        "Table" => {
+            c.nested += 1;
+            let t = table_of(c, doc, sid, e);
+            c.nested -= 1;
+            push_inline(paras, Inline::Table { table: Box::new(t) });
+        }
+        n if ITEM_TAGS.contains(&n) => {
+            if let Some(id) = build_item(c, doc, e, matrix(e.attr("ItemTransform")), Home::Anchored(sid)) {
+                c.pending_anchors.push((id, sid));
+                push_inline(paras, Inline::Anchored { item: id, attrs: Attrs::new() });
+            }
+        }
+        _ => {}
     }
 }
 
@@ -768,26 +911,7 @@ fn table_of(c: &mut Ctx, doc: &mut Doc, sid: StoryId, e: &El) -> Table {
         if let Some(f) = c.paint_value(cell.attr("FillColor")) {
             attrs.insert("fill".into(), f);
         }
-        let mut strokes = serde_json::Map::new();
-        for (key, edge) in [("top", "Top"), ("bottom", "Bottom"), ("left", "Left"), ("right", "Right")] {
-            let mut one = serde_json::Map::new();
-            if let Some(v) = c.paint_value(cell.attr(&format!("{edge}EdgeStrokeColor"))) {
-                one.insert("color".into(), v);
-            }
-            if let Some(w) = cell.num(&format!("{edge}EdgeStrokeWeight")) {
-                one.insert("weight".into(), json!(w));
-            }
-            if let Some(t) = cell.num(&format!("{edge}EdgeStrokeTint")).filter(|t| *t >= 0.0) {
-                one.insert("tint".into(), json!(t / 100.0));
-            }
-            if let Some(k) = cell.attr(&format!("{edge}EdgeStrokeType")) {
-                let k = k.rsplit('/').next().unwrap_or("Solid").to_ascii_lowercase();
-                one.insert("type".into(), json!(if k.contains("dash") { "dashed" } else if k.contains("dot") { "dotted" } else if k == "none" { "none" } else { "solid" }));
-            }
-            if !one.is_empty() {
-                strokes.insert(key.into(), serde_json::Value::Object(one));
-            }
-        }
+        let strokes = edge_strokes(c, cell);
         if !strokes.is_empty() {
             attrs.insert("strokes".into(), serde_json::Value::Object(strokes));
         }
@@ -812,6 +936,225 @@ fn table_of(c: &mut Ctx, doc: &mut Doc, sid: StoryId, e: &El) -> Table {
     t
 }
 
+fn styled_paint(c: &Ctx, el: &El, paint: &str, tint: &str) -> Option<Value> {
+    let mut p = c.paint(el.attr(paint))?;
+    if let (Some(t), Paint::Swatch { tint, .. }) = (el.num(tint).filter(|t| *t >= 0.0), &mut p) {
+        *tint = t / 100.0;
+    }
+    serde_json::to_value(p).ok()
+}
+
+/// What IDML itself says about an object style, over the copy of the style's attributes FormDesign keeps in
+/// its label (effects, dashes and arrowheads have no attribute of their own here).
+fn object_attrs(c: &Ctx, s: &El) -> Attrs {
+    let mut a: Attrs = labelled(s, "formdesign.attrs").and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+    let gradient = |v: Option<&Value>| v.and_then(|v| v.get("kind")).and_then(Value::as_str) == Some("gradient");
+    if let Some(v) = styled_paint(c, s, "FillColor", "FillTint")
+        && !gradient(a.get("fill"))
+    {
+        a.insert("fill".into(), v);
+    }
+    if ["StrokeColor", "StrokeWeight", "StrokeAlignment"].iter().any(|k| s.attr(k).is_some()) {
+        let mut o = a.get("stroke").and_then(Value::as_object).cloned().or_else(|| serde_json::to_value(Stroke::default()).ok().and_then(|v| v.as_object().cloned())).unwrap_or_default();
+        if let Some(v) = styled_paint(c, s, "StrokeColor", "StrokeTint")
+            && !gradient(o.get("paint"))
+        {
+            o.insert("paint".into(), v);
+        }
+        if let Some(w) = s.num("StrokeWeight") {
+            o.insert("weight".into(), json!(w));
+        }
+        if let Some(v) = s.attr("StrokeAlignment") {
+            o.insert("align".into(), json!(match v {
+                "InsideAlignment" => "inside",
+                "OutsideAlignment" => "outside",
+                _ => "center",
+            }));
+        }
+        a.insert("stroke".into(), Value::Object(o));
+    }
+    if let Some(r) = s.num("TopLeftCornerRadius").filter(|r| *r > 0.0) {
+        let mut o = a.get("corner").and_then(Value::as_object).cloned().unwrap_or_default();
+        o.insert("radius".into(), json!(r));
+        o.insert("kind".into(), json!(corner_kind(s.attr("TopLeftCornerOption"))));
+        a.insert("corner".into(), Value::Object(o));
+    }
+    if let Some(p) = s.attr("AppliedParagraphStyle")
+        && s.flag("EnableParagraphStyle") != Some(false)
+        && !p.contains("[No ")
+    {
+        a.insert("paragraphStyle".into(), json!(c.pstyles.get(p).cloned().unwrap_or_else(|| style_name(p))));
+    }
+    if let Some(p) = s.child("TextFramePreference") {
+        let mut o = a.get("textFrame").and_then(Value::as_object).cloned().unwrap_or_default();
+        if let Some(v) = p.num("TextColumnCount") {
+            o.insert("columns".into(), json!(v.max(1.0) as u64));
+        }
+        if let Some(v) = p.num("TextColumnGutter") {
+            o.insert("gutter".into(), json!(v));
+        }
+        let i: Vec<f64> = p.attr("InsetSpacing").unwrap_or("").split_whitespace().filter_map(|v| v.parse().ok()).collect();
+        if i.len() == 4 {
+            o.insert("insets".into(), json!({"top": i[0], "inside": i[1], "bottom": i[2], "outside": i[3]}));
+        }
+        if let Some(v) = p.attr("VerticalJustification") {
+            o.insert("vjust".into(), json!(match v {
+                "CenterAlign" => "center",
+                "BottomAlign" => "bottom",
+                "JustifyAlign" => "justify",
+                _ => "top",
+            }));
+        }
+        if let Some(v) = p.attr("AutoSizingType") {
+            o.insert("autosize".into(), json!(match v {
+                "HeightOnly" => "height",
+                "WidthOnly" => "width",
+                "HeightAndWidth" | "HeightAndWidthProportionally" => "both",
+                _ => "off",
+            }));
+        }
+        for (key, idml) in [("ignoreWrap", "IgnoreWrap"), ("spanFootnotes", "FootnotesSpanAcrossColumns")] {
+            if let Some(v) = p.flag(idml) {
+                o.insert(key.into(), json!(v));
+            }
+        }
+        if !o.is_empty() {
+            a.insert("textFrame".into(), Value::Object(o));
+        }
+    }
+    if let Some(w) = s.child("TextWrapPreference").and_then(wrap_of).and_then(|w| serde_json::to_value(w).ok()) {
+        a.insert("wrap".into(), w);
+    }
+    if let Some(v) = s.child("TransparencySetting").and_then(|t| t.child("BlendingSetting")).and_then(|b| b.num("Opacity")) {
+        a.insert("opacity".into(), json!((v / 100.0).clamp(0.0, 1.0)));
+    }
+    a
+}
+
+fn edge_strokes(c: &Ctx, el: &El) -> serde_json::Map<String, Value> {
+    let mut strokes = serde_json::Map::new();
+    for (key, edge) in [("top", "Top"), ("bottom", "Bottom"), ("left", "Left"), ("right", "Right")] {
+        let mut one = serde_json::Map::new();
+        if let Some(v) = c.paint_value(el.attr(&format!("{edge}EdgeStrokeColor"))) {
+            one.insert("color".into(), v);
+        }
+        if let Some(w) = el.num(&format!("{edge}EdgeStrokeWeight")) {
+            one.insert("weight".into(), json!(w));
+        }
+        if let Some(t) = el.num(&format!("{edge}EdgeStrokeTint")).filter(|t| *t >= 0.0) {
+            one.insert("tint".into(), json!(t / 100.0));
+        }
+        if let Some(k) = el.attr(&format!("{edge}EdgeStrokeType")) {
+            one.insert("type".into(), json!(stroke_kind(k)));
+        }
+        if !one.is_empty() {
+            strokes.insert(key.into(), Value::Object(one));
+        }
+    }
+    strokes
+}
+
+fn stroke_kind(k: &str) -> &'static str {
+    let k = k.rsplit('/').next().unwrap_or("Solid").to_ascii_lowercase();
+    if k.contains("dash") { "dashed" } else if k.contains("dot") { "dotted" } else if k == "none" { "none" } else { "solid" }
+}
+
+fn cell_attrs(c: &Ctx, s: &El) -> Attrs {
+    let mut a = Attrs::new();
+    if let Some(v) = c.paint_value(s.attr("FillColor")) {
+        a.insert("fill".into(), v);
+    }
+    if let Some(t) = s.num("FillTint").filter(|t| *t >= 0.0) {
+        a.insert("fillTint".into(), json!(t / 100.0));
+    }
+    let strokes = edge_strokes(c, s);
+    if !strokes.is_empty() {
+        a.insert("strokes".into(), Value::Object(strokes));
+    }
+    if let Some(v) = s.attr("VerticalJustification") {
+        a.insert("vj".into(), json!(match v {
+            "CenterAlign" => "center",
+            "BottomAlign" => "bottom",
+            "JustifyAlign" => "justify",
+            _ => "top",
+        }));
+    }
+    if let Some(r) = s.num("RotationAngle") {
+        a.insert("rotate".into(), json!(r));
+    }
+    let (down, up) = (s.flag("TopLeftDiagonalLine") == Some(true), s.flag("TopRightDiagonalLine") == Some(true));
+    if down || up {
+        let mut line = serde_json::Map::new();
+        if let Some(v) = c.paint_value(s.attr("DiagonalLineStrokeColor")) {
+            line.insert("color".into(), v);
+        }
+        if let Some(w) = s.num("DiagonalLineStrokeWeight") {
+            line.insert("weight".into(), json!(w));
+        }
+        let mut d = serde_json::Map::new();
+        for (on, key) in [(down, "down"), (up, "up")] {
+            if on {
+                d.insert(key.into(), Value::Object(line.clone()));
+            }
+        }
+        if s.flag("DiagonalLineInFront") == Some(false) {
+            d.insert("front".into(), json!(false));
+        }
+        a.insert("diagonal".into(), Value::Object(d));
+    }
+    if let Some(p) = s.prop("AppliedParagraphStyle").map(|p| p.text()) {
+        a.insert("paraStyle".into(), json!(c.pstyles.get(&p).cloned().unwrap_or_else(|| style_name(&p))));
+    }
+    a
+}
+
+fn table_attrs(c: &Ctx, s: &El) -> Attrs {
+    let mut a = Attrs::new();
+    for (key, region) in [
+        ("headerCellStyle", "HeaderRegionCellStyle"),
+        ("footerCellStyle", "FooterRegionCellStyle"),
+        ("leftColumnCellStyle", "LeftColumnRegionCellStyle"),
+        ("rightColumnCellStyle", "RightColumnRegionCellStyle"),
+        ("bodyCellStyle", "BodyRegionCellStyle"),
+    ] {
+        if let Some(n) = s.attr(region).map(style_name).filter(|n| n != "None") {
+            a.insert(key.into(), json!(n));
+        }
+    }
+    for (key, axis, what) in [("altRows", "Row", "Fill"), ("altCols", "Column", "Fill"), ("altRowStrokes", "Row", "Stroke"), ("altColStrokes", "Column", "Stroke")] {
+        let mut o = serde_json::Map::new();
+        for (side, tag) in [("first", "Start"), ("next", "End")] {
+            let at = |k: &str| format!("{tag}{axis}{k}");
+            if let Some(n) = s.num(&at(&format!("{what}Count"))) {
+                o.insert(side.into(), json!(n as u64));
+            }
+            if let Some(v) = c.paint_value(s.attr(&at(&format!("{what}Color")))) {
+                o.insert(format!("{side}Color"), v);
+            }
+            if let Some(t) = s.num(&at(&format!("{what}Tint"))).filter(|t| *t >= 0.0) {
+                o.insert(format!("{side}Tint"), json!(t / 100.0));
+            }
+            if what == "Stroke" {
+                if let Some(w) = s.num(&at("StrokeWeight")) {
+                    o.insert(format!("{side}Weight"), json!(w));
+                }
+                if let Some(k) = s.attr(&at("StrokeType")) {
+                    o.insert(format!("{side}Type"), json!(stroke_kind(k)));
+                }
+            }
+        }
+        for (name, idml) in [("skipFirst", "SkipFirst"), ("skipLast", "SkipLast")] {
+            if let Some(n) = s.num(&format!("{idml}Alternating{what}{axis}s")).filter(|n| !o.is_empty() || *n > 0.0) {
+                o.insert(name.into(), json!(n as u64));
+            }
+        }
+        if !o.is_empty() {
+            a.insert(key.into(), Value::Object(o));
+        }
+    }
+    a
+}
+
 fn styles(c: &mut Ctx, doc: &mut Doc, root: &El) {
     let mut ps = Vec::new();
     root.find_all("ParagraphStyle", &mut ps);
@@ -819,23 +1162,30 @@ fn styles(c: &mut Ctx, doc: &mut Doc, root: &El) {
     root.find_all("CharacterStyle", &mut cs);
     let mut os = Vec::new();
     root.find_all("ObjectStyle", &mut os);
-    for (kind, list, map) in [(StyleKind::Paragraph, &ps, 0), (StyleKind::Character, &cs, 1), (StyleKind::Object, &os, 2)] {
+    let mut cells = Vec::new();
+    root.find_all("CellStyle", &mut cells);
+    let mut tables = Vec::new();
+    root.find_all("TableStyle", &mut tables);
+    for (kind, list) in [(StyleKind::Paragraph, &ps), (StyleKind::Character, &cs), (StyleKind::Object, &os), (StyleKind::Cell, &cells), (StyleKind::Table, &tables)] {
         for s in list.iter() {
             let selfr = s.attr("Self").unwrap_or("");
             let name = style_name(s.attr("Name").map(|n| format!("x/{n}")).as_deref().unwrap_or(selfr));
-            match map {
-                0 => c.pstyles.insert(selfr.to_string(), name.clone()),
-                1 => c.cstyles.insert(selfr.to_string(), name.clone()),
-                _ => c.ostyles.insert(selfr.to_string(), name.clone()),
+            match kind {
+                StyleKind::Paragraph => c.pstyles.insert(selfr.to_string(), name.clone()),
+                StyleKind::Character => c.cstyles.insert(selfr.to_string(), name.clone()),
+                StyleKind::Object => c.ostyles.insert(selfr.to_string(), name.clone()),
+                _ => None,
             };
-            if name == "No Paragraph Style" || name == "None" {
+            if name == "No Paragraph Style" || name == "None" || name == "No Table Style" {
                 continue;
             }
             let mut attrs = Attrs::new();
             match kind {
                 StyleKind::Paragraph => c.para_attrs(s, &mut attrs),
                 StyleKind::Character => c.char_attrs(s, &mut attrs),
-                _ => {}
+                StyleKind::Object => attrs = object_attrs(c, s),
+                StyleKind::Cell => attrs = cell_attrs(c, s),
+                StyleKind::Table => attrs = table_attrs(c, s),
             }
             let based = s.prop("BasedOn").map(|b| b.text()).filter(|b| !b.contains("[No ")).map(|b| style_name(&b));
             let next = s.attr("NextStyle").map(style_name).filter(|n| *n != name);
@@ -871,7 +1221,11 @@ fn graphic(c: &mut Ctx, doc: &mut Doc, root: &El) {
                     s.spot = spot;
                 }
             }
-            None => doc.swatches.push(Swatch::color(name, color, spot)),
+            None => {
+                let mut s = Swatch::color(name, color, spot);
+                s.locked = col.flag("ColorEditable") == Some(false);
+                doc.swatches.push(s);
+            }
         }
         c.paints.insert(selfr, Paint::Swatch { name: name.to_string(), tint: 1.0 });
     }
@@ -919,6 +1273,71 @@ fn graphic(c: &mut Ctx, doc: &mut Doc, root: &El) {
     }
 }
 
+fn links(c: &Ctx, doc: &mut Doc, dm: &El, page_selfs: &[String]) {
+    let by_self = |tag: &str| -> HashMap<&str, &El> { dm.all(tag).into_iter().filter_map(|e| Some((e.attr("Self")?, e))).collect() };
+    let (urls, pages, objects) = (by_self("HyperlinkURLDestination"), by_self("HyperlinkPageDestination"), by_self("HyperlinkPageItemSource"));
+    let page_at = |r: &str| page_selfs.iter().position(|p| p == r);
+    let page_of = |r: &str| pages.get(r).and_then(|p| p.attr("DestinationPage")).and_then(page_at);
+    let mut joined: HashMap<&str, usize> = HashMap::new();
+    for h in dm.all("Hyperlink") {
+        let Some(target) = h.prop("Destination").map(|d| d.text()) else { continue };
+        let dest = if let Some(u) = urls.get(target.as_str()).and_then(|u| u.attr("DestinationURL")) {
+            match u.strip_prefix("mailto:") {
+                Some(e) => LinkDest::Email(e.to_string()),
+                None => LinkDest::Url(u.to_string()),
+            }
+        } else if let Some(p) = page_of(&target) {
+            LinkDest::Page(p)
+        } else if let Some(a) = c.dests.get(&target) {
+            LinkDest::Anchor(a.clone())
+        } else if let Some(a) = target.strip_prefix("HyperlinkTextDestination/") {
+            LinkDest::Anchor(unesc(a))
+        } else {
+            continue;
+        };
+        let from = h.attr("Source").unwrap_or("");
+        let source = if let Some(&(story, start, end)) = c.sources.get(from) {
+            LinkSource::Text { story, start, end }
+        } else if let Some(item) = objects.get(from).and_then(|o| o.attr("SourcePageItem")).and_then(|i| c.item_ids.get(i)) {
+            LinkSource::Item { item: *item }
+        } else {
+            continue;
+        };
+        let pieces = from.starts_with("fdhs").then(|| from.rsplit_once('_')).flatten().map(|p| p.0);
+        if let Some(&i) = pieces.and_then(|p| joined.get(p))
+            && let (LinkSource::Text { story, start, end }, Some(before)) = (&source, doc.hyperlinks.get_mut(i))
+            && let LinkSource::Text { story: s, start: a, end: b } = &mut before.source
+            && s == story
+        {
+            *a = (*a).min(*start);
+            *b = (*b).max(*end);
+            continue;
+        }
+        if let Some(p) = pieces {
+            joined.insert(p, doc.hyperlinks.len());
+        }
+        let name = labelled(h, "formdesign.name").unwrap_or_else(|| h.attr("Name").unwrap_or("").to_string());
+        doc.hyperlinks.push(Hyperlink { id: doc.hyperlinks.len() as u64 + 1, name, source, dest });
+    }
+    fn marks(b: &El, depth: u64, page: &dyn Fn(&str) -> Option<usize>, out: &mut Vec<Value>) {
+        for m in b.all("Bookmark") {
+            if let Some(p) = m.attr("Destination").and_then(page) {
+                let level = labelled(m, "formdesign.level").and_then(|v| v.parse().ok()).unwrap_or(depth.min(2));
+                let y: f64 = labelled(m, "formdesign.y").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                out.push(json!({"name": m.attr("Name").unwrap_or(""), "page": p, "level": level, "y": y}));
+            }
+            if depth < 64 {
+                marks(m, depth + 1, page, out);
+            }
+        }
+    }
+    let mut list = Vec::new();
+    marks(dm, 1, &|r| page_at(r).or_else(|| page_of(r)), &mut list);
+    if !list.is_empty() {
+        doc.prefs.insert("bookmarks".into(), Value::Array(list));
+    }
+}
+
 pub fn read(bytes: &[u8]) -> Result<Doc, String> {
     let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("not an IDML package: {e}"))?;
     let mut files = HashMap::new();
@@ -941,7 +1360,7 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
             files.insert(f.name().to_string(), s);
         }
     }
-    let mut c = Ctx { files, paints: HashMap::new(), pstyles: HashMap::new(), cstyles: HashMap::new(), ostyles: HashMap::new(), layers: HashMap::new(), masters: HashMap::new(), stories: HashMap::new(), frames: Vec::new(), pending_anchors: Vec::new(), item_ids: HashMap::new() };
+    let mut c = Ctx { files, paints: HashMap::new(), pstyles: HashMap::new(), cstyles: HashMap::new(), ostyles: HashMap::new(), layers: HashMap::new(), masters: HashMap::new(), stories: HashMap::new(), frames: Vec::new(), pending_anchors: Vec::new(), item_ids: HashMap::new(), topics: HashMap::new(), sources: HashMap::new(), dests: HashMap::new(), nested: 0, story_hangs: false };
     let dm = c.file("designmap.xml").ok_or("not an IDML package: no designmap.xml")?;
     let dm = dm.child("Document").cloned().ok_or("designmap.xml has no Document")?;
     let prefs = c.file("Resources/Preferences.xml");
@@ -963,6 +1382,7 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
     if let Some(g) = prefs.as_ref().and_then(|p| p.find("GridPreference")) {
         s.baseline.start = g.num("BaselineStart").unwrap_or(36.0);
         s.baseline.increment = g.num("BaselineDivision").unwrap_or(12.0);
+        s.baseline.from_margin = g.attr("BaselineGridRelativeOption") == Some("TopOfMarginOfBaselineGridRelativeOption");
     }
     let mut doc = Doc::new(dm.attr("Name").unwrap_or("Untitled").trim_end_matches(".indd"), s, 1);
     doc.layers.clear();
@@ -1038,10 +1458,17 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
         let id = formdesign_model::ids::SpreadId(doc.alloc());
         doc.spreads.push(Spread { id, pages: vec![pg], items: Vec::new(), guides: Vec::new(), transition: None });
     }
+    if let Some(index) = dm.child("Index") {
+        let mut found = Vec::new();
+        index.find_all("Topic", &mut found);
+        let refs: HashMap<String, String> = found.iter().map(|t| (t.attr("Self").unwrap_or("").to_string(), t.attr("Name").unwrap_or("").to_string())).collect();
+        topics(&mut c, index, None, &refs);
+    }
     for f in src("idPkg:Story") {
         let Some(x) = c.file(&f) else { continue };
         let Some(st) = x.find("Story").cloned() else { continue };
         let selfr = st.attr("Self").unwrap_or("").to_string();
+        c.story_hangs = st.child("StoryPreference").is_some_and(|p| p.flag("OpticalMarginAlignment") == Some(true));
         let sid = doc.new_story(BASIC_PARA);
         c.stories.insert(selfr, sid);
         let mut paras = Vec::new();
@@ -1137,6 +1564,7 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
     }
     doc.sections.sort_by_key(|s| s.start);
     doc.sections.dedup_by_key(|s| s.start);
+    links(&c, &mut doc, &dm, &page_selfs);
     doc.bump_ids();
     doc.check().map_err(|e| e.0)?;
     Ok(doc)

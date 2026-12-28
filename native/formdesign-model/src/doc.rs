@@ -157,6 +157,46 @@ pub enum Home {
     Anchored(StoryId),
 }
 
+/// The rows of the data merge source. They are shared, so the copy of the document that an edit or an undo step
+/// keeps does not repeat them.
+#[derive(Debug, Clone, Default)]
+pub struct DataRows(pub Arc<Vec<Vec<String>>>);
+
+impl DataRows {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl Serialize for DataRows {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.0.as_slice().serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for DataRows {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<DataRows, D::Error> {
+        Vec::deserialize(d).map(|rows| DataRows(Arc::new(rows)))
+    }
+}
+
+/// The paragraphs in each running header style, in reading order, with the page each one starts on. Only a layout
+/// knows the pages, so it is the layout that fills this.
+#[derive(Debug, Default, Clone)]
+pub struct Headings(pub BTreeMap<String, Vec<(usize, String)>>);
+
+impl Headings {
+    /// The first heading that starts on the page, or its last when `last` is set; a page without one keeps the
+    /// latest heading before it.
+    pub fn text(&self, style: &str, page: usize, last: bool) -> String {
+        let Some(list) = self.0.get(style) else { return String::new() };
+        let from = list.partition_point(|h| h.0 < page);
+        let upto = list.partition_point(|h| h.0 <= page);
+        let at = if !last && from < upto { Some(from) } else { upto.checked_sub(1) };
+        at.map(|i| list[i].1.clone()).unwrap_or_default()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Doc {
     pub format: u32,
@@ -183,6 +223,8 @@ pub struct Doc {
     pub variables: Vec<Variable>,
     #[serde(default)]
     pub prefs: Attrs,
+    #[serde(default, rename = "dataRows", skip_serializing_if = "DataRows::is_empty")]
+    pub data_rows: DataRows,
     #[serde(default)]
     pub xml: Value,
     next_id: u64,
@@ -208,6 +250,7 @@ impl Doc {
             conditions: Vec::new(),
             variables: default_variables(),
             prefs: Attrs::new(),
+            data_rows: DataRows::default(),
             xml: Value::Null,
             next_id: 1,
         };
@@ -861,6 +904,11 @@ impl Doc {
     }
 
     pub fn variable_text_in(&self, name: &str, page: Option<usize>, frame: Option<ItemId>) -> String {
+        self.variable_text_with(name, page, frame, &Headings::default())
+    }
+
+    /// As `variable_text_in`, with the headings of a laid-out document for running headers.
+    pub fn variable_text_with(&self, name: &str, page: Option<usize>, frame: Option<ItemId>, heads: &Headings) -> String {
         let Some(v) = self.variables.iter().find(|v| v.name == name) else { return String::new() };
         let text = |k: &str| v.value.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         match v.kind.as_str() {
@@ -870,26 +918,48 @@ impl Doc {
             "lastPageNumber" => self.page_name(self.page_count().saturating_sub(1)),
             "modificationDate" | "creationDate" | "outputDate" => text("date"),
             "liveCaption" => self.live_caption_text(v, frame),
-            "runningHeader" => page.map(|p| self.running_header(p, &text("style"))).unwrap_or_default(),
+            "runningHeader" => page.map(|p| heads.text(&text("style"), p, text("use") == "last")).unwrap_or_default(),
             _ => text("text"),
         }
     }
 
-    pub fn running_header(&self, page: usize, style: &str) -> String {
-        let mut found = String::new();
-        for st in self.stories.values() {
-            let Some(first) = st.frames.first() else { continue };
-            let Some(p) = self.page_of(*first) else { continue };
-            if p > page {
+    /// Moves every stored page destination after pages move: `to` gives an old page index its new one, or None when
+    /// the page is gone.
+    pub fn remap_pages(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        for h in self.hyperlinks.iter_mut() {
+            if let LinkDest::Page(n) = h.dest {
+                h.dest = to(n).map_or_else(|| LinkDest::Anchor(String::new()), LinkDest::Page);
+            }
+        }
+        let page = |v: &Value| v.get("page").and_then(Value::as_u64).map(|n| n as usize);
+        if let Some(Value::Array(marks)) = self.prefs.get_mut("bookmarks") {
+            marks.retain_mut(|m| match page(m).map(&to) {
+                Some(Some(n)) => {
+                    m["page"] = Value::from(n);
+                    true
+                }
+                Some(None) => false,
+                None => true,
+            });
+            marks.sort_by_key(|m| page(m).unwrap_or(0));
+        }
+        for it in self.items.values_mut() {
+            let Some(action) = it.extra.get("button").and_then(|b| b.get("action")) else { continue };
+            if action.get("kind").and_then(Value::as_str) != Some("goToPage") {
                 continue;
             }
-            for para in &st.paras {
-                if para.style == style {
-                    found = para.plain();
+            let Some(old) = page(action) else { continue };
+            let new = to(old);
+            if new == Some(old) {
+                continue;
+            }
+            if let Some(action) = Arc::make_mut(it).extra.get_mut("button").and_then(|b| b.get_mut("action")) {
+                match new {
+                    Some(n) => action["page"] = Value::from(n),
+                    None => *action = serde_json::json!({"kind": "none", "pageGone": true}),
                 }
             }
         }
-        found
     }
 
     pub fn check(&self) -> Result<()> {

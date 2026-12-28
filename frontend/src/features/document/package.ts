@@ -7,7 +7,7 @@ import { Check, copyText, field } from './form';
 import { docIcon } from './icons';
 import { capabilities, join, stem } from './paths';
 
-interface PackageResult { dir?: string; files?: unknown[] | number; report?: unknown }
+interface PackageResult { dir?: string; files?: unknown[] | number; report?: unknown; missing?: string[] }
 
 export class PackageDialog {
   private readonly d = new Dialog('Package', 560);
@@ -15,7 +15,7 @@ export class PackageDialog {
   private readonly idml = new Check('An IDML copy', true);
   private readonly pdf = new Check('A PDF for review');
   private readonly notes = el<HTMLTextAreaElement>('<textarea class="fd-f-area" rows="3" spellcheck="true" placeholder="Instructions for the printer or the next designer (optional)"></textarea>');
-  private readonly result = el(`<div class="fd-ex-result" hidden><span class="fd-ex-ok">${docIcon('check', 15)}</span><div class="fd-ex-rtext"><div class="fd-ex-rhead"></div><div class="fd-ex-rpath"></div></div><button class="cv-icon-btn fd-ex-copy" type="button" title="Copy the path" aria-label="Copy the path">${docIcon('copy', 15)}</button></div>`);
+  private readonly result = el(`<div class="fd-ex-result" hidden><span class="fd-ex-ok">${docIcon('check', 15)}</span><div class="fd-ex-rtext"><div class="fd-ex-rhead"></div><div class="fd-ex-rpath"></div><div class="fd-ex-rmissing" hidden></div></div><button class="cv-icon-btn fd-ex-copy" type="button" title="Copy the path" aria-label="Copy the path">${docIcon('copy', 15)}</button></div>`);
   private readonly status = el('<span class="fd-ex-status" aria-live="polite"></span>');
   private readonly go: HTMLButtonElement;
   private readonly cancel: HTMLButtonElement;
@@ -65,8 +65,14 @@ export class PackageDialog {
     this.last = where;
     setText(q(this.result, '.fd-ex-rhead'), n ? `Packaged ${n} ${n === 1 ? 'file' : 'files'}` : 'Packaged');
     setText(q(this.result, '.fd-ex-rpath'), where);
+    const missing = r.missing ?? [];
+    const lost = `${missing.length} missing ${missing.length === 1 ? 'link' : 'links'}`;
+    const list = q<HTMLElement>(this.result, '.fd-ex-rmissing');
+    setText(list, missing.length ? `${lost}, not packaged: ${missing.join(', ')}` : '');
+    setHidden(list, !missing.length);
+    setClass(this.result, 'is-warn', !!missing.length);
     setHidden(this.result, false);
     setText(this.cancel, 'Close');
-    toast(`Packaged to ${where}`);
+    toast(missing.length ? `Packaged to ${where} with ${lost}` : `Packaged to ${where}`, missing.length ? 'error' : 'info');
   }
 }

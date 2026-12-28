@@ -18,6 +18,9 @@ fn main() {
         "titlebar_get",
         "titlebar_set",
         "window_store_set",
+        "check_for_update",
+        "download_update",
+        "install_update",
     ])))
     .expect("the tauri build failed");
 }

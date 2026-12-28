@@ -18,9 +18,11 @@ import { onLanguage } from './i18n';
 import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { PanelGroup, type GroupTab } from './panel-group';
 import { toast } from './toast';
+import { checkForUpdates } from './updates';
+import { PICTURE_ACCEPT, pickPaths } from './native-pick';
 import { FOREIGN_ACCEPT, FOREIGN_EXTS, openForeign, openForeignPath } from './open-layout';
 import { toolIcon } from './tool-icons';
-import { readScale, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
+import { readScale, rootZoom, UI_SCALE_MAX, UI_SCALE_MIN, zoomIn, zoomOut, zoomReset } from './ui-scale';
 import type { MenuAddition, MenuName, PanelSpec, Workspace } from './workspace';
 import { VERSION } from '../version';
 
@@ -246,6 +248,7 @@ export class Shell implements Workspace {
       { id: 'ui.panels', label: 'Hide Panels', keys: ['Tab'], run: () => this.root.classList.toggle('is-panels-hidden') },
       { id: 'ui.desktopTitlebar', label: "Use the Desktop's Titlebar", enabled: onLinuxDesktop, checked: () => !this.captionButtons.active, run: () => void this.captionButtons.useDesktopTitlebar(this.captionButtons.active) },
       { id: 'ui.about', label: 'About FormDesign', run: () => toast(`FormDesign ${VERSION} · layout core ${editor.coreVersion || 'offline'} · Apache-2.0`) },
+      { id: 'ui.checkUpdates', label: 'Check for Updates…', enabled: inDesktop, run: () => void checkForUpdates(() => this.desktopHooks().quit()) },
       { id: 'ui.search', label: 'Search…', keys: ['Mod+K'], run: () => { this.palette ??= new CommandPalette(this.commands, () => MENUS.map((m) => ({ label: m, items: () => this.menuItems(m) }))); this.palette.show(); } },
       { id: 'ui.collapseLeft', keys: ['Alt+Shift+Mod+L'], label: () => (this.dock?.isCollapsed('left') ? 'Expand Left Panels' : 'Collapse Left Panels to Minirail'), run: () => this.dock?.setCollapsed('left', !this.dock.isCollapsed('left')) },
       { id: 'ui.collapseRight', keys: ['Shift+Tab'], label: () => (this.dock?.isCollapsed('dock') ? 'Expand Right Panels' : 'Collapse Right Panels to Icons'), run: () => { const on = !this.dock?.isCollapsed('dock'); this.dock?.setCollapsed('side', on); this.dock?.setCollapsed('dock', on); } },
@@ -317,7 +320,7 @@ export class Shell implements Workspace {
       case 'Edit': return { pre: ['ui.undo', 'ui.redo'], post: ['ui.search', 'ui.shortcuts'] };
       case 'View': return { pre: ['ui.zoomIn', 'ui.zoomOut', 'ui.fitPage', 'ui.fitSpread', 'ui.actualSize', 'ui.fitAll', { label: 'Interface Size', items: ['ui.scale.in', 'ui.scale.out', 'ui.scale.reset'] }, '-', 'ui.preview', 'ui.quality', '-', 'ui.rulers', 'ui.guides', 'ui.frames', 'ui.baseline', 'ui.threads', '-', 'ui.prevPage', 'ui.nextPage'], post: onLinuxDesktop() ? ['ui.desktopTitlebar'] : [] };
       case 'Window': return { pre: this.panels.map((p) => `ui.panel.${p.id}`), post: ['ui.collapseLeft', 'ui.collapseRight', 'ui.panels', 'ui.home'] };
-      case 'Help': return { pre: ['ui.about'], post: [] };
+      case 'Help': return { pre: inDesktop() ? ['ui.about', 'ui.checkUpdates'] : ['ui.about'], post: [] };
       default: return { pre: [], post: [] };
     }
   }
@@ -482,14 +485,16 @@ export class Shell implements Workspace {
     });
     window.addEventListener('paste', (e) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (t && t !== this.input.ime && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
       if (editor.wantsText && text) { e.preventDefault(); this.input.paste(text); }
     });
     window.addEventListener('beforeunload', (e) => { if (editor.docs.some((d) => d.dirty) && !('__TAURI_INTERNALS__' in window)) e.preventDefault(); });
     engine.on('saved', () => editor.refreshMeta());
     void this.loadRecent();
-    void wireDesktop(this.desktopHooks()).catch((err) => console.error('[formdesign] desktop', err));
+    void wireDesktop(this.desktopHooks())
+      .then(() => (inDesktop() ? checkForUpdates(() => this.desktopHooks().quit(), true) : undefined))
+      .catch((err) => console.error('[formdesign] desktop', err));
   }
 
   private desktopHooks(): DesktopHooks {
@@ -606,7 +611,10 @@ export class Shell implements Workspace {
   }
 
   private async openDialog(): Promise<void> {
-    const files = await this.pickFiles(`.fdes,.fdoc,.idml,${FOREIGN_ACCEPT}`, true);
+    const accept = `.fdes,.fdoc,.idml,${FOREIGN_ACCEPT}`;
+    const paths = await pickPaths('Open', accept, true);
+    if (paths) { for (const p of paths) await this.openPath(p); return; }
+    const files = await this.pickFiles(accept, true);
     for (const f of files) await this.openFile(f);
   }
 
@@ -614,14 +622,14 @@ export class Shell implements Workspace {
     const doc = editor.doc;
     if (!doc) return false;
     let path: string | undefined;
-    if (as || !doc.path || !/\.fdes$/i.test(doc.path)) {
+    if (as || !doc.path || !/\.(fdes|fdoc)$/i.test(doc.path)) {
       const d = new Dialog(as ? 'Save As' : 'Save', 460);
       d.body.append(el('<label class="fd-field"><span>Save to</span><input class="cv-search-input fd-save-path" type="text" spellcheck="false"></label><p class="fd-note">A .fdes file keeps the layout, its slots and the content it was made from. End the name with .idml for an IDML package or .fdoc for the bare layout.</p>'));
       const inp = q<HTMLInputElement>(d.body, '.fd-save-path');
       let dir = '';
       try { dir = ((await api<{ paths: { projects: string } }>('/capabilities')).paths?.projects) ?? ''; } catch { }
       const base = (doc.title || 'Untitled').replace(/\.(fdes|fdoc|idml)$/i, '');
-      inp.value = doc.path && /\.fdes$/i.test(doc.path) ? doc.path : `${dir ? dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/') : ''}${base}.fdes`;
+      inp.value = doc.path && /\.(fdes|fdoc)$/i.test(doc.path) ? doc.path : `${dir ? dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/') : ''}${base}.fdes`;
       const ok = el<HTMLButtonElement>('<button class="cv-btn cv-btn-primary" type="button">Save</button>');
       const cancel = el<HTMLButtonElement>('<button class="cv-btn" type="button">Cancel</button>');
       d.foot.append(cancel, ok);
@@ -635,8 +643,15 @@ export class Shell implements Workspace {
       if (!answer) return false;
       path = answer;
     }
+    const send = (overwrite: boolean): Promise<{ path: string }> => api<{ path: string }>('/documents/save', { json: { ...(path ? { path } : {}), ...(overwrite ? { overwrite } : {}) } });
     try {
-      const r = await api<{ path: string }>('/documents/save', { json: path ? { path } : {} });
+      let r: { path: string };
+      try { r = await send(false); } catch (err) {
+        const taken = (err as Error).message;
+        if (!/ already exists in /.test(taken)) throw err;
+        if (!(await confirmAction('Replace file?', `${taken}. Replace it?`, 'Replace', true))) return false;
+        r = await send(true);
+      }
       toast(`Saved ${r.path}`);
       editor.refreshMeta();
       return true;
@@ -657,10 +672,12 @@ export class Shell implements Workspace {
   }
 
   private async place(): Promise<void> {
-    const files = await this.pickFiles('image/*,video/*,audio/*,.pdf,.svg,.cdr,.cmx,.eps,.txt,.md,.docx,.rtf,.csv,.xlsx,.idml,.html', true);
-    if (!files.length) return;
+    const accept = `${PICTURE_ACCEPT},.svg,.cdr,.cmx,.mp4,.m4v,.mov,.webm,.mp3,.wav,.m4a,.aac,.ogg,.oga,.txt,.md,.docx,.rtf,.csv,.xlsx,.idml,.html`;
+    const picked = await pickPaths('Place', accept, true);
+    const files = picked ? [] : await this.pickFiles(accept, true);
+    if (!picked?.length && !files.length) return;
     try {
-      const paths = await this.upload(files);
+      const paths = picked ?? await this.upload(files);
       let taken = false;
       if (paths.length === 1) for (const h of this.placeHandlers) if (await h(paths[0])) { taken = true; break; }
       if (taken) return;
@@ -734,9 +751,9 @@ export class Shell implements Workspace {
       f.appendChild(it);
     }
     document.getElementById('overlay-root')?.appendChild(f);
-    const r = btn.getBoundingClientRect();
-    f.style.left = `${Math.round(r.right + 6)}px`;
-    f.style.top = `${Math.round(r.top)}px`;
+    const r = btn.getBoundingClientRect(), z = rootZoom();
+    f.style.left = `${Math.round(r.right / z + 6)}px`;
+    f.style.top = `${Math.round(r.top / z)}px`;
     this.flyout = f;
     const away = (e: PointerEvent) => { if (!f.contains(e.target as Node)) { f.remove(); this.flyout = null; document.removeEventListener('pointerdown', away, true); } };
     window.setTimeout(() => document.addEventListener('pointerdown', away, true), 0);

@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 from app.core import config
+from app.core.files import write_atomic
 
 ROOT = config.DATA_DIR / "Versions"
 INNER = "document.fdoc"
@@ -28,11 +29,24 @@ def _index(d: Path) -> list[dict]:
     try:
         return [v for v in json.loads((d / "index.json").read_text()) if isinstance(v, dict)]
     except (OSError, ValueError):
-        return []
+        return _rebuilt(d)
+
+
+def _rebuilt(d: Path) -> list[dict]:
+    """The list made again from the copies themselves when index.json cannot be read: the comments are lost, not the history."""
+    items = []
+    for p in sorted(d.glob("*.fdes"), reverse=True):
+        try:
+            data = p.read_bytes()
+            when = int(p.stat().st_mtime * 1000)
+        except OSError:
+            continue
+        items.append({"id": p.stem, "time": when, "kind": "named", "comment": "", "bytes": len(data), "digest": _digest(data)})
+    return items
 
 
 def _write_index(d: Path, items: list[dict]) -> None:
-    (d / "index.json").write_text(json.dumps(items, indent=1))
+    write_atomic(d / "index.json", json.dumps(items, indent=1).encode())
 
 
 def _digest(data: bytes) -> str:
@@ -59,7 +73,7 @@ def keep(doc_path: str, data: bytes, comment: str = "", kind: str = "save") -> d
             return None
         now = time.time()
         vid = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + f"-{int(now * 1000) % 1000:03d}"
-        (d / f"{vid}.fdes").write_bytes(data)
+        write_atomic(d / f"{vid}.fdes", data)
         entry = {"id": vid, "time": int(now * 1000), "kind": "named" if comment else kind, "comment": comment, "bytes": len(data), "digest": digest}
         items.insert(0, entry)
         autos = [v for v in items if v.get("kind") not in ("named", "auto")]

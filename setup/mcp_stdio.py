@@ -15,7 +15,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -118,8 +117,12 @@ def start_engine() -> bool:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     built = os.path.isfile(os.path.join(root, "frontend", "dist", "index.html"))
     launcher = os.path.join(root, "formdesign.bat" if os.name == "nt" else "formdesign")
-    log = open(os.path.join(tempfile.gettempdir(), "formdesign-engine.log"), "ab")
-    print(f"[formdesign mcp] starting the engine ({'serve' if built else 'backend'}); its log: {log.name}", file=sys.stderr, flush=True)
+    try:
+        os.makedirs(os.path.join(data_dir(), "Logs"), exist_ok=True)
+        log = open(os.path.join(data_dir(), "Logs", "formdesign-mcp-start.log"), "ab")
+    except OSError:
+        log = subprocess.DEVNULL
+    print(f"[formdesign mcp] starting the engine ({'serve' if built else 'backend'}); its log: {getattr(log, 'name', 'none')}", file=sys.stderr, flush=True)
     kw = {"creationflags": 0x00000200} if os.name == "nt" else {"start_new_session": True}
     subprocess.Popen([launcher, "serve" if built else "backend"], cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **kw)
     for _ in range(120):

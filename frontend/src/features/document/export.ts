@@ -47,18 +47,14 @@ export class ExportDialog {
   private readonly pdfMode = new Seg<'print' | 'interactive'>([{ value: 'print', label: 'Print' }, { value: 'interactive', label: 'Interactive' }], 'print');
   private readonly pdfPages = new Seg<'all' | 'range'>([{ value: 'all', label: 'All' }, { value: 'range', label: 'Range' }], 'all');
   private readonly pdfRange = el<HTMLInputElement>('<input class="fd-f-text" type="text" spellcheck="false" placeholder="1-3, 5">');
-  private readonly pdfSpreads = new Check('Spreads');
   private readonly pdfBleed = new Check('Include bleed', true);
   private readonly pdfMarks = new Check('Crop marks');
-  private readonly pdfFlatten = new Pick<string>([{ value: '', label: 'Off' }, { value: 'high', label: 'High resolution' }, { value: 'medium', label: 'Medium resolution' }, { value: 'low', label: 'Low resolution' }], '', 'Transparency flattener');
   private readonly pdfStandard = new Pick<string>([{ value: 'none', label: 'None' }, { value: 'a2b', label: 'PDF/A-2b' }, { value: 'a2a', label: 'PDF/A-2a' }, { value: 'ua1', label: 'PDF/UA-1' }, { value: 'x1a', label: 'PDF/X-1a:2001' }, { value: 'x3', label: 'PDF/X-3:2002' }, { value: 'x4', label: 'PDF/X-4' }], 'none', 'Standard');
   private readonly pdfLayout = new Pick<string>([{ value: 'single', label: 'Single page' }, { value: 'continuous', label: 'Continuous' }, { value: 'twoUp', label: 'Two-up' }, { value: 'twoUpCover', label: 'Two-up with cover' }, { value: 'twoUpContinuous', label: 'Two-up continuous' }], 'single', 'Page layout');
   private readonly pdfView = new Pick<string>([{ value: 'fitPage', label: 'Fit page' }, { value: 'fitWidth', label: 'Fit width' }, { value: 'actual', label: 'Actual size' }], 'fitPage', 'Opening view');
   private readonly pdfFull = new Check('Open in full screen');
   private readonly pdfBookmarks = new Check('Show bookmarks', true);
   private readonly pdfTagged = new Check('Tagged PDF (accessible structure)', true);
-  private readonly pdfCompress = new Check('Compress images', true);
-  private readonly idmlEmbed = new Check('Embed images in the package', true);
   private readonly metaTitle = el<HTMLInputElement>('<input class="fd-f-text" type="text" spellcheck="false">');
   private readonly metaAuthor = el<HTMLInputElement>('<input class="fd-f-text" type="text" spellcheck="false">');
   private readonly metaLang = el<HTMLInputElement>('<input class="fd-f-text" type="text" spellcheck="false" value="en">');
@@ -107,20 +103,18 @@ export class ExportDialog {
       field('Kind', this.pdfMode.root),
       row(field('Pages', this.pdfPages.root), field('Range', this.pdfRange)),
       this.sub('print', field('Marks and bleed', el('<div class="fd-f-checks"></div>'))),
-      this.sub('print', row(field('Transparency', this.pdfFlatten.root), field('Standard', this.pdfStandard.root))),
+      this.sub('print', field('Standard', this.pdfStandard.root)),
       this.sub('interactive', row(field('Page layout', this.pdfLayout.root), field('Opening view', this.pdfView.root))),
       this.sub('interactive', el('<div class="fd-f-checks fd-ex-ichecks"></div>')),
       el('<div class="fd-f-checks fd-ex-pchecks"></div>'),
     );
     q(pdf, '.fd-f-checks').append(this.pdfBleed.root, this.pdfMarks.root);
     q(pdf, '.fd-ex-ichecks').append(this.pdfFull.root, this.pdfBookmarks.root);
-    q(pdf, '.fd-ex-pchecks').append(this.pdfSpreads.root, this.pdfTagged.root, this.pdfCompress.root);
+    q(pdf, '.fd-ex-pchecks').append(this.pdfTagged.root);
     this.pdfMode.onChange = () => this.syncPdf();
     this.pdfPages.onChange = () => { this.syncPdf(); if (this.pdfPages.value === 'range') this.pdfRange.focus(); };
     this.pdfRange.addEventListener('focus', () => { if (this.pdfPages.value !== 'range') { this.pdfPages.set('range'); this.syncPdf(); } });
 
-    this.group('idml').append(el('<div class="fd-f-checks"></div>'));
-    q(this.groups.get('idml') as HTMLElement, '.fd-f-checks').appendChild(this.idmlEmbed.root);
     this.group('idml').appendChild(el('<p class="fd-f-note">IDML keeps frames, threads, styles and swatches, so the layout opens in other layout tools that read IDML.</p>'));
 
     const meta = this.group('meta');
@@ -292,13 +286,10 @@ export class ExportDialog {
     switch (fmt) {
       case 'pdf': {
         if (this.pdfPages.value === 'range' && this.pdfRange.value.trim()) o.pages = this.pdfRange.value.trim();
-        o.spreads = this.pdfSpreads.value;
         o.tagged = this.pdfTagged.value;
-        o.compressImages = this.pdfCompress.value;
         if (this.pdfMode.value === 'print') {
           o.bleed = this.pdfBleed.value;
           o.marks = this.pdfMarks.value ? { crop: true } : false;
-          if (this.pdfFlatten.value) o.flatten = this.pdfFlatten.value;
           if (this.pdfStandard.value !== 'none') o.standard = this.pdfStandard.value;
         } else {
           o.pageLayout = this.pdfLayout.value;
@@ -310,7 +301,7 @@ export class ExportDialog {
         if (this.metaTitle.value.trim()) o.title = this.metaTitle.value.trim();
         return { format: 'pdf', options: o };
       }
-      case 'idml': o.embedImages = this.idmlEmbed.value; return { format: 'idml', options: o };
+      case 'idml': return { format: 'idml', options: o };
       case 'epub': meta(); o.cover = this.epubCover.value; return { format: 'epub', options: o };
       case 'epub-fixed': meta(); return { format: 'epub-fixed', options: o };
       case 'html': meta(); delete o.author; return { format: 'html', options: o };

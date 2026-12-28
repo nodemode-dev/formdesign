@@ -324,6 +324,41 @@ impl Para {
         s
     }
 
+    /// `plain` for export: table cells (tabs between cells, a line per row) and footnote text (in brackets) included.
+    pub fn full(&self) -> String {
+        let mut s = String::new();
+        let mut after_table = false;
+        for seg in &self.segs {
+            let piece = match seg {
+                Seg::Inline { inline: Inline::Table { table }, .. } => {
+                    if !s.is_empty() && !s.ends_with('\n') {
+                        s.push('\n');
+                    }
+                    let mut cells: Vec<&TableCell> = table.cells.iter().collect();
+                    cells.sort_by_key(|c| (c.row, c.col));
+                    let mut row = None;
+                    for c in cells {
+                        if let Some(r) = row {
+                            s.push(if r == c.row { '\t' } else { '\n' });
+                        }
+                        row = Some(c.row);
+                        s.push_str(&c.paras.iter().map(Para::full).collect::<Vec<_>>().join(" "));
+                    }
+                    after_table = true;
+                    continue;
+                }
+                Seg::Inline { inline: Inline::Footnote { paras }, .. } => format!(" [{}]", paras.iter().map(Para::full).collect::<Vec<_>>().join(" ")),
+                _ => Para { style: String::new(), over: Attrs::new(), segs: vec![seg.clone()] }.plain(),
+            };
+            if after_table && !piece.is_empty() {
+                s.push('\n');
+                after_table = false;
+            }
+            s.push_str(&piece);
+        }
+        s
+    }
+
     fn split_at(&mut self, at: usize) -> Vec<Seg> {
         let mut left = Vec::new();
         let mut right = Vec::new();

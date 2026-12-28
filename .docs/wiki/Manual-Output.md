@@ -15,7 +15,7 @@ File > Export... (`Ctrl+E`) exports:
 
 | Format | Notes |
 | --- | --- |
-| PDF | print or interactive, page ranges, spreads, bleed and crop marks, transparency flattening, PDF/A-2b, PDF/A-2a and PDF/UA-1, tagged PDF with headings, reading order and alt text. FormDesign does not write PDF/X |
+| PDF | print or interactive, page ranges, bleed and crop marks, PDF/A-2b, PDF/A-2a, PDF/UA-1, PDF/X-1a:2001, PDF/X-3:2002 and PDF/X-4, tagged PDF with headings, reading order and alt text. Single pages, not spreads. PDF/X output is not fully validated, so have the printer preflight it |
 | IDML | for other page-layout programs |
 | EPUB, fixed-layout EPUB | e-books |
 | HTML, Website | a single page, or a whole site (below) |

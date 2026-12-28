@@ -7,6 +7,7 @@ use formdesign_model::doc::{Doc, LinkDest, LinkSource};
 use formdesign_model::geom::{Affine, BezPath, Edges, KShape, Point, Rect};
 use formdesign_model::ids::{AssetId, ItemId};
 use formdesign_model::item::{Item, ItemKind, StrokeAlign};
+use formdesign_model::story::{Inline, Seg};
 use formdesign_text::compose::{GENERATED, GlyphRun, Line, Orient};
 use formdesign_text::fonts::Face;
 use formdesign_text::layout::{DocLayout, StoryLayout};
@@ -1467,7 +1468,7 @@ impl Ctx<'_> {
         for h in &self.doc.hyperlinks {
             if let LinkSource::Item { item } = &h.source
                 && *item == id
-                && let Some(t) = link_target(&h.dest)
+                && let Some(t) = link_target(self.doc, self.lay, &h.dest)
             {
                 self.ops.push(Op::Link { rect: path.bounding_box(), target: t });
             }
@@ -1492,11 +1493,23 @@ impl Ctx<'_> {
                     vscale: r.props.v_scale,
                     skew: r.props.skew,
                     xf,
-                    ranges: vec![0..0; glyphs.len()],
+                    ranges: r
+                        .glyphs
+                        .iter()
+                        .map(|g| {
+                            if g.cluster == GENERATED {
+                                return 0..0;
+                            }
+                            let start = g.cluster.min(r.text.len());
+                            let next = r.glyphs.iter().map(|o| o.cluster).filter(|c| *c != GENERATED && *c > g.cluster).min();
+                            let end = next.unwrap_or_else(|| next_char(&r.text, start)).min(r.text.len()).max(start);
+                            if r.text.is_char_boundary(start) && r.text.is_char_boundary(end) { start..end } else { 0..0 }
+                        })
+                        .collect(),
                     glyphs,
                     advances,
                     per_glyph: Some(per),
-                    text: String::new(),
+                    text: r.text.clone(),
                     fill,
                     stroke: run_stroke(self.doc, r),
                 }));
@@ -1976,7 +1989,7 @@ impl Ctx<'_> {
             if *story != sl.story {
                 continue;
             }
-            let Some(target) = link_target(&h.dest) else { continue };
+            let Some(target) = link_target(self.doc, self.lay, &h.dest) else { continue };
             let (Some((pa, ba)), Some((pb, bb))) = (sl.flow.para_byte(*start), sl.flow.para_byte(*end)) else { continue };
             if para < pa || para > pb {
                 continue;
@@ -2002,12 +2015,32 @@ fn next_char(text: &str, at: usize) -> usize {
     text[at..].chars().next().map(|c| at + c.len_utf8()).unwrap_or(at)
 }
 
-fn link_target(d: &LinkDest) -> Option<LinkTarget> {
+/// The page a named text anchor is laid out on, in body text or in a table cell.
+pub fn anchor_page(doc: &Doc, lay: &DocLayout, name: &str) -> Option<usize> {
+    let here = |s: &Seg| matches!(s, Seg::Inline { inline: Inline::Anchor { name: n }, .. } if n == name);
+    for (sid, st) in &doc.stories {
+        let Some(sl) = lay.stories.get(sid) else { continue };
+        for (pi, para) in st.paras.iter().enumerate() {
+            let frame = if let Some(at) = para.segs.iter().position(here) {
+                let before: usize = para.segs[..at].iter().map(Seg::len).sum();
+                sl.flow.caret(st.para_start(pi) + before).map(|c| c.frame)
+            } else if para.segs.iter().any(|s| matches!(s, Seg::Inline { inline: Inline::Table { table }, .. } if table.cells.iter().any(|c| c.paras.iter().any(|p| p.segs.iter().any(here))))) {
+                sl.flow.tables.iter().find(|t| t.para == pi).map(|t| t.frame)
+            } else {
+                continue;
+            };
+            return doc.page_of(*sl.frames.get(frame?)?);
+        }
+    }
+    None
+}
+
+fn link_target(doc: &Doc, lay: &DocLayout, d: &LinkDest) -> Option<LinkTarget> {
     match d {
         LinkDest::Url(u) => Some(LinkTarget::Url(u.clone())),
         LinkDest::Email(e) => Some(LinkTarget::Url(if e.starts_with("mailto:") { e.clone() } else { format!("mailto:{e}") })),
         LinkDest::Page(p) => Some(LinkTarget::Page(*p)),
-        LinkDest::Anchor(_) => None,
+        LinkDest::Anchor(a) => anchor_page(doc, lay, a).map(LinkTarget::Page),
     }
 }
 

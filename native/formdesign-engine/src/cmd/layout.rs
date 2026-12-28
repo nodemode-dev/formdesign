@@ -233,6 +233,8 @@ fn parent_id(doc: &Doc, v: Option<&Value>, fallback: Option<ParentId>) -> Result
 }
 
 pub fn insert_pages(doc: &mut Doc, at: usize, count: usize, parent: Option<ParentId>) {
+    let first = at.min(doc.page_count());
+    doc.remap_pages(|n| Some(if n >= first { n + count } else { n }));
     doc.repaginate(|pages, carried, d| {
         let at = at.min(pages.len());
         let mut fresh = Vec::new();
@@ -280,7 +282,13 @@ fn delete_pages(doc: &mut Doc, set: &BTreeSet<usize>) {
         doc.remove_item(id);
     }
     let n = doc.page_count();
-    doc.sections.retain(|s| s.start == 0 || !set.contains(&s.start));
+    doc.remap_pages(|i| (!set.contains(&i)).then(|| i - set.range(..i).count()));
+    let starts: Vec<usize> = doc.sections.iter().map(|s| s.start).collect();
+    let old_count = n + set.len();
+    doc.sections.retain(|s| {
+        let end = starts.iter().copied().filter(|x| *x > s.start).min().unwrap_or(old_count);
+        s.start == 0 || (s.start..end).any(|i| !set.contains(&i))
+    });
     for s in doc.sections.iter_mut() {
         s.start -= set.range(..s.start).count();
         s.start = s.start.min(n.saturating_sub(1));
@@ -541,6 +549,7 @@ fn pages_move(c: &mut Ctx, p: &Value) -> Result<Value> {
         }
     };
     let doc = c.doc_mut()?;
+    doc.remap_pages(|i| Some(map(i)));
     doc.repaginate(|pages, carried, _| {
         let pg = pages.remove(from);
         pages.insert(to, pg);
@@ -565,7 +574,8 @@ fn duplicate_spread(c: &mut Ctx, p: &Value) -> Result<Value> {
     let spread = doc.spreads.get(si).cloned().ok_or_else(|| EngineError::new(format!("no spread {si}")))?;
     let first = doc.first_page_of_spread(si);
     let np = spread.pages.len();
-    let copies: Vec<ItemId> = spread.items.iter().filter_map(|id| ops::duplicate(doc, *id, Vec2::ZERO, Some(Home::Spread(si)))).collect();
+    let copies = ops::duplicate_all(doc, &spread.items, Vec2::ZERO, Some(Home::Spread(si)));
+    doc.remap_pages(|n| Some(if n >= first + np { n + np } else { n }));
     doc.repaginate(|pages, carried, d| {
         let fresh: Vec<_> = spread.pages.iter().map(|pg| {
             let mut x = d.blank_page();
@@ -711,6 +721,8 @@ fn pages_import(c: &mut Ctx, p: &Value) -> Result<Value> {
     }
     let k = picked.len();
     let mut carried_ids = Vec::new();
+    let first = at.min(dst.page_count());
+    dst.remap_pages(|n| Some(if n >= first { n + k } else { n }));
     dst.repaginate(|pages, carried, d| {
         let at = at.min(pages.len());
         let fresh: Vec<formdesign_model::page::Page> = picked.iter().map(|a| {

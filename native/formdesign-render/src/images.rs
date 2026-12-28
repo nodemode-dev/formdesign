@@ -1,7 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, Weak};
 
-use formdesign_model::ids::AssetId;
 use formdesign_model::item::Asset;
 use formdesign_text::fonts::Shelf;
 
@@ -38,33 +37,34 @@ pub fn is_vector(a: &Asset) -> bool {
     is_pdf(a) || is_svg(a)
 }
 
-type Cache = HashMap<(AssetId, u32), Option<Arc<Decoded>>>;
-type PixCache = HashMap<(AssetId, u32), Option<Arc<vello_cpu::Pixmap>>>;
-type PdfCache = HashMap<AssetId, Option<Arc<Vec<u8>>>>;
+type Key = (usize, u32, u32);
+type Cache<T> = HashMap<Key, (Weak<Vec<u8>>, Option<Arc<T>>)>;
 
 #[derive(Default)]
 pub struct Images {
-    cache: RwLock<Cache>,
-    pix: RwLock<PixCache>,
-    drawn: RwLock<PdfCache>,
-    made_from: RwLock<HashMap<AssetId, Arc<Vec<u8>>>>,
+    cache: RwLock<Cache<Decoded>>,
+    pix: RwLock<Cache<vello_cpu::Pixmap>>,
+    drawn: RwLock<Cache<Vec<u8>>>,
     fonts: Shelf,
+}
+
+fn key_of(asset: &Asset, scale: f64) -> Key {
+    let step = if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 };
+    (Arc::as_ptr(&asset.data) as usize, asset.page, step)
+}
+
+fn keep<T>(m: &mut Cache<T>, key: Key, asset: &Asset, made: Option<Arc<T>>) {
+    m.retain(|_, v| v.0.strong_count() > 0);
+    if key.2 != 0 {
+        let top = m.keys().filter(|k| k.0 == key.0 && k.1 == key.1).map(|k| k.2).max().unwrap_or(0);
+        m.retain(|k, _| k.0 != key.0 || k.1 != key.1 || k.2 == top);
+    }
+    m.insert(key, (Arc::downgrade(&asset.data), made));
 }
 
 impl Images {
     pub fn with_fonts(fonts: Shelf) -> Images {
         Images { fonts, ..Images::default() }
-    }
-
-    /// Asset numbers start over in every document, so what is kept under one goes when another document's file has it.
-    fn same_file(&self, asset: &Asset) {
-        if self.made_from.read().ok().and_then(|m| m.get(&asset.id).map(|d| Arc::ptr_eq(d, &asset.data))) == Some(true) {
-            return;
-        }
-        self.forget(asset.id);
-        if let Ok(mut m) = self.made_from.write() {
-            m.insert(asset.id, asset.data.clone());
-        }
     }
 
     pub fn pdf_of(&self, asset: &Asset) -> Option<Arc<Vec<u8>>> {
@@ -74,21 +74,20 @@ impl Images {
         if !is_svg(asset) {
             return None;
         }
-        self.same_file(asset);
-        if let Some(hit) = self.drawn.read().ok().and_then(|m| m.get(&asset.id).cloned()) {
+        let key = (Arc::as_ptr(&asset.data) as usize, 0, 0);
+        if let Some(hit) = self.drawn.read().ok().and_then(|m| m.get(&key).map(|v| v.1.clone())) {
             return hit;
         }
         let made = crate::svg::to_pdf(&asset.data, self.fonts.database()).ok().map(Arc::new);
         if let Ok(mut m) = self.drawn.write() {
-            m.insert(asset.id, made.clone());
+            keep(&mut m, key, asset, made.clone());
         }
         made
     }
 
     pub fn pixmap(&self, asset: &Asset, scale: f64) -> Option<Arc<vello_cpu::Pixmap>> {
-        self.same_file(asset);
-        let key = (asset.id, if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
-        if let Some(hit) = self.pix.read().ok().and_then(|m| m.get(&key).cloned()) {
+        let key = key_of(asset, scale);
+        if let Some(hit) = self.pix.read().ok().and_then(|m| m.get(&key).map(|v| v.1.clone())) {
             return hit;
         }
         let made = self.get(asset, scale).filter(|d| d.width > 0 && d.height > 0 && d.width <= 65535 && d.height <= 65535).map(|d| {
@@ -97,40 +96,19 @@ impl Images {
             Arc::new(vello_cpu::Pixmap::from_parts(px, d.width as u16, d.height as u16))
         });
         if let Ok(mut m) = self.pix.write() {
-            if key.1 != 0 {
-                let top = m.keys().filter(|k| k.0 == key.0).map(|k| k.1).max().unwrap_or(0);
-                m.retain(|k, _| k.0 != key.0 || k.1 == top);
-            }
-            m.insert(key, made.clone());
+            keep(&mut m, key, asset, made.clone());
         }
         made
     }
 
-    pub fn forget(&self, asset: AssetId) {
-        if let Ok(mut m) = self.cache.write() {
-            m.retain(|k, _| k.0 != asset);
-        }
-        if let Ok(mut m) = self.pix.write() {
-            m.retain(|k, _| k.0 != asset);
-        }
-        if let Ok(mut m) = self.drawn.write() {
-            m.remove(&asset);
-        }
-    }
-
     pub fn get(&self, asset: &Asset, scale: f64) -> Option<Arc<Decoded>> {
-        self.same_file(asset);
-        let key = (asset.id, if is_vector(asset) { (scale * 4.0).ceil().clamp(1.0, 64.0) as u32 } else { 0 });
-        if let Some(hit) = self.cache.read().ok().and_then(|m| m.get(&key).cloned()) {
+        let key = key_of(asset, scale);
+        if let Some(hit) = self.cache.read().ok().and_then(|m| m.get(&key).map(|v| v.1.clone())) {
             return hit;
         }
-        let decoded = if is_vector(asset) { self.pdf_of(asset).and_then(|data| render_pdf(data, asset.page, key.1 as f64 / 4.0)) } else { decode(&asset.data) }.map(Arc::new);
+        let decoded = if is_vector(asset) { self.pdf_of(asset).and_then(|data| render_pdf(data, asset.page, key.2 as f64 / 4.0)) } else { decode(&asset.data) }.map(Arc::new);
         if let Ok(mut m) = self.cache.write() {
-            if key.1 != 0 {
-                let top = m.keys().filter(|k| k.0 == key.0).map(|k| k.1).max().unwrap_or(0);
-                m.retain(|k, _| k.0 != key.0 || k.1 == top);
-            }
-            m.insert(key, decoded.clone());
+            keep(&mut m, key, asset, decoded.clone());
         }
         decoded
     }

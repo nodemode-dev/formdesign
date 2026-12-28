@@ -71,7 +71,7 @@
       <img src="docs/images/formdesign-export.png" alt="The Export dialog listing PDF, IDML, EPUB, HTML, website, PNG, JPEG, SVG, text and XML formats, with PDF print options" width="100%">
       <br><sub>The Export dialog, with PDF print options.</sub>
       <h3>Export what the job needs</h3>
-      Bleed, crop marks, transparency flattening, PDF standards and tagged PDF, or a website your readers open on a phone.
+      Bleed, crop marks, PDF standards and tagged PDF, or a website your readers open on a phone.
     </td>
     <td width="50%" valign="top">
       <h3>The Make pass</h3>

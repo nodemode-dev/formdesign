@@ -62,7 +62,7 @@ def load(path: str) -> dict:
 
 def save(path: str, b: dict) -> None:
     b = {"format": BOOK_FORMAT, "version": 1, "documents": b["documents"], "styleSource": b.get("styleSource", 0)}
-    Path(path).write_text(json.dumps(b, indent=2), encoding="utf-8")
+    write_atomic(Path(path), json.dumps(b, indent=2).encode("utf-8"))
 
 
 def create(name: str) -> str:

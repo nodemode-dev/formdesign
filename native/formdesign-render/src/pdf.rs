@@ -86,10 +86,16 @@ fn nf(x: f64) -> NormalizedF32 {
 }
 
 fn stops(v: &[(f64, Color, f64)], alpha: f64) -> Vec<Stop> {
-    let all_cmyk = v.iter().all(|(_, c, _)| matches!(c, Color::Cmyk(_)));
+    let process = |c: &Color| matches!(c, Color::Cmyk(_) | Color::Ink { cmyk: Some(_), .. });
+    let all_cmyk = v.iter().any(|(_, c, _)| process(c)) && v.iter().all(|(_, c, _)| process(c) || matches!(c, Color::Gray(_)) || *c == Color::white());
     v.iter()
         .map(|(o, c, a)| {
-            let c = if all_cmyk { *c } else { Color::Rgb(c.to_rgb()) };
+            let c = match *c {
+                c if !all_cmyk => Color::Rgb(c.to_rgb()),
+                Color::Gray(g) => Color::Cmyk([0.0, 0.0, 0.0, g]),
+                Color::Ink { cmyk: Some(k), .. } => Color::Cmyk(k),
+                c => cmyk_color(c),
+            };
             Stop { offset: nf(*o), color: kcolor(c), opacity: nf(alpha * a) }
         })
         .collect()

@@ -65,11 +65,37 @@ fn desktop_entry_set(on: bool) -> serde_json::Value {
     serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
 }
 
+#[cfg(unix)]
+fn stop_gently(pid: u32) -> bool {
+    let signal = |name: &str| {
+        std::process::Command::new("kill")
+            .args([name, &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    if !signal("-TERM") {
+        return false;
+    }
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        if !signal("-0") {
+            return true;
+        }
+    }
+    false
+}
+
 fn kill_backend(handle: &tauri::AppHandle) {
     if let Ok(mut guard) = handle.state::<Backend>().0.lock() {
         if let Some(child) = guard.take() {
             #[cfg(windows)]
             win_job::end();
+            #[cfg(unix)]
+            if stop_gently(child.pid()) {
+                return;
+            }
             let _ = child.kill();
         }
     }
@@ -97,6 +123,38 @@ fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail
     std::process::exit(1);
 }
 
+fn engine_gone(handle: &tauri::AppHandle, code: Option<i32>) {
+    let running = handle.state::<Backend>().0.lock().ok().and_then(|mut guard| guard.take());
+    if running.is_none() {
+        return;
+    }
+    session_guard::release();
+    let app = engine_start::APP;
+    let mut text = format!("{app}'s engine stopped while {app} was open, so changes can no longer be saved. Close {app} and open it again to go on.");
+    if let Some(code) = code {
+        text.push_str(&format!("\n\nThe engine's exit code: {code}"));
+    }
+    if let Some(path) = engine_start::engine_log() {
+        text.push_str(&format!("\n\nThe engine's log: {}", path.display()));
+    }
+    eprintln!("formdesign: {text}");
+    let close = handle.clone();
+    let mut dialog = handle
+        .dialog()
+        .message(text)
+        .title(app)
+        .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(format!("Close {app}"), "Keep window open".to_string()));
+    if let Some(window) = handle.get_webview_window("main") {
+        dialog = dialog.parent(&window);
+    }
+    dialog.show(move |yes| {
+        if yes {
+            close.exit(0);
+        }
+    });
+}
+
 fn close_splash(handle: &tauri::AppHandle) {
     if let Some(splash) = handle.get_webview_window("splash") {
         let _ = splash.close();
@@ -111,32 +169,80 @@ fn core_path() -> Option<String> {
     p.is_file().then(|| p.to_string_lossy().into_owned())
 }
 
-fn check_for_updates(handle: tauri::AppHandle) {
-    let configured = handle
+fn updater_configured(handle: &tauri::AppHandle) -> bool {
+    handle
         .config()
         .plugins
         .0
         .get("updater")
         .and_then(|updater| updater.get("pubkey"))
         .and_then(|key| key.as_str())
-        .map_or(false, |key| !key.is_empty());
-    if !configured {
-        return;
+        .is_some_and(|key| !key.is_empty())
+}
+
+#[derive(Default)]
+struct FoundUpdate(Mutex<Option<tauri_plugin_updater::Update>>);
+
+#[derive(Default)]
+struct FetchedUpdate(Mutex<Option<Vec<u8>>>);
+
+#[derive(serde::Serialize)]
+struct UpdateReport {
+    status: &'static str,
+    version: Option<String>,
+    error: Option<String>,
+}
+
+fn update_report(status: &'static str, version: Option<String>, error: Option<String>) -> UpdateReport {
+    UpdateReport { status, version, error }
+}
+
+#[tauri::command]
+async fn check_for_update(app: tauri::AppHandle) -> UpdateReport {
+    if !updater_configured(&app) {
+        return update_report("unconfigured", None, None);
     }
-    tauri::async_runtime::spawn(async move {
-        let Ok(updater) = handle.updater() else { return };
-        let Ok(Some(update)) = updater.check().await else { return };
-        let install = handle
-            .dialog()
-            .message(format!("FormDesign {} is available. Install it and restart?", update.version))
-            .title("Update available")
-            .buttons(MessageDialogButtons::OkCancel)
-            .blocking_show();
-        if install && update.download_and_install(|_, _| {}, || {}).await.is_ok() {
-            kill_backend(&handle);
-            handle.restart();
+    let updater = match app.updater() {
+        Ok(updater) => updater,
+        Err(err) => return update_report("failed", None, Some(err.to_string())),
+    };
+    match updater.check().await {
+        Ok(Some(update)) => {
+            let version = update.version.clone();
+            if let Ok(mut slot) = app.state::<FoundUpdate>().0.lock() {
+                *slot = Some(update);
+            }
+            update_report("available", Some(version), None)
         }
-    });
+        Ok(None) => update_report("current", None, None),
+        Err(err) => update_report("failed", None, Some(err.to_string())),
+    }
+}
+
+#[tauri::command]
+async fn download_update(app: tauri::AppHandle) -> Result<(), String> {
+    let update = app
+        .state::<FoundUpdate>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .ok_or_else(|| "No update is waiting.".to_string())?;
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(|err| err.to_string())?;
+    if let Ok(mut slot) = app.state::<FetchedUpdate>().0.lock() {
+        *slot = Some(bytes);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    let update = app.state::<FoundUpdate>().0.lock().ok().and_then(|slot| slot.clone());
+    let bytes = app.state::<FetchedUpdate>().0.lock().ok().and_then(|mut slot| slot.take());
+    let (Some(update), Some(bytes)) = (update, bytes) else { return Err("No update is waiting.".to_string()) };
+    update.install(bytes).map_err(|err| err.to_string())?;
+    kill_backend(&app);
+    app.restart()
 }
 
 fn move_old_app_folders() {
@@ -193,11 +299,21 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let paths = args.into_iter().skip(1).filter(|a| !a.starts_with('-')).map(|a| std::path::Path::new(&cwd).join(a).display().to_string()).collect();
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            session_guard::offer(app, paths);
+        }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend(Mutex::new(None)))
         .manage(native::NativeState::default())
+        .manage(FoundUpdate::default())
+        .manage(FetchedUpdate::default())
         .invoke_handler(tauri::generate_handler![
             native::native_canvas_start,
             native::native_canvas_frame,
@@ -216,7 +332,10 @@ fn main() {
             session_guard::window_ready,
             titlebar::titlebar_get,
             titlebar::titlebar_set,
-            window_store::window_store_set
+            window_store::window_store_set,
+            check_for_update,
+            download_update,
+            install_update
         ])
         .setup(|app| {
             session_guard::offer(app.handle(), session_guard::from_args());
@@ -359,7 +478,12 @@ fn main() {
                             engine_failed(&handle, engine_start::Failure::Window, &engine_start::Tail::default());
                             return;
                         }
-                        check_for_updates(handle.clone());
+                        while let Some(step) = events.recv().await {
+                            if let Ok(CommandEvent::Terminated(ended)) = step {
+                                engine_gone(&handle, ended.code);
+                                break;
+                            }
+                        }
                     }
                     None => engine_failed(&handle, failure, &tail),
                 }

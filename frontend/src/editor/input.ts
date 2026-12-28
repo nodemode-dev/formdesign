@@ -23,6 +23,8 @@ export class Input {
   private lastMove = 0;
   private hoverQueued: PEvent | null = null;
   private zoomTool = false;
+  readonly ime = document.createElement('textarea');
+  private composing = false;
   onKeyCommand: ((e: KeyboardEvent) => boolean) | null = null;
   keysOff: ((e: KeyboardEvent) => boolean) | null = null;
 
@@ -37,6 +39,65 @@ export class Input {
     window.addEventListener('keydown', (e) => this.onKey(e));
     window.addEventListener('keyup', (e) => { if (e.code === 'Space') { this.space = false; this.setCursor(this.down ? 'grabbing' : ''); } });
     window.addEventListener('blur', () => { this.space = false; });
+    this.setUpIme();
+    vp.onOverlays = () => this.syncIme();
+  }
+
+  private setUpIme(): void {
+    const t = this.ime;
+    t.className = 'fd-ime';
+    t.rows = 1;
+    t.tabIndex = -1;
+    t.spellcheck = false;
+    t.setAttribute('autocomplete', 'off');
+    t.setAttribute('autocapitalize', 'off');
+    t.setAttribute('aria-label', 'Text');
+    this.target.appendChild(t);
+    t.addEventListener('compositionstart', () => { this.composing = true; t.classList.add('is-composing'); });
+    t.addEventListener('compositionupdate', (e) => { t.style.width = `${e.data.length + 1}em`; });
+    t.addEventListener('compositionend', (e) => {
+      this.composing = false;
+      t.classList.remove('is-composing');
+      t.style.width = '';
+      t.value = '';
+      this.paste(e.data);
+    });
+    t.addEventListener('beforeinput', (e) => {
+      const key = e.inputType === 'deleteContentBackward' ? 'Backspace' : e.inputType === 'insertLineBreak' ? 'Enter' : '';
+      if (!key || this.composing || e.isComposing) return;
+      e.preventDefault();
+      const mods: Mods = { shift: false, alt: false, cmd: false, ctrl: false, space: false };
+      void engine.call('key', { key, mods, zoom: this.vp.view.zoom }).then((r) => { editor.handleRequests(r.meta?.requests); editor.schedule(); this.vp.refreshOverlays(); })
+        .catch((err) => toast(friendly((err as Error).message), 'error'));
+    });
+    t.addEventListener('input', (e) => {
+      const ev = e as InputEvent;
+      if (this.composing || ev.isComposing) return;
+      if (ev.inputType === 'insertText' && ev.data) this.paste(ev.data);
+      t.value = '';
+    });
+    editor.on('selection', () => this.syncIme());
+    editor.on('tool', () => this.syncIme());
+  }
+
+  syncIme(): void {
+    const t = this.ime;
+    const active = document.activeElement;
+    if (!editor.wantsText || !editor.hasDoc || anyDialogOpen()) {
+      if (active === t) t.blur();
+      return;
+    }
+    const caret = this.vp.overlays?.text?.caret as number[] | undefined;
+    if (caret) {
+      const [x, y] = this.vp.toScreen(caret[0], caret[1]);
+      const [, foot] = this.vp.toScreen(caret[2], caret[3]);
+      const height = Math.max(12, Math.min(96, Math.abs(foot - y)));
+      t.style.left = `${Math.round(x)}px`;
+      t.style.top = `${Math.round(y)}px`;
+      t.style.height = `${Math.round(height)}px`;
+      t.style.fontSize = `${Math.round(height * 0.8)}px`;
+    }
+    if (!active || active === document.body) t.focus({ preventScroll: true });
   }
 
   private mods(e: { shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean }): Mods {
@@ -128,6 +189,7 @@ export class Input {
       if (r.result?.tool && r.result.tool !== editor.tool) editor.schedule();
       if (events.some((x) => x.kind !== 'move')) editor.schedule();
       this.vp.refreshOverlays();
+      if (events.some((x) => x.kind === 'up' || x.kind === 'doubleclick')) this.syncIme();
     } catch (err) {
       if (events.some((x) => x.kind === 'up' || x.kind === 'down')) toast(friendly((err as Error).message), 'error');
     } finally {
@@ -158,7 +220,9 @@ export class Input {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (anyDialogOpen() || this.typingTarget(e) || this.keysOff?.(e)) return;
+    if (anyDialogOpen() || (e.target !== this.ime && this.typingTarget(e)) || this.keysOff?.(e)) return;
+    this.syncIme();
+    if (this.composing || e.isComposing || e.keyCode === 229 || e.key === 'Dead' || e.key === 'Process') return;
     if (e.code === 'Space' && !editor.wantsText) {
       if (!this.space) { this.space = true; this.setCursor('grab'); }
       e.preventDefault();
@@ -166,7 +230,7 @@ export class Input {
     }
     if (this.onKeyCommand?.(e)) { e.preventDefault(); return; }
     if (!editor.hasDoc) return;
-    if (e.isComposing || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
     const mods = this.mods(e);
     const typing = editor.wantsText && !mods.cmd && !mods.ctrl;
     const key = e.key === ' ' ? 'space' : e.key;

@@ -40,6 +40,8 @@ def start(home: str, dist: str, notices: str, native: str = "") -> str:
     here = Path(__file__).resolve().parent
     port = _free_port()
     data = _environment(home, dist or str(here / "formdesign_dist"), native, port)
+    if (here / "plugins").is_dir():
+        os.environ["FORMDESIGN_PLUGINS"] = str(here / "plugins")
     if notices or (here / "THIRD-PARTY-NOTICES.txt").is_file():
         os.environ["FORMDESIGN_NOTICES"] = notices or str(here / "THIRD-PARTY-NOTICES.txt")
 

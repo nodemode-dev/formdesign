@@ -21,7 +21,7 @@ from app.engine.core import CoreError, core
 ICC = Path(__file__).resolve().parent.parent / "assets" / "CGATS001Compat-v2-micro.icc"
 
 PDFX = {
-    "x1a": {"id": "PDF/X-1a:2001", "short": "X-1a:2001", "header": "%PDF-1.4", "conformance": "PDF/X-1a:2001"},
+    "x1a": {"id": "PDF/X-1:2001", "short": "X-1a:2001", "header": "%PDF-1.4", "conformance": "PDF/X-1a:2001"},
     "x3": {"id": "PDF/X-3:2002", "short": "X-3:2002", "header": "%PDF-1.4", "conformance": "PDF/X-3:2002"},
     "x4": {"id": "PDF/X-4", "short": "X-4", "header": "%PDF-1.6", "conformance": "PDF/X-4"},
 }
@@ -488,6 +488,8 @@ class Builder:
             info = DictionaryObject()
             w._info = w._add_object(info)
         info[NameObject("/GTS_PDFXVersion")] = TextStringObject(spec["id"])
+        if level == "x1a":
+            info[NameObject("/GTS_PDFXConformance")] = TextStringObject(spec["conformance"])
         info[NameObject("/Trapped")] = NameObject("/False")
         info[NameObject("/ModDate")] = TextStringObject(stamp)
         if "/CreationDate" not in info:
