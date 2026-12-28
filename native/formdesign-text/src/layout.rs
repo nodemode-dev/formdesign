@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use formdesign_model::doc::Doc;
+use formdesign_model::doc::{Doc, Headings};
 use formdesign_model::geom::{Affine, BezPath, KShape, Point, Rect};
 use formdesign_model::ids::{ItemId, StoryId};
 use formdesign_model::item::{AutoSize, ItemKind, Shape, WrapMode};
 use formdesign_model::page::format_number;
-use formdesign_model::story::Marker;
+use formdesign_model::story::{Inline, Marker, Para, Seg};
 
 use crate::compose::ParaInput;
 use crate::flow::{Exclusion, Flow, FrameSpec, Flower};
@@ -26,6 +26,7 @@ pub struct DocLayout {
     pub stories: HashMap<StoryId, StoryLayout>,
     pub frame_of: HashMap<ItemId, (StoryId, usize)>,
     pub on_page: HashMap<(StoryId, usize), StoryLayout>,
+    pub heads: Headings,
 }
 
 impl DocLayout {
@@ -55,6 +56,61 @@ struct DocCtx<'a> {
     frame_items: Vec<ItemId>,
     exc: crate::compose::Exceptions,
     notes: std::collections::HashMap<usize, usize>,
+    heads: &'a Headings,
+}
+
+fn collect_headings(doc: &Doc, lay: &DocLayout) -> Headings {
+    let names = header_names(doc);
+    let styles: std::collections::HashSet<&str> = doc.variables.iter().filter(|v| names.contains(&v.name.as_str())).filter_map(|v| v.value.get("style").and_then(|s| s.as_str())).collect();
+    if styles.is_empty() {
+        return Headings::default();
+    }
+    let mut found: HashMap<&str, Vec<((usize, i64, i64, usize, usize, i64), String)>> = HashMap::new();
+    for (order, (sid, story)) in doc.stories.iter().enumerate() {
+        let Some(l) = lay.stories.get(sid) else { continue };
+        if l.frames.first().is_none_or(|f| doc.parent_of(*f).is_some()) {
+            continue;
+        }
+        let mut last = None;
+        for line in &l.flow.lines {
+            if last.is_some_and(|p| p >= line.para) {
+                continue;
+            }
+            last = Some(line.para);
+            let Some(para) = story.paras.get(line.para) else { continue };
+            let Some(style) = styles.get(para.style.as_str()).copied() else { continue };
+            let Some(fid) = l.frames.get(line.frame) else { continue };
+            let Some(page) = doc.page_of(*fid) else { continue };
+            if uses_variable(std::slice::from_ref(para), &names) {
+                continue;
+            }
+            let text = para.plain();
+            if text.trim().is_empty() {
+                continue;
+            }
+            let b = doc.bounds(*fid).unwrap_or_default();
+            found.entry(style).or_default().push(((page, b.y0.round() as i64, b.x0.round() as i64, order, line.column, line.baseline.round() as i64), text));
+        }
+    }
+    Headings(found.into_iter().map(|(style, mut list)| {
+        list.sort_by_key(|h| h.0);
+        (style.to_string(), list.into_iter().map(|(at, text)| (at.0, text)).collect())
+    }).collect())
+}
+
+fn header_names(doc: &Doc) -> Vec<&str> {
+    doc.variables.iter().filter(|v| v.kind == "runningHeader").map(|v| v.name.as_str()).collect()
+}
+
+fn uses_variable(paras: &[Para], names: &[&str]) -> bool {
+    paras.iter().any(|p| {
+        p.segs.iter().any(|s| match s {
+            Seg::Inline { inline: Inline::Variable { name }, .. } => names.contains(&name.as_str()),
+            Seg::Inline { inline: Inline::Table { table }, .. } => table.cells.iter().any(|c| uses_variable(&c.paras, names)),
+            Seg::Inline { inline: Inline::Footnote { paras }, .. } => uses_variable(paras, names),
+            _ => false,
+        })
+    })
 }
 
 /// Footnote numbers that restart on every page or section, from where the previous flow placed each note.
@@ -120,7 +176,8 @@ impl Context for DocCtx<'_> {
     }
 
     fn variable(&self, name: &str, frame: usize) -> String {
-        self.doc.variable_text_in(name, self.pages.get(frame).copied().flatten(), self.frame_items.get(frame).copied())
+        let page = self.pages.get(frame).copied().flatten();
+        self.doc.variable_text_with(name, page, self.frame_items.get(frame).copied(), self.heads)
     }
 
     fn marker(&self, marker: Marker, frame: usize) -> String {
@@ -283,6 +340,7 @@ pub fn frame_spec(doc: &Doc, id: ItemId) -> Option<FrameSpec> {
         grow: !t.vertical && matches!(t.autosize, AutoSize::Height | AutoSize::Both),
         grid: if t.vertical { None } else { grid },
         page: page.unwrap_or(0),
+        page_number: doc.page_number(page.unwrap_or(0)),
         shape,
         vertical: t.vertical,
         span_notes: !t.vertical && ((t.span_notes && t.column_plan(inner.width()).0 > 1) || note_columns > 0),
@@ -309,10 +367,10 @@ pub fn layout_story(doc: &Doc, fonts: &FontBook, sid: StoryId) -> Option<StoryLa
 }
 
 pub fn layout_story_at(doc: &Doc, fonts: &FontBook, sid: StoryId, page: Option<usize>) -> Option<StoryLayout> {
-    layout_story_with(doc, fonts, sid, page, None)
+    layout_story_with(doc, fonts, sid, page, None, &Headings::default())
 }
 
-fn layout_story_with(doc: &Doc, fonts: &FontBook, sid: StoryId, page: Option<usize>, preset: Option<&std::collections::HashMap<usize, usize>>) -> Option<StoryLayout> {
+fn layout_story_with(doc: &Doc, fonts: &FontBook, sid: StoryId, page: Option<usize>, preset: Option<&std::collections::HashMap<usize, usize>>, heads: &Headings) -> Option<StoryLayout> {
     let story = doc.story(sid)?;
     let frames: Vec<ItemId> = story.frames.iter().copied().filter(|f| doc.item(*f).is_some()).collect();
     let pages: Vec<Option<usize>> = match page {
@@ -320,7 +378,7 @@ fn layout_story_with(doc: &Doc, fonts: &FontBook, sid: StoryId, page: Option<usi
         None => frames.iter().map(|f| doc.page_of(*f)).collect(),
     };
     let words: Vec<String> = doc.prefs.get("hyphenationExceptions").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|w| w.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    let mut ctx = DocCtx { doc, pages, frame_items: frames.clone(), exc: crate::compose::parse_exceptions(&words), notes: preset.cloned().unwrap_or_default() };
+    let mut ctx = DocCtx { doc, pages, frame_items: frames.clone(), exc: crate::compose::parse_exceptions(&words), notes: preset.cloned().unwrap_or_default(), heads };
     let path_frame = frames.first().and_then(|f| doc.item(*f)).and_then(|it| match &it.kind {
         ItemKind::Text(t) => t.on_path.clone().map(|p| (it.shape.to_path(&it.corner), p)),
         _ => None,
@@ -399,6 +457,17 @@ pub fn layout_doc(doc: &Doc, fonts: &FontBook) -> DocLayout {
             out.stories.insert(*sid, l);
         }
     }
+    let mut heads = collect_headings(doc, &out);
+    let names = header_names(doc);
+    let users: Vec<StoryId> = doc.stories.iter().filter(|(_, st)| !names.is_empty() && st.frames.first().is_some_and(|f| doc.parent_of(*f).is_none()) && uses_variable(&st.paras, &names)).map(|(s, _)| *s).collect();
+    for sid in &users {
+        if let Some(l) = layout_story_with(doc, fonts, *sid, None, None, &heads) {
+            out.stories.insert(*sid, l);
+        }
+    }
+    if !users.is_empty() {
+        heads = collect_headings(doc, &out);
+    }
     let notes = doc.prefs.get("footnotes");
     if notes.and_then(|v| v.get("scope")).and_then(|v| v.as_str()) == Some("document") {
         let restart = notes.and_then(|v| v.get("restart")).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -411,7 +480,7 @@ pub fn layout_doc(doc: &Doc, fonts: &FontBook) -> DocLayout {
             }
             maps = next;
             for (sid, map) in &maps {
-                if let Some(l) = layout_story_with(doc, fonts, *sid, None, Some(map)) {
+                if let Some(l) = layout_story_with(doc, fonts, *sid, None, Some(map), &heads) {
                     out.stories.insert(*sid, l);
                 }
             }
@@ -437,10 +506,11 @@ pub fn layout_doc(doc: &Doc, fonts: &FontBook) -> DocLayout {
                 guard += 1;
                 cur = if guard < 8 { doc.parent(c).and_then(|p| p.based_on) } else { None };
             }
-            if hit && let Some(l) = layout_story_at(doc, fonts, *sid, Some(abs)) {
+            if hit && let Some(l) = layout_story_with(doc, fonts, *sid, Some(abs), None, &heads) {
                 out.on_page.insert((*sid, abs), l);
             }
         }
     }
+    out.heads = heads;
     out
 }

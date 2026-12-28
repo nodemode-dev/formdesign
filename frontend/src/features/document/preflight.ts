@@ -17,6 +17,7 @@ const KINDS: Record<string, { label: string; icon: string; order: number }> = {
   overset: { label: 'Overset text', icon: 'overset', order: 0 },
   missingFont: { label: 'Missing fonts', icon: 'missingFont', order: 1 },
   missingLink: { label: 'Missing links', icon: 'missingLink', order: 2 },
+  missingDestination: { label: 'Links with no destination', icon: 'missingLink', order: 2.5 },
   lowResolution: { label: 'Low resolution images', icon: 'lowResolution', order: 3 },
   rgbColor: { label: 'RGB in print', icon: 'rgbColor', order: 4 },
   emptyText: { label: 'Empty text frames', icon: 'emptyText', order: 5 },

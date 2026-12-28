@@ -241,7 +241,7 @@ def check() -> List[str]:
     problems += _compare("crate", crates, listed)
     problems += _vendored_problems(crates)
     assets = notices_assets.expected(REPO)
-    for kind in ("font", "data"):
+    for kind in ("font", "data", "library"):
         problems += _compare(kind, {(n, v) for k, n, v in assets if k == kind}, listed)
     if not any(kind == "runtime" for kind, _name, _version in listed):
         problems.append("the Python runtime has no notice")

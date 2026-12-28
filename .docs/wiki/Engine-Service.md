@@ -34,6 +34,8 @@ The engine is a FastAPI application on 127.0.0.1:8196. It supervises the layout 
 | Find/Change queries | `GET`, `POST` and `DELETE /api/find/queries` (twelve built in, the rest one file each in the data folder's Queries folder) |
 | Preflight profiles | `GET`, `POST` and `DELETE /api/preflight/profiles` (five built in, the rest one file each in the Preflight folder) |
 | Libraries | `GET`, `POST` and `DELETE /api/libraries`; `GET`, `POST`, `PATCH` and `DELETE /api/libraries/items`; `POST /api/libraries/place` (one `.fdlib` file each in the Libraries folder or `FORMDESIGN_LIBRARIES_DIR`) |
+| Other Form apps | `GET /api/link` (apps, waiting parcels, whether the document can be sent back), `/api/link/editor?item=`; `POST /api/link/send`, `edit`, `back`, `open-app`, `/api/link/parcels/{id}/open`, `place`, `replace`, `decline`. The window socket sends `{type: "link"}` when apps or parcels change |
+| Drawings | `GET /api/place/drawing`; `POST /api/place/drawing/scan {path}`, `install`, `/api/place/drawing/{token}/{page}`; `GET` its `preview` (`.cdr` and `.cmx` through the separate reader) |
 | Workspaces and shortcut sets | `GET`, `POST` and `DELETE /api/prefs/workspaces` and `/api/prefs/shortcuts` (one JSON file each in the Workspaces and Shortcuts folders; built-in names reserved) |
 | ICC profiles | `POST /api/prefs/profiles {path}` loads a profile into the core and keeps it in the Profiles folder; every profile there loads when the engine starts |
 | Language dictionaries | `GET /api/dictionaries`; `POST /api/dictionaries/install {code}` (from the LibreOffice dictionaries repository), `POST /api/dictionaries/add {code, aff, dic}`; `DELETE /api/dictionaries?code=` (UTF-8 copies in the Dictionaries folder) |

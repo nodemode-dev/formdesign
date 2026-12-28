@@ -10,6 +10,7 @@ if /i "%CMD%"=="dev" ( call setup\boot_all.bat & goto :eof )
 if /i "%CMD%"=="install" ( call setup\install_all.bat %ARG% & goto :eof )
 if /i "%CMD%"=="install-core" ( call setup\install_core.bat & goto :eof )
 if /i "%CMD%"=="install-fonts" ( call setup\install_fonts.bat & goto :eof )
+if /i "%CMD%"=="install-link" ( call setup\install_link.bat %ARG% & goto :eof )
 if /i "%CMD%"=="install-desktop" ( call setup\install_desktop.bat & goto :eof )
 if /i "%CMD%"=="backend" ( call setup\boot_backend.bat & goto :eof )
 if /i "%CMD%"=="frontend" ( call setup\boot_frontend.bat & goto :eof )
@@ -56,7 +57,7 @@ if exist backend\venv\Scripts\python.exe set "PY=backend\venv\Scripts\python.exe
 exit /b %errorlevel%
 :usage
 echo formdesign.bat [command]
-echo   boot ^| install [--lite] ^| install-core ^| install-fonts ^| install-desktop ^| backend ^| frontend
+echo   boot ^| install [--lite] ^| install-core ^| install-fonts ^| install-link ^| install-desktop ^| backend ^| frontend
 echo   build ^| serve ^| freeze ^| desktop dev ^| desktop build ^| make ^| export ^| templates ^| cmd ^| commands ^| actions ^| tools ^| tool ^| run mcp [--attach] [--check] ^| mcp ^| mcpb check^|build DIR ^| claude ^| agents ^| build-app
 echo   doctor ^| counts ^| clean [--all] ^| help
 exit /b 0

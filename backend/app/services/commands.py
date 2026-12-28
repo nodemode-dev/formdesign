@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import secrets
 from pathlib import Path
 
@@ -26,7 +27,8 @@ def meta() -> dict:
         try:
             d = json.loads(META_FILE.read_text(encoding="utf-8"))
             _meta = d if isinstance(d, dict) else {}
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            logging.getLogger("formdesign.commands").warning("command descriptions not read: %s", exc)
             _meta = {}
     return _meta
 

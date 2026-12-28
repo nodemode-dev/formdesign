@@ -30,7 +30,7 @@ Name the area the change mostly lives in: `core` (native/formdesign-core), `engi
 - Conventional Commits with the area as the scope: `feat(intake): read pages and dates from a brief`.
 - No emoji, no em dash, in messages or anywhere in the tree.
 - One coherent change per commit; the version bump commit comes last in a release series.
-- Commit identity for release work: `nodemode-ai <mackin@nodemode.ai>`.
+- Commit identity for nodemode-ai's own work, releases included: `nodemode-ai <mackin@nodemode.ai>`. A contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email; nobody re-authors, re-signs, squashes or rebases another person's commits.
 
 ## Versioning
 

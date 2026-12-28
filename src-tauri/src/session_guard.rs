@@ -53,8 +53,13 @@ pub fn quit_ack() {
 /// Every document is saved or let go: close FormDesign.
 #[tauri::command]
 pub fn quit_now(app: tauri::AppHandle) {
-    QUIT_OK.store(true, Ordering::SeqCst);
+    release();
     app.exit(0);
+}
+
+/// Lets the next close or quit go ahead without asking the window.
+pub fn release() {
+    QUIT_OK.store(true, Ordering::SeqCst);
 }
 
 fn openable(path: &str) -> bool {

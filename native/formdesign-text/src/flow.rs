@@ -39,6 +39,7 @@ pub struct FrameSpec {
     pub grow: bool,
     pub grid: Option<(f64, f64)>,
     pub page: usize,
+    pub page_number: u32,
     pub shape: Option<BezPath>,
     pub vertical: bool,
     pub span_notes: bool,
@@ -619,20 +620,21 @@ impl<'a> Flower<'a> {
 
     fn page_start(&self, cur: Cursor, kind: Start) -> Option<Cursor> {
         let here = self.frames[cur.frame].page;
+        let parity = |f: usize| match kind {
+            Start::NextOddPage => !self.frames[f].page_number.is_multiple_of(2),
+            Start::NextEvenPage => self.frames[f].page_number.is_multiple_of(2),
+            _ => true,
+        };
+        if cur.top && cur.column == 0 && cur.frame == 0 && parity(0) {
+            return Some(cur);
+        }
         let mut f = cur.frame;
         loop {
             f += 1;
             if f >= self.frames.len() {
                 return None;
             }
-            let p = self.frames[f].page;
-            let ok = p != here
-                && match kind {
-                    Start::NextOddPage => p.is_multiple_of(2),
-                    Start::NextEvenPage => !p.is_multiple_of(2),
-                    _ => true,
-                };
-            if ok {
+            if self.frames[f].page != here && parity(f) {
                 return Some(Cursor { frame: f, column: 0, y: self.frames[f].inner.y0, baseline: None, top: true });
             }
         }
@@ -1128,6 +1130,7 @@ impl<'a> Flower<'a> {
         let continued = t.attrs.get("continued").and_then(|v| v.as_str()).map(str::to_string).filter(|s| !s.trim().is_empty());
         let mut r = 0;
         let mut guard = 0;
+        let mut placed = false;
         while r < rows {
             guard += 1;
             if guard > rows * 4 + 16 {
@@ -1169,6 +1172,7 @@ impl<'a> Flower<'a> {
                     heights[r] = rest_h.max(4.0);
                     out.tables.push(std::mem::replace(&mut frag, TableFrag { para: pi, frame: 0, column: 0, rows: Vec::new(), cells: Vec::new() }));
                     c = self.next_column(c)?;
+                    placed = false;
                     frag.frame = c.frame;
                     frag.column = c.column;
                     y = self.frames[c.frame].inner.y0;
@@ -1184,13 +1188,17 @@ impl<'a> Flower<'a> {
                     continue;
                 }
             }
-            if y + h > self.bottom(c.frame, c.column) + 0.5 && !frag.rows.is_empty() {
-                out.tables.push(std::mem::replace(&mut frag, TableFrag { para: pi, frame: 0, column: 0, rows: Vec::new(), cells: Vec::new() }));
+            if y + h > self.bottom(c.frame, c.column) + 0.5 && (placed || !c.top) {
+                let began = !frag.rows.is_empty();
+                if began {
+                    out.tables.push(std::mem::replace(&mut frag, TableFrag { para: pi, frame: 0, column: 0, rows: Vec::new(), cells: Vec::new() }));
+                }
                 c = self.next_column(c)?;
+                placed = false;
                 frag.frame = c.frame;
                 frag.column = c.column;
                 y = self.frames[c.frame].inner.y0;
-                if let Some(label) = &continued {
+                if let Some(label) = continued.as_ref().filter(|_| began) {
                     y += self.continued_row(label, &col_x, c, y, &mut frag);
                 }
                 if r >= headers.len() {
@@ -1202,6 +1210,7 @@ impl<'a> Flower<'a> {
                 continue;
             }
             self.table_row(t, &heights, r, y, h, &col_x, &cell_lines, c, &mut frag);
+            placed = true;
             y += h;
             r += 1;
         }

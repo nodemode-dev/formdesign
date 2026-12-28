@@ -21,7 +21,7 @@ How changes are made to FormDesign. The branch model, commit format and version 
 | Licences | Vet a dependency's licence before adding it: permissive is fine everywhere, GPL never in what ships, AGPL never. Record non-trivial choices in `NOTICE.md`. |
 | No comments in code | What a comment would say goes in the folder's HASHOUT log, anchored by file and symbol. |
 | Versions with dots | `X.Y.Z` in version files, `vX.Y.Z` in prose and tags. |
-| Commits by nodemode-ai | Commits are authored as nodemode-ai; the owner's `fpush` signs them, opens the pull request and merges it with a merge commit, never squashed. |
+| Commits under your own name | nodemode-ai's own work is authored as nodemode-ai; the owner's `fpush` signs it, opens the pull request and merges it with a merge commit, never squashed. A contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email; nobody re-authors, re-signs, squashes or rebases another person's commits. |
 
 ## Making a change
 
@@ -33,6 +33,7 @@ How changes are made to FormDesign. The branch model, commit format and version 
 | An MCP tool | `TOOLS` in `backend/app/routers/mcp.py` | `./formdesign agents sync` |
 | A built-in template | a category folder under `backend/app/templates/library/` | the checker, both sweeps, `./formdesign agents sync` |
 | A dependency | `frontend/package.json`, `backend/requirements.txt` (and the macOS twin), `native/Cargo.toml` | licence check, `NOTICE.md` |
+| The drawing editor for artwork | formvector in formai-binaries, never `frontend/vendor/` | move the pin ([[Formvector]]) |
 
 Then update the folder's `HASHOUT_LOG.md` for anything a reader would need explained, and this wiki's page when a contract changed.
 
@@ -44,7 +45,7 @@ Then update the folder's `HASHOUT_LOG.md` for anything a reader would need expla
 
 | Job | What it checks |
 | --- | --- |
-| frontend | `npm ci`, `npm audit --audit-level=low`, `npm run build` |
+| frontend | `setup/formvector.py` ([[Formvector]]), `npm ci`, `npm audit --audit-level=low`, `npm run build` |
 | backend | install, compile every module, `formdesign_engine.py --selfcheck`, the template library lint, `setup/agents.py sync --check`, then boot the engine and probe it |
 | layout | install the engine, fonts and core, and lay out a newsletter and a flyer from the command line |
 | test | `cargo test` for the layout core, the engine tests, and `setup/notices.py --check` |

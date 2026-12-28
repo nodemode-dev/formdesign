@@ -34,12 +34,16 @@ FormDesign names no other application or its maker (see `CLAUDE.md`); formats ar
 | fontdb, harfrust, skrifa (read-fonts, font-types) | MIT (fontdb, harfrust), MIT OR Apache-2.0 (skrifa) | font discovery, OpenType shaping and font metrics in `native/formdesign-text` |
 | unicode-linebreak, unicode-bidi, unicode-segmentation | Apache-2.0 (unicode-linebreak), MIT OR Apache-2.0 (the rest) | line-break opportunities (UAX 14) and bidirectional text (UAX 9) |
 | vello_cpu, kurbo, peniko, krilla, hayro, image and their dependencies | MIT OR Apache-2.0 (vello_cpu, kurbo, peniko, krilla, hayro, image), MIT, BSD, Zlib (dependencies, per `cargo metadata`) | page rendering, PDF writing, placed PDFs and image decoding in `native/formdesign-render` |
+| krilla-svg 0.8.1 (https://github.com/LaurenzV/krilla), usvg and resvg 0.47 (https://github.com/linebender/resvg), with roxmltree, simplecss, svgtypes, rustybuzz, ttf-parser, tiny-skia, data-url, rgb, pico-args, xmlwriter and the unicode crates they use | MIT OR Apache-2.0 (krilla-svg, usvg, resvg, roxmltree, simplecss, svgtypes, ttf-parser, data-url, the unicode crates; unicode-properties also Unicode-3.0), MIT (rustybuzz, rgb, pico-args, xmlwriter), BSD-3-Clause (tiny-skia) | reading SVG and drawing a placed one as vectors in `native/formdesign-render`; artwork's shapes, and the filters shapes cannot say, in `native/formdesign-engine` |
 | hypher 0.1.8 (https://github.com/typst/hypher) | MIT OR Apache-2.0 (code); the embedded hyphenation patterns keep their own licences, read from each `patterns/hyph-*.tex` at tag v0.1.8: MIT for as, be, bn, cs, de, el, en, es, et, fi, fr, gu, hi, kn, la, lt, ml, mr, no, or, pa, pl, sq, sv, ta, te, tk; LPPL for af, ca, da, hr, is, it, ka, kmr, mn, nl, ru, sh, sl, tr, uk; BSD for bg, BSD-3-Clause for pt; the Unlicense for gl; a free-use grant for sa; hu used under MPL-1.1 (of MPL-1.1, GPL-2.0 or LGPL-2.1), its source in that file | hyphenation, compiled into the layout core unmodified. Slovak (`hyph-sk.tex`, GPL-2.0-or-later) is left out: `native/formdesign-text` turns hypher's default features off and lists every other language, so Slovak text is not hyphenated |
 | quick-xml, zip | MIT, MIT | IDML and EPUB in `native/formdesign-interchange` |
 | i_overlay 2.2 (with i_float, i_shape, i_tree, i_key_sort; https://github.com/iShape-Rust/iOverlay) | MIT | Pathfinder: union, difference, intersection and exclusion of shapes in `native/formdesign-engine` |
 | qrcodegen 1.8 (Project Nayuki, https://www.nayuki.io/page/qr-code-generator-library) | MIT | QR code encoding in `native/formdesign-engine` |
 | moxcms 0.8 (https://github.com/awxkee/moxcms) | BSD-3-Clause OR Apache-2.0 (used under Apache-2.0) | ICC colour transforms for soft proofing in `native/formdesign-engine` |
 | xterm.js 6.0.0 and @xterm/addon-fit 0.11.0 (https://github.com/xtermjs/xterm.js) | MIT, Copyright (c) 2017-2019 The xterm.js authors, 2014-2016 SourceLair Private Company, 2012-2013 Christopher Jeffrey | the Terminal panel in `frontend/src/features/terminal.ts` |
+| formlink 0.1.0 (nodemode-ai, from formai-binaries) | Apache-2.0, same owner | sends work to the other form apps and takes it back; `setup/formlink.py` fetches the release archive, checks it against `backend/formlink.json` and unpacks it into `backend/vendor/formlink` |
+| formvector 0.8.0 (nodemode-ai, from formai-binaries) | Apache-2.0, same owner | the drawing editor for artwork, shared with the other form apps; `setup/formvector.py` fetches the release archive, checks it against `frontend/formvector.json` and unpacks it into `frontend/vendor/formvector` |
+| paper.js 0.12.18 core (http://paperjs.org, https://github.com/paperjs/paper.js) | MIT, Copyright (c) 2011 - 2020, Jürg Lehni & Jonathan Puckey | path geometry inside formvector; loaded with the drawing editor |
 | pywinpty 3.0.5 (https://github.com/andfoy/pywinpty), Windows only | MIT | ConPTY sessions for the Terminal panel in `backend/app/services/pty.py` |
 
 ## Downloaded at your request, not distributed
@@ -47,6 +51,7 @@ FormDesign names no other application or its maker (see `CLAUDE.md`); formats ar
 | Work | License | Notes |
 | --- | --- | --- |
 | Hunspell dictionaries from the LibreOffice dictionaries repository (https://github.com/LibreOffice/dictionaries) | each its own (GPL, LGPL, MPL, BSD or Creative Commons, listed in the dictionary's folder there) | fetched by Edit > Language Dictionaries > Get into your data folder; none ships with FormDesign |
+| vectorimport 0.1.0, the reader for `.cdr` and `.cmx` drawings (https://github.com/nodemode-dev/formai-binaries), with libcdr 0.1.11, librevenge 0.0.7, Little CMS and zlib | Apache-2.0 (vectorimport), MPL-2.0 (libcdr, librevenge, both unmodified), MIT (Little CMS), Zlib, BSL-1.0 | a program of its own, fetched into your data folder when you say yes in File > Place; its licences and the source offer come in the archive, checked file by file against `backend/vectorimport.json` |
 
 ## Distributed with the app
 
@@ -62,6 +67,7 @@ FormDesign names no other application or its maker (see `CLAUDE.md`); formats ar
 | certifi | MPL-2.0 | engine: its `cacert.pem`, frozen unedited |
 | Other Python packages frozen into the engine | MIT: annotated-doc, annotated-types, anyio, et-xmlfile, h11, httptools, jaraco.classes, jaraco.context, jaraco.functools, jeepney, mdurl, more-itertools, pydantic, pydantic-core, pyyaml, typing-inspection, watchfiles; MIT-0: cffi; BSD-3-Clause: click, idna, pycparser, python-dotenv, secretstorage, starlette, websockets; Apache-2.0: opentelemetry-api; MIT OR Apache-2.0: uvloop; Apache-2.0 OR BSD-3-Clause: cryptography (its wheel bundles OpenSSL 3, Apache-2.0); PSF-2.0: typing-extensions and the CPython runtime | read from the installed metadata of `backend/requirements.txt`, 2026-10-23 |
 | @tauri-apps/api, tauri | Apache-2.0 or MIT | desktop shell |
+| tauri-plugin-single-instance | Apache-2.0 or MIT | desktop shell: a second start hands its files to the open window |
 | fastapi, uvicorn, python-multipart | MIT, BSD-3-Clause, Apache-2.0 | engine |
 | Pillow | MIT-CMU | engine, image intake |
 | pypdfium2 (with PDFium) | Apache-2.0 or BSD-3-Clause (PDFium: BSD-3-Clause and Apache-2.0) | engine, reading PDFs into content packs |

@@ -75,6 +75,13 @@ def environment() -> dict[str, str]:
     env["FORMDESIGN_TERMINAL"] = "1"
     if not config.FROZEN:
         env["PATH"] = root + os.pathsep + env.get("PATH", "")
+    elif sys.platform != "win32":
+        for name in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+            kept = env.get(name + "_ORIG")
+            if kept is None:
+                env.pop(name, None)
+            else:
+                env[name] = kept
     return env
 
 
@@ -193,6 +200,8 @@ class Terminals:
         title = spec["label"]
         token, later = "", None
         if spec["cmd"] is None:
+            from app.services import agent_lookup
+            env = agent_lookup.shell_env(env)
             argv = shell_argv()
             title = "Terminal"
         elif preset == "claude":
@@ -247,7 +256,7 @@ class Terminals:
         if kind not in agent_lookup.PROGRAMS:
             raise KeyError(kind)
         name = agent_lookup.PROGRAMS[kind]["title"]
-        env = environment()
+        env = agent_lookup.shell_env(environment())
         argv = agent_lookup.install_argv(kind, env)
         if not argv:
             raise LookupError(f"FormDesign has no install command for {name} on this computer")

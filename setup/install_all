@@ -7,6 +7,8 @@ fd_say "installing the engine"
 ( cd "$FORMDESIGN_ROOT/backend" && ./oc_install )
 fd_say "installing the font library"
 "$FORMDESIGN_ROOT/setup/install_fonts" || fd_say "the font library did not install; templates fall back to Inter, Source Sans 3 and Source Serif 4. Retry with ./formdesign install-fonts"
+fd_say "installing formlink, which sends work to the other Form apps"
+"$FORMDESIGN_ROOT/setup/install_link" || fd_say "formlink did not install; File > Send To stays empty. Retry with ./formdesign install-link"
 if [ "$lite" = 1 ] && fd_core >/dev/null; then
   fd_say "keeping the layout core already built (--lite)"
 else

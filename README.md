@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.99.1" src="https://img.shields.io/badge/version-0.99.1-eef0f4?style=flat-square">
+  <img alt="version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-layout%20core-B7410E?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript and Python" src="https://img.shields.io/badge/typescript%20%2B%20python-engine%20and%20window-3178c6?style=flat-square">
   <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.99.1" src="https://img.shields.io/badge/status-Live%20--%20v0.99.1-2ea043?style=flat-square">
+  <img alt="Status: Live - v1.0.0" src="https://img.shields.io/badge/status-Live%20--%20v1.0.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@
     <td width="25%" valign="top"><h3>Own layout core</h3>A Rust core with its own paragraph composer, spreads, parent pages, threaded stories, footnotes and tables.</td>
     <td width="25%" valign="top"><h3>Templates that fill</h3>71 slotted templates; drop in Markdown, Word, PDFs and images with a brief and Make lays them out.</td>
     <td width="25%" valign="top"><h3>Print and web</h3>Export PDF, IDML, EPUB, HTML, PNG, JPEG and SVG, or publish a responsive multi-page website.</td>
-    <td width="25%" valign="top"><h3>Agent-ready</h3>The same engine from the window, the CLI and an MCP server with 38 tools.</td>
+    <td width="25%" valign="top"><h3>Agent-ready</h3>The same engine from the window, the CLI and an MCP server with 39 tools.</td>
   </tr>
 </table>
 
@@ -71,7 +71,7 @@
       <img src="docs/images/formdesign-export.png" alt="The Export dialog listing PDF, IDML, EPUB, HTML, website, PNG, JPEG, SVG, text and XML formats, with PDF print options" width="100%">
       <br><sub>The Export dialog, with PDF print options.</sub>
       <h3>Export what the job needs</h3>
-      Bleed, crop marks, transparency flattening, PDF standards and tagged PDF, or a website your readers open on a phone.
+      Bleed, crop marks, PDF standards and tagged PDF, or a website your readers open on a phone.
     </td>
     <td width="50%" valign="top">
       <h3>The Make pass</h3>
@@ -84,15 +84,15 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h4>394 layout commands</h4>Spreads and parent pages · Threaded stories · Styles · Tables · Footnotes · Books · Track changes · Preflight · Find/Change · Libraries</td>
+    <td width="33%" valign="top"><h4>399 layout commands</h4>Spreads and parent pages · Threaded stories · Styles · Tables · Footnotes · Books · Track changes · Preflight · Find/Change · Libraries</td>
     <td width="33%" valign="top"><h4>41 tools</h4>Selection · Type · Pen · Shape Builder · Curvature · Knife · Gradient mesh · Artboards · Hand · Zoom</td>
-    <td width="33%" valign="top"><h4>Formats</h4>Opens: Markdown, Word, RTF, HTML, CSV, spreadsheets, PDF, images · Saves: PDF, IDML, EPUB, HTML, PNG, JPEG, SVG, website</td>
+    <td width="33%" valign="top"><h4>Formats</h4>Opens: Markdown, Word, RTF, HTML, CSV, spreadsheets, PDF, SVG, images · Saves: PDF, IDML, EPUB, HTML, PNG, JPEG, SVG, website</td>
   </tr>
 </table>
 
 ## Built for agents
 
-The window, the CLI and the MCP server drive the same engine, and the MCP server exposes 38 tools and five task prompts.
+The window, the CLI and the MCP server drive the same engine, and the MCP server exposes 39 tools and five task prompts.
 
 ```sh
 ./formdesign make article.md photo.jpg --brief "Square ad for Northlight" --out ad.png   # intake, template, fill, export
@@ -150,7 +150,7 @@ The same three demos open inside the app from Home, from Help > Demos, or with t
 
 Prefer it in your browser, or want to contribute? Run the web UI straight from this repo.
 
-**Requires:** Node 20.19 or newer, Python 3.12 or newer, Rust stable (for the layout core), git.
+**Requires:** Node 20.19 or newer, Python 3.12 or newer, Rust stable, 1.92 or newer (for the layout core), git.
 
 ```sh
 git clone git@github.com:nodemode-dev/formdesign.git

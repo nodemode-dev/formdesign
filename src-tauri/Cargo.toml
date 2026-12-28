@@ -1,6 +1,6 @@
 [package]
 name = "formdesign"
-version = "0.99.1"
+version = "1.0.0"
 description = "FormDesign desktop shell"
 authors = ["nodemode-ai"]
 license = "Apache-2.0"
@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 regex = "1"

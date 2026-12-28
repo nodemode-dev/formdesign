@@ -86,7 +86,7 @@ pub fn export(doc: &Doc) -> String {
                 let Some(st) = doc.story(t.story) else { continue };
                 out.push_str(&format!("<{tag}>"));
                 for (i, p) in st.paras.iter().enumerate() {
-                    let text = esc(&p.plain());
+                    let text = esc(&p.full());
                     match map.iter().find(|(s, _)| *s == p.style) {
                         Some((_, ptag)) => out.push_str(&format!("<{ptag}>{text}</{ptag}>")),
                         None => out.push_str(&text),

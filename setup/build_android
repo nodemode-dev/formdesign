@@ -74,6 +74,7 @@ mkdir -p "$STAGE/wheels" "$STAGE/python"
 
 say "4 of 6: the engine, its fonts and the window, staged for Chaquopy"
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' --exclude='app/fonts' -cf - app formdesign_android.py | tar -C "$STAGE/python" -xf -
+cp -R plugins "$STAGE/python/plugins"
 "$STAGE/venv/bin/python" setup/fonts.py frontend/node_modules/@fontsource "$STAGE/python/app/fonts"
 mkdir -p "$STAGE/python/formdesign_dist"
 tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formdesign_dist" -xf -

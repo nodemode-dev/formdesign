@@ -13,6 +13,9 @@ CORE_SOURCES = {"Inter": "https://github.com/rsms/inter", "JetBrainsMono": "http
 DICTIONARY = "native/formdesign-core/dict/en_US.COPYRIGHT.txt"
 ICC_NOTE = ("CGATS001Compat-v2-micro.icc from the Compact ICC Profiles collection, frozen into the engine. CC0-1.0 asks for "
             "no notice; it is listed so the file says where the profile came from.")
+LIBRARY_PIN = "frontend/formvector.json"
+LIBRARY_NOTE = ("Fetched by setup/formvector.py, checked against the sha256 in frontend/formvector.json, unpacked into "
+                "frontend/vendor/formvector and built into the window; the archive's own THIRD-PARTY-NOTICES lists the works it carries.")
 SKIP = {"inter", "jetbrains-mono"}
 BUNDLED = "bundled"
 Item = Tuple[str, str, str, str, List[Tuple[str, str]], str]
@@ -47,15 +50,24 @@ def _core_fonts(repo: str) -> List[str]:
     return sorted(m.group(1) for name in os.listdir(folder) if (m := re.match(r"OFL-(.+)\.txt$", name)))
 
 
+def _library(repo: str) -> dict:
+    return json.loads(_read(os.path.join(repo, LIBRARY_PIN)))
+
+
 def expected(repo: str) -> Set[Tuple[str, str, str]]:
-    found = {("font", name, meta["version"]) for name, meta in template_fonts(repo)}
+    pin = _library(repo)
+    found: Set[Tuple[str, str, str]] = {("library", pin["library"], pin["version"])}
+    found |= {("font", name, meta["version"]) for name, meta in template_fonts(repo)}
     found |= {("font", folder, FULL_COMMIT) for folder in _full_folders(repo)}
     found |= {("font", name, BUNDLED) for name in _core_fonts(repo)}
     return found | {("data", "en_US-dictionary", BUNDLED), ("data", "CGATS001Compat-v2-micro", BUNDLED)}
 
 
 def sections(repo: str) -> List[Item]:
-    items: List[Item] = []
+    pin = _library(repo)
+    items: List[Item] = [("library", pin["library"], pin["version"], pin["licence"],
+                          f"https://github.com/{pin['source']['repository']}/releases/tag/{pin['tag']}",
+                          [("LICENSE", _read(os.path.join(repo, "LICENSE")))], LIBRARY_NOTE)]
     for name, meta in template_fonts(repo):
         lic = os.path.join(repo, "frontend", "node_modules", name, "LICENSE")
         files = [("LICENSE", _read(lic))] if os.path.isfile(lic) else []

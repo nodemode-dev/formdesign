@@ -1,7 +1,7 @@
 {
   "name": "formdesign",
   "private": true,
-  "version": "0.99.1",
+  "version": "1.0.0",
   "description": "FormDesign · page layout and publishing in the NodeMode style",
   "license": "Apache-2.0",
   "type": "module",
@@ -9,10 +9,15 @@
     "node": ">=20.19"
   },
   "scripts": {
+    "formvector": "node -e \"const w=process.platform==='win32';const r=require('node:child_process').spawnSync(w?'py':'python3',[...(w?['-3']:[]),'../setup/formvector.py'],{stdio:'inherit'});process.exit(r.status===null?1:r.status)\"",
+    "predev": "npm run formvector --silent",
     "dev": "vite",
+    "prebuild": "npm run formvector --silent",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "pretypecheck": "npm run formvector --silent",
     "typecheck": "tsc --noEmit",
+    "predemo": "npm run formvector --silent",
     "demo": "vite build --config vite.demo.config.ts --mode magazine && vite build --config vite.demo.config.ts --mode event && vite build --config vite.demo.config.ts --mode report",
     "tauri": "tauri"
   },
@@ -21,7 +26,8 @@
     "@fontsource/jetbrains-mono": "5.3.0",
     "@tauri-apps/api": "2.12.1",
     "@xterm/addon-fit": "0.11.0",
-    "@xterm/xterm": "6.0.0"
+    "@xterm/xterm": "6.0.0",
+    "paper": "0.12.18"
   },
   "devDependencies": {
     "@fontsource/anton": "5.3.0",

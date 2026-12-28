@@ -5,4 +5,6 @@
     <string name="webview_old">FormDesign needs a newer Android System WebView. Update it from the Play Store, then open FormDesign again.</string>
     <string name="open_failed">FormDesign could not read that file.</string>
     <string name="share_title">Share</string>
+    <string name="save_failed">FormDesign could not save the file.</string>
+    <string name="saved">Saved %1$s</string>
 </resources>

@@ -1,16 +1,17 @@
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 
 use formdesign_model::attrs::Attrs;
 use formdesign_model::color::{Color, Paint, SwatchValue};
-use formdesign_model::doc::Doc;
+use formdesign_model::doc::{Doc, LinkDest, LinkSource};
 use formdesign_model::geom::{Affine, BezPath, Point};
 use kurbo::PathEl;
 use formdesign_model::ids::{ItemId, StoryId};
-use formdesign_model::item::{AutoSize, FirstBaseline, Item, ItemKind, Shape, StrokeAlign, VJust, WrapMode};
-use formdesign_model::story::{Inline, Marker, Para, Seg, Table};
-use formdesign_model::style::{BASIC_PARA, NO_CHAR, StyleKind};
+use formdesign_model::item::{AutoSize, FirstBaseline, Item, ItemKind, Shape, StrokeAlign, TextWrap, VJust, WrapMode};
+use formdesign_model::story::{BreakKind, Inline, Marker, Para, Seg, Table};
+use formdesign_model::style::{BASIC_PARA, NO_CHAR, NamedStyle, StyleKind};
 use serde_json::Value;
 
 use super::{DOM, MIME, NS, b64};
@@ -332,16 +333,23 @@ fn para_attrs(doc: &Doc, a: &Attrs, colors: &mut Colors) -> (String, String) {
             }
         }
     }
-    if let Some(v) = a.get("spanColumns").and_then(Value::as_i64)
-        && v != 0
-    {
-        let count = if v < 0 { "All" } else { "" };
-        let _ = write!(at, " SpanColumnType=\"SpanColumns\" SpanSplitColumnCount=\"{}\"", if count.is_empty() { v.to_string() } else { count.to_string() });
-    }
-    if let Some(v) = a.get("splitColumns").and_then(Value::as_i64)
-        && v > 1
-    {
-        let _ = write!(at, " SpanColumnType=\"SplitColumns\" SpanSplitColumnCount=\"{v}\"");
+    let span = a.get("spanColumns").and_then(Value::as_i64);
+    let split = a.get("splitColumns").and_then(Value::as_i64);
+    let columns = match (span, split) {
+        (_, Some(v)) if v > 1 => Some(("SplitColumns", Some(v))),
+        (Some(v), _) if v != 0 => Some(("SpanColumns", Some(v))),
+        (None, None) => None,
+        _ => Some(("SingleColumn", None)),
+    };
+    if let Some((kind, count)) = columns {
+        let _ = write!(at, " SpanColumnType=\"{kind}\"");
+        match count {
+            Some(v) if v < 0 => props.push_str("<SpanSplitColumnCount type=\"enumeration\">All</SpanSplitColumnCount>"),
+            Some(v) => {
+                let _ = write!(props, "<SpanSplitColumnCount type=\"short\">{v}</SpanSplitColumnCount>");
+            }
+            None => {}
+        }
     }
     if let Some(v) = a.get("gridAlign").and_then(Value::as_bool) {
         let _ = write!(at, " GridAlignment=\"{}\"", if v { "AlignToBaseline" } else { "None" });
@@ -411,6 +419,83 @@ struct W<'a> {
     doc: &'a Doc,
     colors: Colors,
     stories: Vec<StoryId>,
+    links: Vec<(usize, usize, u64)>,
+    sources: Vec<(u64, String)>,
+    written: BTreeSet<ItemId>,
+    topics: BTreeMap<String, Topic>,
+    page_refs: usize,
+    story_hangs: bool,
+}
+
+#[derive(Default)]
+struct Topic {
+    see: BTreeSet<String>,
+    subs: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn label(pairs: &[(&str, String)]) -> String {
+    let mut s = String::from("<Label>");
+    for (k, v) in pairs {
+        let _ = write!(s, "<KeyValuePair Key=\"{k}\" Value=\"{}\"/>", esc(v));
+    }
+    s.push_str("</Label>");
+    s
+}
+
+fn part(s: &str) -> String {
+    s.replace(':', "%3a")
+}
+
+fn topic_ref(topic: &str, sub: &str) -> String {
+    if sub.is_empty() { format!("diTopicn{}", part(topic)) } else { format!("diTopicn{}Topicn{}", part(topic), part(sub)) }
+}
+
+fn corner_attrs(kind: &str, radius: f64) -> String {
+    let opt = match kind {
+        "bevel" => "BevelCorner",
+        "inset" => "InsetCorner",
+        "inverse" => "InverseRoundedCorner",
+        "fancy" => "FancyCorner",
+        _ => "RoundedCorner",
+    };
+    let r = num(radius);
+    format!(" TopLeftCornerOption=\"{opt}\" TopRightCornerOption=\"{opt}\" BottomLeftCornerOption=\"{opt}\" BottomRightCornerOption=\"{opt}\" TopLeftCornerRadius=\"{r}\" TopRightCornerRadius=\"{r}\" BottomLeftCornerRadius=\"{r}\" BottomRightCornerRadius=\"{r}\"")
+}
+
+fn blending(opacity: f64, blend: &str) -> String {
+    if opacity >= 0.9999 && (blend.is_empty() || blend == "normal") {
+        return String::new();
+    }
+    let mut mode = if blend.is_empty() { "normal".to_string() } else { blend.to_string() };
+    if let Some(f) = mode.get_mut(0..1) {
+        f.make_ascii_uppercase();
+    }
+    format!("<TransparencySetting><BlendingSetting Opacity=\"{}\" BlendMode=\"{}\"/></TransparencySetting>", num(opacity * 100.0), esc(&mode))
+}
+
+fn wrap_xml(w: &TextWrap) -> String {
+    let mode = match w.mode {
+        WrapMode::BoundingBox => "BoundingBoxTextWrap",
+        WrapMode::Contour => "Contour",
+        WrapMode::JumpObject => "JumpObjectTextWrap",
+        WrapMode::NextColumn => "NextColumnTextWrap",
+        WrapMode::None => "None",
+    };
+    let side = match w.side.as_str() {
+        "left" => "LeftSide",
+        "right" => "RightSide",
+        "largest" => "LargestArea",
+        _ => "BothSides",
+    };
+    let o = &w.offsets;
+    format!(
+        "<TextWrapPreference Inverse=\"{}\" TextWrapSide=\"{side}\" TextWrapMode=\"{mode}\"><Properties><TextWrapOffset Top=\"{}\" Left=\"{}\" Bottom=\"{}\" Right=\"{}\"/></Properties></TextWrapPreference>",
+        w.invert,
+        num(o.top),
+        num(o.inside),
+        num(o.bottom),
+        num(o.outside)
+    )
 }
 
 fn props_wrap(p: &str) -> String {
@@ -421,11 +506,12 @@ impl W<'_> {
     fn item(&mut self, id: ItemId, place: Affine, out: &mut String) {
         let doc = self.doc;
         let Some(it) = doc.item(id) else { return };
+        self.written.insert(id);
         let xf = place * it.xf;
         let common = self.common(it, xf);
         match &it.kind {
             ItemKind::Group { children } => {
-                let _ = write!(out, "<Group{common}>");
+                let _ = write!(out, "<Group{common}>{}", blending(it.opacity, &it.blend));
                 for c in children {
                     self.item(*c, Affine::IDENTITY, out);
                 }
@@ -538,29 +624,11 @@ impl W<'_> {
     }
 
     fn wrap(&self, it: &Item) -> String {
-        let Some(w) = &it.wrap else { return String::new() };
-        let mode = match w.mode {
-            WrapMode::BoundingBox => "BoundingBoxTextWrap",
-            WrapMode::Contour => "Contour",
-            WrapMode::JumpObject => "JumpObjectTextWrap",
-            WrapMode::NextColumn => "NextColumnTextWrap",
-            WrapMode::None => "None",
-        };
-        let side = match w.side.as_str() {
-            "left" => "LeftSide",
-            "right" => "RightSide",
-            "largest" => "LargestArea",
-            _ => "BothSides",
-        };
-        let o = &w.offsets;
-        format!(
-            "<TextWrapPreference Inverse=\"{}\" TextWrapSide=\"{side}\" TextWrapMode=\"{mode}\"><Properties><TextWrapOffset Top=\"{}\" Left=\"{}\" Bottom=\"{}\" Right=\"{}\"/></Properties></TextWrapPreference>",
-            w.invert,
-            num(o.top),
-            num(o.inside),
-            num(o.bottom),
-            num(o.outside)
-        )
+        let mut s = blending(it.opacity, &it.blend);
+        if let Some(w) = &it.wrap {
+            s.push_str(&wrap_xml(w));
+        }
+        s
     }
 
     fn common(&mut self, it: &Item, xf: Affine) -> String {
@@ -596,23 +664,65 @@ impl W<'_> {
             let _ = write!(s, " AppliedObjectStyle=\"{}\"", esc(&style_ref(StyleKind::Object, os)));
         }
         if it.corner.radius > 0.0 && matches!(it.shape, Shape::Rect { .. }) {
-            let opt = match it.corner.kind.as_str() {
-                "bevel" => "BevelCorner",
-                "inset" => "InsetCorner",
-                "inverse" => "InverseRoundedCorner",
-                "fancy" => "FancyCorner",
-                _ => "RoundedCorner",
-            };
-            let _ = write!(s, " TopLeftCornerOption=\"{opt}\" TopRightCornerOption=\"{opt}\" BottomLeftCornerOption=\"{opt}\" BottomRightCornerOption=\"{opt}\" TopLeftCornerRadius=\"{r}\" TopRightCornerRadius=\"{r}\" BottomLeftCornerRadius=\"{r}\" BottomRightCornerRadius=\"{r}\"", r = num(it.corner.radius));
+            s.push_str(&corner_attrs(&it.corner.kind, it.corner.radius));
         }
         s
     }
 
-    fn para(&mut self, p: &Para, out: &mut String, last: bool) {
-        let (pa, pp) = para_attrs(self.doc, &p.over, &mut self.colors);
+    fn pieces<'p>(&self, p: &'p Para, base: Option<usize>) -> Vec<(Cow<'p, Seg>, Option<u64>)> {
+        let mut out = Vec::new();
+        let Some(mut at) = base else {
+            out.extend(p.segs.iter().map(|s| (Cow::Borrowed(s), None)));
+            return out;
+        };
+        let covering = |a: usize| self.links.iter().find(|l| l.0 <= a && a < l.1).map(|l| l.2);
+        for seg in &p.segs {
+            let (s0, len) = (at, seg.len());
+            at += len;
+            match seg {
+                Seg::Text { text, style, over } if len > 0 => {
+                    let chars: Vec<char> = text.chars().collect();
+                    let mut marks = BTreeSet::from([0, len]);
+                    marks.extend(self.links.iter().flat_map(|l| [l.0, l.1]).filter(|m| *m > s0 && *m < at).map(|m| m - s0));
+                    let marks: Vec<usize> = marks.into_iter().collect();
+                    for w in marks.windows(2) {
+                        let piece = Seg::Text { text: chars[w[0]..w[1]].iter().collect(), style: style.clone(), over: over.clone() };
+                        out.push((Cow::Owned(piece), covering(s0 + w[0])));
+                    }
+                }
+                Seg::Inline { inline: Inline::Break { .. }, .. } | Seg::Text { .. } => out.push((Cow::Borrowed(seg), None)),
+                Seg::Inline { .. } => out.push((Cow::Borrowed(seg), covering(s0))),
+            }
+        }
+        out
+    }
+
+    fn para(&mut self, p: &Para, out: &mut String, last: bool, base: Option<usize>) {
+        let (mut pa, pp) = para_attrs(self.doc, &p.over, &mut self.colors);
+        if base.is_some() && self.story_hangs && !p.over.contains_key("opticalMargin") && !self.doc.styles.para_props(&p.style, &p.over).optical_margin {
+            pa.push_str(" IgnoreEdgeAlignment=\"true\"");
+        }
         let _ = write!(out, "<ParagraphStyleRange AppliedParagraphStyle=\"{}\"{pa}>{}", esc(&style_ref(StyleKind::Paragraph, &p.style)), props_wrap(&pp));
-        let n = p.segs.len();
-        for (i, seg) in p.segs.iter().enumerate() {
+        if p.over.get("opticalMargin").and_then(Value::as_bool) == Some(false) {
+            out.push_str("<?formdesign-own-margin?>");
+        }
+        let pieces = self.pieces(p, base);
+        let n = pieces.len();
+        let plain = esc(&style_ref(StyleKind::Character, NO_CHAR));
+        let mut open: Option<u64> = None;
+        for (i, (seg, link)) in pieces.iter().enumerate() {
+            let seg: &Seg = seg;
+            if open != *link {
+                if open.is_some() {
+                    out.push_str("</HyperlinkTextSource></CharacterStyleRange>");
+                }
+                if let Some(id) = *link {
+                    let source = format!("fdhs{id}_{}", self.sources.iter().filter(|s| s.0 == id).count());
+                    let _ = write!(out, "<CharacterStyleRange AppliedCharacterStyle=\"{plain}\"><HyperlinkTextSource Self=\"{source}\" Name=\"{source}\" Hidden=\"false\">");
+                    self.sources.push((id, source));
+                }
+                open = *link;
+            }
             let names = seg.style().map(formdesign_model::style::char_stack_names).unwrap_or_default();
             let (ca, cp) = if names.len() > 1 {
                 let mut merged = formdesign_model::Attrs::new();
@@ -628,7 +738,19 @@ impl W<'_> {
             };
             let top = names.last().cloned();
             let cs = top.as_deref().unwrap_or(NO_CHAR);
-            let _ = write!(out, "<CharacterStyleRange AppliedCharacterStyle=\"{}\"{ca}>{}", esc(&style_ref(StyleKind::Character, cs)), props_wrap(&cp));
+            let kind = match seg {
+                Seg::Inline { inline: Inline::Break { brk }, .. } => match brk {
+                    BreakKind::Column => " ParagraphBreakType=\"NextColumn\"",
+                    BreakKind::Frame => " ParagraphBreakType=\"NextFrame\"",
+                    BreakKind::Page => " ParagraphBreakType=\"NextPage\"",
+                    BreakKind::OddPage => " ParagraphBreakType=\"NextOddPage\"",
+                    BreakKind::EvenPage => " ParagraphBreakType=\"NextEvenPage\"",
+                },
+                Seg::Inline { inline: Inline::Marker { marker: Marker::NextPageNumber }, .. } => " PageNumberType=\"NextPageNumber\"",
+                Seg::Inline { inline: Inline::Marker { marker: Marker::PrevPageNumber }, .. } => " PageNumberType=\"PreviousPageNumber\"",
+                _ => "",
+            };
+            let _ = write!(out, "<CharacterStyleRange AppliedCharacterStyle=\"{}\"{ca}{kind}>{}", esc(&style_ref(StyleKind::Character, cs)), props_wrap(&cp));
             match seg {
                 Seg::Text { text, .. } => {
                     if !text.is_empty() {
@@ -637,11 +759,20 @@ impl W<'_> {
                 }
                 Seg::Inline { inline, .. } => self.inline(inline, out),
             }
-            if last || i + 1 < n {
+            let is_break = matches!(seg, Seg::Inline { inline: Inline::Break { .. }, .. });
+            if is_break && pieces[i + 1..].iter().any(|(s, _)| !s.is_empty()) {
+                out.push_str("<?formdesign-continue?>");
+            }
+            if last || i + 1 < n || is_break {
                 out.push_str("</CharacterStyleRange>");
+            } else if open.take().is_some() {
+                let _ = write!(out, "</CharacterStyleRange></HyperlinkTextSource></CharacterStyleRange><CharacterStyleRange AppliedCharacterStyle=\"{plain}\"><Br/></CharacterStyleRange>");
             } else {
                 out.push_str("<Br/></CharacterStyleRange>");
             }
+        }
+        if open.is_some() {
+            out.push_str("</HyperlinkTextSource></CharacterStyleRange>");
         }
         if n == 0 && !last {
             out.push_str("<CharacterStyleRange><Br/></CharacterStyleRange>");
@@ -656,7 +787,7 @@ impl W<'_> {
                 out.push_str("<Footnote>");
                 let n = paras.len();
                 for (i, p) in paras.iter().enumerate() {
-                    self.para(p, out, i + 1 == n);
+                    self.para(p, out, i + 1 == n, None);
                 }
                 out.push_str("</Footnote>");
             }
@@ -682,7 +813,22 @@ impl W<'_> {
             Inline::Xref { text, .. } if !text.is_empty() => {
                 let _ = write!(out, "<Content>{}</Content>", esc(text));
             }
-            Inline::Index { .. } | Inline::Anchor { .. } | Inline::Xref { .. } => {}
+            Inline::Anchor { name } => {
+                let _ = write!(out, "<HyperlinkTextDestination Self=\"HyperlinkTextDestination/{}\" Name=\"{}\" Hidden=\"false\"/>", esc(&part(name)), esc(name));
+            }
+            Inline::Index { topic, sub, see } => {
+                let entry = self.topics.entry(topic.clone()).or_default();
+                if !sub.is_empty() {
+                    entry.subs.entry(sub.clone()).or_default();
+                }
+                if !see.is_empty() {
+                    if sub.is_empty() { &mut entry.see } else { entry.subs.entry(sub.clone()).or_default() }.insert(see.clone());
+                    self.topics.entry(see.clone()).or_default();
+                }
+                self.page_refs += 1;
+                let _ = write!(out, "<PageReference Self=\"pr{}\" PageReferenceType=\"CurrentPage\" ReferencedTopic=\"{}\"><Properties>{}</Properties></PageReference>", self.page_refs, esc(&topic_ref(topic, sub)), label(&[("formdesign.see", see.clone())]));
+            }
+            Inline::Xref { .. } => {}
         }
     }
 
@@ -735,7 +881,7 @@ impl W<'_> {
             out.push('>');
             let n = cell.paras.len();
             for (i, p) in cell.paras.iter().enumerate() {
-                self.para(p, out, i + 1 == n);
+                self.para(p, out, i + 1 == n, None);
             }
             out.push_str("</Cell>");
         }
@@ -773,6 +919,9 @@ fn cell_style_attrs(doc: &Doc, a: &Attrs, colors: &mut Colors) -> (String, Strin
             }
             if let Some(w) = o.get("weight").and_then(|v| v.as_f64()) {
                 let _ = write!(at, " {edge}EdgeStrokeWeight=\"{}\"", num(w));
+            }
+            if let Some(t) = o.get("tint").and_then(|v| v.as_f64()) {
+                let _ = write!(at, " {edge}EdgeStrokeTint=\"{}\"", num(t * 100.0));
             }
             if let Some(k) = o.get("type").and_then(|v| v.as_str()) {
                 let _ = write!(at, " {edge}EdgeStrokeType=\"StrokeStyle/$ID/{}\"", stroke_type(k));
@@ -858,16 +1007,116 @@ fn table_style_attrs(doc: &Doc, a: &Attrs, colors: &mut Colors) -> String {
                 }
             }
         }
-        if fills && axis == "Row" {
-            if let Some(n) = o.get("skipFirst").and_then(Value::as_f64) {
-                let _ = write!(at, " SkipFirstAlternatingFillRows=\"{}\"", num(n));
-            }
-            if let Some(n) = o.get("skipLast").and_then(Value::as_f64) {
-                let _ = write!(at, " SkipLastAlternatingFillRows=\"{}\"", num(n));
-            }
+        if let Some(n) = o.get("skipFirst").and_then(Value::as_f64) {
+            let _ = write!(at, " SkipFirstAlternating{what}{axis}s=\"{}\"", num(n));
+        }
+        if let Some(n) = o.get("skipLast").and_then(Value::as_f64) {
+            let _ = write!(at, " SkipLastAlternating{what}{axis}s=\"{}\"", num(n));
         }
     }
     at
+}
+
+fn based_on(kind: StyleKind, st: &NamedStyle) -> String {
+    st.based_on.as_ref().map(|b| format!("<BasedOn type=\"object\">{}</BasedOn>", esc(&style_ref(kind, b)))).unwrap_or_default()
+}
+
+fn object_style_xml(doc: &Doc, st: &NamedStyle, colors: &mut Colors) -> (String, String) {
+    let a = &st.attrs;
+    let mut at = String::new();
+    let mut kids = String::new();
+    let mut props = based_on(StyleKind::Object, st);
+    if !a.is_empty() {
+        props.push_str(&label(&[("formdesign.attrs", serde_json::to_string(a).unwrap_or_default())]));
+    }
+    if let Some(p) = a.get("fill").and_then(paint_of) {
+        let (r, tint) = colors.paint_ref(doc, &p);
+        let _ = write!(at, " EnableFill=\"true\" FillColor=\"{}\"", esc(&r));
+        if let Some(t) = tint {
+            let _ = write!(at, " FillTint=\"{}\"", num(t));
+        }
+    }
+    if let Some(o) = a.get("stroke").and_then(Value::as_object) {
+        at.push_str(" EnableStroke=\"true\"");
+        if let Some(p) = o.get("paint").and_then(paint_of) {
+            let (r, tint) = colors.paint_ref(doc, &p);
+            let _ = write!(at, " StrokeColor=\"{}\"", esc(&r));
+            if let Some(t) = tint {
+                let _ = write!(at, " StrokeTint=\"{}\"", num(t));
+            }
+        }
+        if let Some(w) = o.get("weight").and_then(Value::as_f64) {
+            let _ = write!(at, " StrokeWeight=\"{}\"", num(w));
+        }
+        if let Some(v) = o.get("align").and_then(Value::as_str) {
+            let v = match v {
+                "inside" => "InsideAlignment",
+                "outside" => "OutsideAlignment",
+                _ => "CenterAlignment",
+            };
+            let _ = write!(at, " StrokeAlignment=\"{v}\"");
+        }
+    }
+    if let Some(o) = a.get("corner").and_then(Value::as_object) {
+        let radius = o.get("radius").and_then(Value::as_f64).unwrap_or(0.0);
+        if radius > 0.0 {
+            at.push_str(" EnableStrokeAndCornerOptions=\"true\"");
+            at.push_str(&corner_attrs(o.get("kind").and_then(Value::as_str).unwrap_or("rounded"), radius));
+        }
+    }
+    if let Some(n) = a.get("paragraphStyle").and_then(Value::as_str) {
+        let _ = write!(at, " EnableParagraphStyle=\"true\" AppliedParagraphStyle=\"{}\"", esc(&style_ref(StyleKind::Paragraph, n)));
+    }
+    if let Some(t) = a.get("textFrame").and_then(Value::as_object) {
+        at.push_str(" EnableTextFrameGeneralOptions=\"true\"");
+        kids.push_str("<TextFramePreference");
+        if let Some(v) = t.get("columns").and_then(Value::as_u64) {
+            let _ = write!(kids, " TextColumnCount=\"{v}\"");
+        }
+        if let Some(v) = t.get("gutter").and_then(Value::as_f64) {
+            let _ = write!(kids, " TextColumnGutter=\"{}\"", num(v));
+        }
+        if let Some(i) = t.get("insets").and_then(Value::as_object) {
+            let n = |k: &str| num(i.get(k).and_then(Value::as_f64).unwrap_or(0.0));
+            let _ = write!(kids, " InsetSpacing=\"{} {} {} {}\"", n("top"), n("inside"), n("bottom"), n("outside"));
+        }
+        if let Some(v) = t.get("vjust").and_then(Value::as_str) {
+            let v = match v {
+                "center" => "CenterAlign",
+                "bottom" => "BottomAlign",
+                "justify" => "JustifyAlign",
+                _ => "TopAlign",
+            };
+            let _ = write!(kids, " VerticalJustification=\"{v}\"");
+        }
+        if let Some(v) = t.get("autosize").and_then(Value::as_str) {
+            let v = match v {
+                "height" => "HeightOnly",
+                "width" => "WidthOnly",
+                "both" => "HeightAndWidth",
+                _ => "Off",
+            };
+            let _ = write!(kids, " AutoSizingType=\"{v}\"");
+        }
+        for (key, idml) in [("ignoreWrap", "IgnoreWrap"), ("spanFootnotes", "FootnotesSpanAcrossColumns")] {
+            if let Some(v) = t.get(key).and_then(Value::as_bool) {
+                let _ = write!(kids, " {idml}=\"{v}\"");
+            }
+        }
+        kids.push_str("/>");
+    }
+    if let Some(w) = a.get("wrap").and_then(|v| serde_json::from_value::<TextWrap>(v.clone()).ok()) {
+        at.push_str(" EnableTextWrapAndOthers=\"true\"");
+        kids.push_str(&wrap_xml(&w));
+    }
+    if let Some(o) = a.get("opacity").and_then(Value::as_f64) {
+        kids.push_str(&blending(o, "normal"));
+    }
+    (at, format!("{}{kids}", props_wrap(&props)))
+}
+
+fn paint_of(v: &Value) -> Option<Paint> {
+    serde_json::from_value(v.clone()).ok().or_else(|| Paint::from_value(v))
 }
 
 fn styles_xml(doc: &Doc, colors: &mut Colors) -> String {
@@ -897,16 +1146,19 @@ fn styles_xml(doc: &Doc, colors: &mut Colors) -> String {
     s.push_str("<RootCellStyleGroup Self=\"u8a\"><CellStyle Self=\"CellStyle/$ID/[None]\" Name=\"$ID/[None]\"/>");
     for st in doc.styles.list(StyleKind::Cell) {
         let (a, p) = cell_style_attrs(doc, &st.attrs, colors);
-        let _ = write!(s, "<CellStyle Self=\"{}\" Name=\"{}\"{a}>{}</CellStyle>", esc(&style_ref(StyleKind::Cell, &st.name)), esc(&st.name), props_wrap(&p));
+        let based = based_on(StyleKind::Cell, st);
+        let _ = write!(s, "<CellStyle Self=\"{}\" Name=\"{}\"{a}>{}</CellStyle>", esc(&style_ref(StyleKind::Cell, &st.name)), esc(&st.name), props_wrap(&format!("{p}{based}")));
     }
     s.push_str("</RootCellStyleGroup><RootTableStyleGroup Self=\"u8b\"><TableStyle Self=\"TableStyle/$ID/[No table style]\" Name=\"$ID/[No table style]\"/><TableStyle Self=\"TableStyle/$ID/[Basic Table]\" Name=\"$ID/[Basic Table]\"/>");
     for st in doc.styles.list(StyleKind::Table) {
         let a = table_style_attrs(doc, &st.attrs, colors);
-        let _ = write!(s, "<TableStyle Self=\"{}\" Name=\"{}\"{a}/>", esc(&style_ref(StyleKind::Table, &st.name)), esc(&st.name));
+        let based = based_on(StyleKind::Table, st);
+        let _ = write!(s, "<TableStyle Self=\"{}\" Name=\"{}\"{a}>{}</TableStyle>", esc(&style_ref(StyleKind::Table, &st.name)), esc(&st.name), props_wrap(&based));
     }
     s.push_str("</RootTableStyleGroup><RootObjectStyleGroup Self=\"u93\"><ObjectStyle Self=\"ObjectStyle/$ID/[None]\" Name=\"$ID/[None]\"/><ObjectStyle Self=\"ObjectStyle/$ID/[Normal Graphics Frame]\" Name=\"$ID/[Normal Graphics Frame]\"/><ObjectStyle Self=\"ObjectStyle/$ID/[Normal Text Frame]\" Name=\"$ID/[Normal Text Frame]\"/>");
     for st in doc.styles.list(StyleKind::Object) {
-        let _ = write!(s, "<ObjectStyle Self=\"{}\" Name=\"{}\"/>", esc(&style_ref(StyleKind::Object, &st.name)), esc(&st.name));
+        let (a, kids) = object_style_xml(doc, st, colors);
+        let _ = write!(s, "<ObjectStyle Self=\"{}\" Name=\"{}\"{a}>{kids}</ObjectStyle>", esc(&style_ref(StyleKind::Object, &st.name)), esc(&st.name));
     }
     s.push_str("</RootObjectStyleGroup></idPkg:Styles>");
     s
@@ -996,8 +1248,132 @@ fn spine_x(doc: &Doc, pages: &[formdesign_model::page::Page], first_abs: Option<
     }
 }
 
+fn text_links(doc: &Doc, sid: StoryId) -> Vec<(usize, usize, u64)> {
+    doc.hyperlinks
+        .iter()
+        .filter_map(|h| match h.source {
+            LinkSource::Text { story, start, end } if story == sid && start < end => Some((start, end, h.id)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The links of the document, and how many IDML has no place for: covered by an earlier link, on an object
+/// that is not written, or to a missing page.
+fn link_parts(w: &W) -> (String, usize) {
+    let doc = w.doc;
+    let mut lost = 0;
+    let mut dests = String::new();
+    let mut links = String::new();
+    let mut names = BTreeSet::new();
+    for h in &doc.hyperlinks {
+        let sources: Vec<String> = match h.source {
+            LinkSource::Text { .. } => w.sources.iter().filter(|s| s.0 == h.id).map(|s| s.1.clone()).collect(),
+            LinkSource::Item { item } if w.written.contains(&item) => {
+                let id = format!("fdhi{}", h.id);
+                let _ = write!(dests, "<HyperlinkPageItemSource Self=\"{id}\" SourcePageItem=\"{}\" Name=\"{id}\" Hidden=\"false\"/>", uid(item.0));
+                vec![id]
+            }
+            LinkSource::Item { .. } => Vec::new(),
+        };
+        if sources.is_empty() || matches!(h.dest, LinkDest::Page(p) if p >= doc.page_count()) {
+            lost += 1;
+            continue;
+        }
+        let target = match &h.dest {
+            LinkDest::Url(u) => {
+                let id = format!("HyperlinkURLDestination/d{}", h.id);
+                let _ = write!(dests, "<HyperlinkURLDestination Self=\"{id}\" Name=\"{} {}\" DestinationURL=\"{}\" Hidden=\"false\"/>", esc(u), h.id, esc(u));
+                id
+            }
+            LinkDest::Email(e) => {
+                let id = format!("HyperlinkURLDestination/d{}", h.id);
+                let url = format!("mailto:{}", e.trim_start_matches("mailto:"));
+                let _ = write!(dests, "<HyperlinkURLDestination Self=\"{id}\" Name=\"{} {}\" DestinationURL=\"{}\" Hidden=\"false\"/>", esc(&url), h.id, esc(&url));
+                id
+            }
+            LinkDest::Page(p) => {
+                let Some(page) = doc.page(*p) else { continue };
+                let id = format!("HyperlinkPageDestination/d{}", h.id);
+                let _ = write!(dests, "<HyperlinkPageDestination Self=\"{id}\" Name=\"Page {} {}\" DestinationPage=\"{}\" Hidden=\"false\"/>", p + 1, h.id, uid(page.id.0));
+                id
+            }
+            LinkDest::Anchor(a) => format!("HyperlinkTextDestination/{}", part(a)),
+        };
+        for (k, source) in sources.iter().enumerate() {
+            let mut name = h.name.clone();
+            let mut n = 2;
+            while !names.insert(name.clone()) {
+                name = format!("{} {n}", h.name);
+                n += 1;
+            }
+            let kept = if name == h.name { String::new() } else { label(&[("formdesign.name", h.name.clone())]) };
+            let _ = write!(links, "<Hyperlink Self=\"hl{}_{k}\" Name=\"{}\" Source=\"{source}\" Visible=\"false\" Highlight=\"None\" Hidden=\"false\"><Properties><Destination type=\"object\">{}</Destination>{kept}</Properties></Hyperlink>", h.id, esc(&name), esc(&target));
+        }
+    }
+    (format!("{dests}{links}"), lost)
+}
+
+fn bookmarks(doc: &Doc) -> String {
+    let mut s = String::new();
+    let mut open = false;
+    let Some(marks) = doc.prefs.get("bookmarks").and_then(Value::as_array) else { return s };
+    for (i, m) in marks.iter().enumerate() {
+        let Some(page) = m.get("page").and_then(Value::as_u64).and_then(|p| doc.page(p as usize)) else { continue };
+        let level = m.get("level").and_then(Value::as_u64).unwrap_or(1);
+        let y = m.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+        if open && level <= 1 {
+            s.push_str("</Bookmark>");
+            open = false;
+        }
+        let _ = write!(
+            s,
+            "<Bookmark Self=\"fdbm{i}\" Name=\"{}\" Destination=\"{}\"><Properties>{}</Properties>",
+            esc(m.get("name").and_then(Value::as_str).unwrap_or("")),
+            uid(page.id.0),
+            label(&[("formdesign.level", level.to_string()), ("formdesign.y", num(y))])
+        );
+        if level <= 1 {
+            open = true;
+        } else {
+            s.push_str("</Bookmark>");
+        }
+    }
+    if open {
+        s.push_str("</Bookmark>");
+    }
+    s
+}
+
+fn index_xml(topics: &BTreeMap<String, Topic>) -> String {
+    let see = |from: &str, to: &BTreeSet<String>| -> String {
+        to.iter().enumerate().map(|(i, t)| format!("<CrossReference Self=\"{}See{i}\" ReferencedTopic=\"{}\" CrossReferenceType=\"See\"/>", esc(from), esc(&topic_ref(t, "")))).collect()
+    };
+    if topics.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from("<Index Self=\"di\">");
+    for (name, t) in topics {
+        let id = topic_ref(name, "");
+        let _ = write!(s, "<Topic Self=\"{}\" Name=\"{}\" SortOrder=\"\">", esc(&id), esc(name));
+        for (sub, to) in &t.subs {
+            let id = topic_ref(name, sub);
+            let _ = write!(s, "<Topic Self=\"{}\" Name=\"{}\" SortOrder=\"\">{}</Topic>", esc(&id), esc(sub), see(&id, to));
+        }
+        s.push_str(&see(&id, &t.see));
+        s.push_str("</Topic>");
+    }
+    s.push_str("</Index>");
+    s
+}
+
 pub fn write(doc: &Doc) -> Result<Vec<u8>, String> {
-    let mut w = W { doc, colors: Colors { unnamed: BTreeMap::new() }, stories: Vec::new() };
+    write_counted(doc).map(|(bytes, _)| bytes)
+}
+
+/// The package, and the number of links it could not carry.
+pub fn write_counted(doc: &Doc) -> Result<(Vec<u8>, usize), String> {
+    let mut w = W { doc, colors: Colors { unnamed: BTreeMap::new() }, stories: Vec::new(), links: Vec::new(), sources: Vec::new(), written: BTreeSet::new(), topics: BTreeMap::new(), page_refs: 0, story_hangs: false };
     let mut files: Vec<(String, String)> = Vec::new();
     let mut masters = Vec::new();
     for (pi, parent) in doc.parents.iter().enumerate() {
@@ -1070,9 +1446,16 @@ pub fn write(doc: &Doc) -> Result<Vec<u8>, String> {
     for sid in ids {
         let Some(st) = doc.story(sid) else { continue };
         let mut x = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<idPkg:Story xmlns:idPkg=\"{NS}\" DOMVersion=\"{DOM}\"><Story Self=\"{}\" AppliedTOCStyle=\"n\" TrackChanges=\"false\" StoryTitle=\"$ID/\">", uid(sid.0));
+        w.links = text_links(doc, sid);
+        w.story_hangs = st.paras.iter().any(|p| doc.styles.para_props(&p.style, &p.over).optical_margin);
+        if w.story_hangs {
+            x.push_str("<StoryPreference OpticalMarginAlignment=\"true\" OpticalMarginSize=\"12\"/>");
+        }
         let n = st.paras.len();
+        let mut at = 0;
         for (i, p) in st.paras.iter().enumerate() {
-            w.para(p, &mut x, i + 1 == n);
+            w.para(p, &mut x, i + 1 == n, Some(at));
+            at += p.len() + 1;
         }
         x.push_str("</Story></idPkg:Story>");
         let name = format!("Stories/Story_{}.xml", uid(sid.0));
@@ -1118,9 +1501,13 @@ pub fn write(doc: &Doc) -> Result<Vec<u8>, String> {
             sec.start_at.unwrap_or(1)
         );
     }
+    dm.push_str(&index_xml(&w.topics));
     for s in &story_files {
         let _ = write!(dm, "<idPkg:Story src=\"{s}\"/>");
     }
+    let (links, lost) = link_parts(&w);
+    dm.push_str(&links);
+    dm.push_str(&bookmarks(doc));
     dm.push_str("</Document>");
     let mut buf = Cursor::new(Vec::new());
     {
@@ -1149,5 +1536,5 @@ pub fn write(doc: &Doc) -> Result<Vec<u8>, String> {
         }
         z.finish().map_err(e)?;
     }
-    Ok(buf.into_inner())
+    Ok((buf.into_inner(), lost))
 }

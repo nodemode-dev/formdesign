@@ -1,0 +1,2 @@
+.fd-artwork { position: fixed; top: var(--cv-titlebar-h); left: 0; right: 0; bottom: 0; z-index: var(--z-context); background: var(--bg-primary); }
+:root:has(.fd-artwork) .cv-titlebar > :not(.fd-tb-title) { opacity: 0.4; pointer-events: none; }

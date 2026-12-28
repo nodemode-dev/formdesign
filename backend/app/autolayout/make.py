@@ -264,6 +264,12 @@ async def continue_flow(core: Core, rt: dict, flow: str, chain: list[int], page_
 
 async def make(core: Core, pack: dict, template_id: str | None = None, *, brand: dict | None = None, fills: dict | None = None,
                options: dict | None = None, source: str = "engine") -> dict:
+    with core.hold_document():
+        return await _make(core, pack, template_id, brand=brand, fills=fills, options=options, source=source)
+
+
+async def _make(core: Core, pack: dict, template_id: str | None = None, *, brand: dict | None = None, fills: dict | None = None,
+                options: dict | None = None, source: str = "engine") -> dict:
     t0 = time.time()
     options = options or {}
     ranked = None

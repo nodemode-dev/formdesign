@@ -14,7 +14,7 @@ from app.core.local_guard import LocalGuard
 from app.core.window_key import WindowKeyGuard
 from app.engine.core import CoreError, core
 from app.engine.documents import documents
-from app.services import claude_code, providers
+from app.services import claude_code, link, providers
 from app.services import userprefs as userprefs_service
 from app.services import workflow as workflow_service
 from app.routers import agents as agents_api
@@ -29,6 +29,8 @@ from app.routers import commands as commands_api
 from app.routers import actionsets as actionsets_api
 from app.routers import home as home_api
 from app.routers import demos as demos_api
+from app.routers import drawings as drawings_api
+from app.routers import link as link_api
 from app.routers import books, core_api, dictionaries, documents as documents_api, find, intake, libraries, make, mcp, preflight, review, system, templates, terminal, userprefs, versions as versions_api, website
 from app.services.pty import terminals
 
@@ -53,9 +55,11 @@ async def lifespan(_: FastAPI):
         core.guard = workflow_service.guard
         await userprefs_service.load_profiles()
         documents.start_autosave()
+        link.start()
     except CoreError as exc:
         log.error("%s", exc)
     yield
+    await link.stop()
     terminals.close_all()
     await core.stop()
     agent_key.withdraw()
@@ -100,6 +104,8 @@ app.include_router(commands_api.router, prefix="/api")
 app.include_router(actionsets_api.router, prefix="/api")
 app.include_router(home_api.router, prefix="/api")
 app.include_router(demos_api.router, prefix="/api")
+app.include_router(drawings_api.router, prefix="/api")
+app.include_router(link_api.router, prefix="/api")
 app.include_router(website.sites)
 app.include_router(mcp.router)
 

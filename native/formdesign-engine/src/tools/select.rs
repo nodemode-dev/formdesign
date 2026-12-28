@@ -149,6 +149,10 @@ pub fn selection(ses: &mut Session, ev: &Ev, view: View, free: bool) -> Result<(
             };
             let it = doc.item(id).cloned();
             match it.as_ref().map(|i| &i.kind) {
+                Some(ItemKind::Group { .. }) if it.as_ref().is_some_and(|i| i.artwork().is_some()) => {
+                    ses.select(Selection::items(vec![id]));
+                    ses.requests.push(serde_json::json!({"kind": "dialog", "id": "artwork.edit", "params": {"id": id}}));
+                }
                 Some(ItemKind::Text(_)) => {
                     let r = ses.renderer.clone();
                     let lay = ses.active_mut().map(|s| s.layout(&r));
@@ -217,7 +221,7 @@ pub fn drag(ses: &mut Session, ev: &Ev, view: View) {
             let dup2 = *dup;
             let mut made = Vec::new();
             ses.preview(&before, |doc| {
-                let targets = if dup2 { ids2.iter().filter_map(|id| ops::duplicate(doc, *id, Vec2::ZERO, None)).collect() } else { ids2.clone() };
+                let targets = if dup2 { ops::duplicate_all(doc, &ids2, Vec2::ZERO, None) } else { ids2.clone() };
                 ops::move_items(doc, &targets, d);
                 made = targets;
             });

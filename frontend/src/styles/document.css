@@ -105,6 +105,8 @@
 .fd-ex-rtext { min-width: 0; }
 .fd-ex-rhead { color: var(--text-primary); font-size: var(--fs-13); font-weight: 500; }
 .fd-ex-rpath { margin-top: 2px; color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-11); word-break: break-all; user-select: text; }
+.fd-ex-rmissing { margin-top: 4px; color: var(--warn); font-size: var(--fs-11); word-break: break-word; user-select: text; }
+.fd-ex-result.is-warn { border-color: color-mix(in srgb, var(--warn) 36%, var(--line-2)); background: color-mix(in srgb, var(--warn) 7%, var(--surface-2)); }
 .fd-ex-warn { margin: 6px 0 0 16px; padding: 0; color: var(--warn); font-size: var(--fs-12); }
 .fd-ex-copy { width: 28px; height: 28px; }
 .fd-ex-status { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; color: var(--text-secondary); font-size: var(--fs-12); }

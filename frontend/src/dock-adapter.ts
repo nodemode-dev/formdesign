@@ -9,8 +9,6 @@ export const DOCK_OLD_HEIGHT = 'formdesign.dock.height';
 export const DOCK_RIGHT_MIN = 1200;
 export const DOCK_SIZES = { minHeight: 140, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.3, defaultWidth: 380 };
 export const RISKY_NOTE = 'FormDesign asks before every change an outside agent makes, and before it reads or writes files outside the folders agents may use.';
-export const ANSWER_GUARD_MS = 1000;
-let questionsChangedAt = 0;
 
 export interface ChatView {
   readonly root: HTMLElement;
@@ -62,8 +60,6 @@ export function consentRequest(a: Asked): ConsentRequest | null {
 }
 
 function subscribe(addRequest: (request: ConsentRequest) => void, withdrawRequest: (id: string) => void): void {
-  const add = (request: ConsentRequest): void => { questionsChangedAt = Date.now(); addRequest(request); };
-  const withdraw = (id: string): void => { questionsChangedAt = Date.now(); withdrawRequest(id); };
   const known = new Set<string>();
   const list = async (): Promise<void> => {
     let rows: Asked[];
@@ -74,25 +70,28 @@ function subscribe(addRequest: (request: ConsentRequest) => void, withdrawReques
       if (!r) continue;
       live.add(r.id);
       known.add(r.id);
-      add(r);
+      addRequest(r);
     }
-    for (const id of [...known]) if (!live.has(id)) { known.delete(id); withdraw(id); }
+    for (const id of [...known]) if (!live.has(id)) { known.delete(id); withdrawRequest(id); }
   };
   engine.on('agents', (e: AgentsEvent) => {
     if (e.what === 'approval') {
       const r = consentRequest(e);
-      if (r) { known.add(r.id); add(r); }
+      if (r) { known.add(r.id); addRequest(r); }
     } else if (e.what === 'approvals' && e.withdrawn === true && typeof e.id === 'string') {
       known.delete(e.id);
-      withdraw(e.id);
+      withdrawRequest(e.id);
     }
   });
   engine.on('open', () => void list());
 }
 
 async function answer(id: string, choice: ConsentChoice): Promise<void> {
-  if (Date.now() - questionsChangedAt < ANSWER_GUARD_MS) throw new DockError('The questions just changed. Read the question again, then answer.', 409);
-  await call('POST', `/api/agents/approvals/${encodeURIComponent(id)}`, choice === 'deny' ? { approve: false } : choice === 'always' ? { approve: true, always: true } : { approve: true });
+  try {
+    await call('POST', `/api/agents/approvals/${encodeURIComponent(id)}`, choice === 'deny' ? { approve: false } : choice === 'always' ? { approve: true, always: true } : { approve: true });
+  } catch (err) {
+    if (!(err instanceof DockError && err.status === 404)) throw err;
+  }
 }
 
 async function storedChoice(): Promise<StoredChoiceState> {

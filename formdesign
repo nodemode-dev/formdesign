@@ -12,6 +12,7 @@ usage: ./formdesign [command] [options]
   install [--lite]    install the engine, the layout core, the font library and the frontend
   install-core        build formdesign-core, the layout core, from source with cargo
   install-fonts       convert the bundled OFL font library into backend/app/fonts
+  install-link        fetch formlink, the part that sends work to the other Form apps, by its pin in backend/formlink.json
   install-desktop     install PyInstaller and check the Rust and Tauri toolchain
   backend             boot the engine only
   frontend            boot the frontend only
@@ -53,6 +54,7 @@ case "$cmd" in
   install) exec setup/install_all "$@" ;;
   install-core) exec setup/install_core "$@" ;;
   install-fonts) exec setup/install_fonts "$@" ;;
+  install-link) exec setup/install_link "$@" ;;
   install-desktop) exec setup/install_desktop "$@" ;;
   backend) exec setup/boot_backend "$@" ;;
   frontend) exec setup/boot_frontend "$@" ;;

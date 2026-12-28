@@ -4,6 +4,7 @@ import { confirmAction, Dialog } from '../../ui/dialogs';
 import { delayedIndicator, el, patchList, q, setClass, setDisabled, setHidden, setText, setTitle, setValue, swapMedia } from '../../ui/dom';
 import { enhanceSelect } from '../../ui/dropdown';
 import { icon } from '../../ui/icons';
+import { PICTURE_ACCEPT } from '../../ui/native-pick';
 import { toast } from '../../ui/toast';
 import type { Workspace } from '../../ui/workspace';
 import { brands, brandsChanged, setRatio, templates, thumbUrl, type Brand, type FontRole, type PaletteRole } from './api';
@@ -295,7 +296,7 @@ export class BrandKits {
   }
 
   private async pickLogo(): Promise<void> {
-    const files = await this.ws.pickFiles('image/*,.svg,.pdf', false);
+    const files = await this.ws.pickFiles(PICTURE_ACCEPT, false);
     if (!files.length) return;
     try {
       const [path] = await this.ws.upload(files);

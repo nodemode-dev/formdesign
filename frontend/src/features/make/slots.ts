@@ -2,6 +2,7 @@ import { api, engine } from '../../engine/client';
 import { editor, friendly } from '../../editor/editor';
 import { el, patchList, q, setClass, setDisabled, setHidden, setHtml, setText, setTitle } from '../../ui/dom';
 import { icon } from '../../ui/icons';
+import { PICTURE_ACCEPT } from '../../ui/native-pick';
 import { toast } from '../../ui/toast';
 import type { Workspace } from '../../ui/workspace';
 import type { SlotRec } from './api';
@@ -283,7 +284,7 @@ export class SlotsView {
   }
 
   private async replaceImage(n: HTMLElement): Promise<void> {
-    const files = await this.ws.pickFiles('image/*,.pdf,.svg,.eps', false);
+    const files = await this.ws.pickFiles(PICTURE_ACCEPT, false);
     if (!files.length) return;
     const btn = q<HTMLButtonElement>(n, '.mk-sl-replace');
     setDisabled(btn, true);

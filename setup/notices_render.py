@@ -2,8 +2,8 @@ import re
 from typing import Dict, List, Tuple
 
 RULE = "=" * 78
-HEADER_LINE = re.compile(r"^(python|npm|crate|runtime|font|data): (\S+) (\S+)$")
-KIND_ORDER = {"runtime": 0, "python": 1, "npm": 2, "crate": 3, "font": 4, "data": 5}
+HEADER_LINE = re.compile(r"^(python|npm|crate|runtime|library|font|data): (\S+) (\S+)$")
+KIND_ORDER = {"runtime": 0, "python": 1, "npm": 2, "library": 3, "crate": 4, "font": 5, "data": 6}
 BEGIN = re.compile(r"^\[\[ begin file (.+) \]\]$")
 SHARED_REF = re.compile(r"^\[\[ file (.+): shared text (T\d+) \]\]$")
 SHARED_BEGIN = re.compile(r"^\[\[ begin shared text (T\d+) \]\]$")
@@ -16,7 +16,8 @@ window, the Rust crates compiled into the desktop shell and the layout core, and
 the fonts, dictionary and colour profile the app carries. NOTICE.md is the human
 ledger with the reason each component is there.
 
-FormDesign downloads no programs. Programs it can use when they are already
+FormDesign downloads one program, and only when asked: the reader for .cdr and
+.cmx drawings, which brings its own licences (see NOTICE.md). Programs it can use when they are already
 installed (ffmpeg, a word processor for document conversion, the agent programs)
 keep their own licences, and dictionaries fetched on request keep the licence
 listed beside each one in Edit > Language Dictionaries.

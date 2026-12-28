@@ -93,6 +93,7 @@ pub fn hit_leaf(doc: &Doc, id: ItemId, p: Point, tol: f64) -> bool {
 pub fn hit_item(doc: &Doc, id: ItemId, p: Point, tol: f64) -> Option<ItemId> {
     let it = doc.item(id)?;
     match &it.kind {
+        ItemKind::Group { .. } if it.artwork().is_some() => it.shape.bbox().inflate(tol, tol).contains(doc.world_xf(id).inverse() * p).then_some(id),
         ItemKind::Group { .. } | ItemKind::States { .. } => it.children().iter().rev().find_map(|c| hit_item(doc, *c, p, tol)),
         _ => hit_leaf(doc, id, p, tol).then_some(id),
     }

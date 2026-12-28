@@ -9,7 +9,8 @@ import java.io.FileOutputStream
 
 object Files {
     private const val NAME_MAX = 120
-    private val unsafe = Regex("[^A-Za-z0-9 ._()-]")
+    private const val BYTES_MAX = 200
+    private val unsafe = Regex("[^\\p{L}\\p{M}\\p{N} ._()-]")
     private val kinds = listOf(".fdes", ".idml")
 
     fun home(context: Context): File = File(context.filesDir, "FormDesign").canonicalFile
@@ -29,7 +30,9 @@ object Files {
     fun bringIn(context: Context, uri: Uri, mime: String?): File? = runCatching {
         val given = displayName(context, uri)?.let { unsafe.replace(it, "_").trim('.', ' ') }.orEmpty()
         val ending = kinds.firstOrNull { given.lowercase().endsWith(it) } ?: if (mime?.contains("idml") == true) ".idml" else ".fdes"
-        val stem = given.ifEmpty { "Document$ending" }.take(NAME_MAX).let { if (it.lowercase().endsWith(ending)) it else "$it$ending" }
+        var cut = given.ifEmpty { "Document$ending" }.take(NAME_MAX)
+        while (cut.toByteArray().size > BYTES_MAX) cut = cut.dropLast(1)
+        val stem = if (cut.lowercase().endsWith(ending)) cut else "$cut$ending"
         val inbox = File(home(context), "Inbox").apply { mkdirs() }
         var target = File(inbox, stem)
         var n = 2

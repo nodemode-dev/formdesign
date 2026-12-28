@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -388,12 +389,20 @@ def address(p: dict, path: str) -> str:
     return base + path
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _get(p: dict, path: str, timeout: float) -> dict:
     req = urllib.request.Request(address(p, path), method="GET", headers={**headers(p, path), "user-agent": "FormDesign"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
             text = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            host = urllib.parse.urlsplit(exc.headers.get("location") or "").hostname or "another address"
+            raise ProviderError(f"{p['name']} points to {host}; the key was not sent there. Set the address in Preferences, AI") from None
         raise ProviderError(f"{p['name']} answered {exc.code}") from None
     except (urllib.error.URLError, OSError) as exc:
         raise ProviderError(f"{p['name']} could not be reached: {exc}") from None

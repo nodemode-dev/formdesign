@@ -31,6 +31,7 @@ export class Viewport {
   overlays: any = null;
   spell: number[][] = [];
   onView: (() => void) | null = null;
+  onOverlays: (() => void) | null = null;
   private readonly views = new Map<number, ViewState>();
   private readonly caches = new Map<number, Map<string, Tile>>();
   private tiles = new Map<string, Tile>();
@@ -511,12 +512,12 @@ export class Viewport {
       }
     }
     try {
-      const rep = await engine.callBinary<{ tiles: Array<{ key: string; w: number; h: number; offset: number; len: number }> }>('tiles', {
+      const rep = await engine.callBinary<{ tiles: Array<{ key: string; w: number; h: number; offset: number; len: number }>; doc?: number }>('tiles', {
         tiles: req, bg: this.bg, preview: this.opts.preview, quality: this.opts.quality, overprint: this.opts.overprint,
         notes: this.opts.notes, changes: this.opts.changes, ...(this.opts.plate != null ? { plate: this.opts.plate } : {}),
         ...(this.opts.inkLimit ? { inkLimit: this.opts.inkLimit } : {}), ...(this.opts.proof ? { proof: this.opts.proof } : {}),
       });
-      if (uid !== this.uid) { this.requestDraw(); return; }
+      if (uid !== this.uid || (rep.result.doc ?? uid) !== uid) { this.requestDraw(); return; }
       const bytes = new Uint8ClampedArray(rep.data);
       await Promise.all(rep.result.tiles.map(async (info) => {
         const t = this.tiles.get(String(info.key));
@@ -564,6 +565,7 @@ export class Viewport {
     } catch { }
     this.overlayBusy = false;
     this.drawOverlays();
+    this.onOverlays?.();
     if (this.overlayAgain) { this.overlayAgain = false; this.refreshOverlays(); }
   }
 

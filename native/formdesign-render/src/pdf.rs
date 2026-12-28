@@ -17,7 +17,7 @@ use krilla::text::{Font, GlyphId, KrillaGlyph};
 use krilla::Document;
 use kurbo::{Affine, BezPath, PathEl};
 
-use crate::images::{Images, is_pdf};
+use crate::images::{Images, is_vector};
 use crate::scene::{Brush, GlyphOp, LinkTarget, Op, PageScene, StrokeStyle};
 
 #[derive(Clone)]
@@ -86,10 +86,16 @@ fn nf(x: f64) -> NormalizedF32 {
 }
 
 fn stops(v: &[(f64, Color, f64)], alpha: f64) -> Vec<Stop> {
-    let all_cmyk = v.iter().all(|(_, c, _)| matches!(c, Color::Cmyk(_)));
+    let process = |c: &Color| matches!(c, Color::Cmyk(_) | Color::Ink { cmyk: Some(_), .. });
+    let all_cmyk = v.iter().any(|(_, c, _)| process(c)) && v.iter().all(|(_, c, _)| process(c) || matches!(c, Color::Gray(_)) || *c == Color::white());
     v.iter()
         .map(|(o, c, a)| {
-            let c = if all_cmyk { *c } else { Color::Rgb(c.to_rgb()) };
+            let c = match *c {
+                c if !all_cmyk => Color::Rgb(c.to_rgb()),
+                Color::Gray(g) => Color::Cmyk([0.0, 0.0, 0.0, g]),
+                Color::Ink { cmyk: Some(k), .. } => Color::Cmyk(k),
+                c => cmyk_color(c),
+            };
             Stop { offset: nf(*o), color: kcolor(c), opacity: nf(alpha * a) }
         })
         .collect()
@@ -589,10 +595,10 @@ pub fn export(scenes: &[PageScene], doc: &Doc, images: &Images, opts: &PdfOpts) 
                             if let Some(img) = img {
                                 surface.draw_image(img, sz);
                             }
-                        } else if is_pdf(a) {
+                        } else if is_vector(a) {
                             let pdf = pdf_cache
                                 .entry(*asset)
-                                .or_insert_with(|| krilla::pdf::Pdf::new(crate::pdflayers::for_export(&a.data, a.page)).ok().map(|p| krilla::pdf::PdfDocument::new(Arc::new(p))))
+                                .or_insert_with(|| images.pdf_of(a).and_then(|data| krilla::pdf::Pdf::new(crate::pdflayers::for_export(&data, a.page)).ok()).map(|p| krilla::pdf::PdfDocument::new(Arc::new(p))))
                                 .clone();
                             if let Some(pdf) = pdf {
                                 surface.draw_pdf_page(&pdf, sz, a.page as usize);
@@ -611,6 +617,7 @@ pub fn export(scenes: &[PageScene], doc: &Doc, images: &Images, opts: &PdfOpts) 
                         });
                         surface.push_clip_path(&p, &FillRule::NonZero);
                     }
+                    Op::PushOpacity(o) if *o >= 1.0 && !opts.mesh_cmyk => surface.push_isolated(),
                     Op::PushOpacity(o) => surface.push_opacity(nf(*o)),
                     Op::PushBlend(m) => surface.push_blend_mode(blend(m)),
                     Op::PushMask(inner) => {

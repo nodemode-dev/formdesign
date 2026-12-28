@@ -1,4 +1,5 @@
 pub mod args;
+pub mod artwork;
 pub mod assets;
 pub mod canvas;
 pub mod celltext;

@@ -155,6 +155,10 @@ TOOLS = [
           "options removeStyles, preserveOverrides, footnotes, quotes (booleans). Places into frame (or the selected frame), otherwise loads the Place cursor. The mapping is remembered per document.",
           {"action": {"type": "string", "enum": ["scan", "place"]}, "path": _PATH, "styleMap": _OBJ, "options": _OBJ, "frame": {"type": "integer"}}, ["action", "path"],
           readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("send_to", "Send work to another Form app", "Hands work to another Form app on this computer; the person opens it there. apps: the apps that can take work, running ones first, and the parcels waiting for the person in FormDesign's window. send (app, what: selection, page or document, format): puts a copy in that app's inbox. edit (id): sends one placed picture to FormVis, or a drawing or artwork (with its layers) to FormPath, with a return address; when it comes back the person chooses Replace, which is one undo step and keeps artwork editable.",
+          {"action": {"type": "string", "enum": ["apps", "send", "edit"]}, "app": {"type": "string", "description": "App id from apps, such as formpath."}, "what": {"type": "string", "enum": ["selection", "page", "document"]},
+           "format": {"type": "string", "enum": ["svg", "png", "pdf", "idml"]}, "page": {"type": "integer", "minimum": 1, "description": "With what page: counts from 1."}, "id": {"type": "integer", "description": "The object to edit elsewhere."}}, ["action"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
     _tool("run_commands", "Run layout commands", "Runs layout commands on the active document as one undoable batch (all or nothing): [{command, params}]. Later steps can use earlier results as $N.id. find_commands lists commands and their parameters.",
           {"commands": {"type": "array", "items": _OBJ, "minItems": 1, "maxItems": 400}}, ["commands"],
           readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
@@ -547,9 +551,10 @@ async def _run(name: str, a: dict) -> dict:
             picks += [r["id"] for r in R.rank(pack, limit=n + 1) if r["id"] not in picks]
         reps = []
         for tid in picks[:n]:
-            rep = await M.make(core, pack, tid, brand=b, fills=a.get("fills"), options={"title": a.get("title"), "placeholders": a.get("placeholders", True)}, source="mcp")
-            await documents.adopt(template={"id": tid, "name": (registry.get(tid) or {}).get("name")}, brand=b, brief=(pack.get("brief") or {}).get("text", ""),
-                                  pack_id=pack["id"], slots=rep.pop("slots", {}))
+            with core.hold_document():
+                rep = await M.make(core, pack, tid, brand=b, fills=a.get("fills"), options={"title": a.get("title"), "placeholders": a.get("placeholders", True)}, source="mcp")
+                await documents.adopt(template={"id": tid, "name": (registry.get(tid) or {}).get("name")}, brand=b, brief=(pack.get("brief") or {}).get("text", ""),
+                                      pack_id=pack["id"], slots=rep.pop("slots", {}))
             reps.append(rep)
         return _text(reps[0] if len(reps) == 1 else {"variations": reps, "active": "the last one; switch_document to change"})
     if name == "preview":
@@ -702,6 +707,8 @@ async def _run(name: str, a: dict) -> dict:
         return await _publish(a)
     if name == "review":
         return await _review(a)
+    if name == "send_to":
+        return await _send_to(a)
     if name == "place_word":
         from app.services import wordimport
         src = str(agent_paths.private_copy(_abs(a["path"])))
@@ -709,6 +716,28 @@ async def _run(name: str, a: dict) -> dict:
             return _text({**wordimport.scan(src), "document": {k: sorted(v) for k, v in (await wordimport.known_styles()).items()}, "remembered": await wordimport.recall()})
         return _text(await wordimport.place(src, a.get("styleMap") or {}, a.get("options") or {}, a.get("frame")))
     return _fail(f"no tool {name}")
+
+
+async def _send_to(a: dict) -> dict:
+    from app.services import link
+    act = a.get("action")
+    try:
+        return await _hand_over(link, act, a)
+    except link.LinkError as exc:
+        return _fail(str(exc))
+
+
+async def _hand_over(link, act: str, a: dict) -> dict:
+    if act == "apps":
+        found = await link.state()
+        return _text({"apps": found["apps"], "waiting": [{k: p[k] for k in ("name", "kind", "title", "returned")} for p in found["parcels"]]})
+    if act == "send":
+        if not a.get("app"):
+            return _fail("send needs app: an id from action apps")
+        return _text(await link.send(str(a["app"]), str(a.get("what") or ""), "", str(a.get("format") or ""), int(a.get("page") or 1) - 1))
+    if act == "edit":
+        return _text(await link.edit_in(int(a["id"]) if a.get("id") is not None else None))
+    return _fail(f"unknown action {act}: apps, send or edit")
 
 
 async def _review(a: dict) -> dict:
@@ -859,8 +888,8 @@ NESTED_PATHS = {"set_slots": "values", "run_commands": "commands", "run_command"
 FILE_COMMANDS = frozenset({
     "artboard.exportPdf", "book.add", "book.exportPdf", "book.new", "color.loadProfile", "data.load", "data.merge", "file.exportEpub",
     "file.exportFixedEpub", "file.exportHtml", "file.exportIdml", "file.exportPdf", "file.exportSeparations", "file.exportSvg", "file.exportText",
-    "file.exportXml", "file.importXml", "file.open", "file.openIdml", "file.package", "file.place", "file.recovery.open", "file.recovery.save",
-    "file.save", "file.saveAs", "links.relink", "script.run", "style.load", "table.placeInCell",
+    "file.exportXml", "file.importXml", "file.measure", "file.open","file.openIdml", "file.package", "file.place", "file.recovery.open", "file.recovery.save",
+    "file.save", "file.saveAs", "frame.replaceContent", "links.relink", "script.run", "style.load", "table.placeInCell",
 })
 IMAGE_VALUE = re.compile(r"(?i).+\.(png|jpe?g|gif|webp|tiff?|bmp|svg|pdf|heic|avif|psd|eps|ai)$")
 FILE_NAME = re.compile(r"\.[A-Za-z0-9]{1,5}$")

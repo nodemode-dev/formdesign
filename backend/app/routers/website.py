@@ -1,7 +1,5 @@
 import os
 import re
-import subprocess
-import sys
 import webbrowser
 from pathlib import Path
 
@@ -10,6 +8,7 @@ from fastapi.responses import FileResponse, Response
 
 from app.core import config
 from app.engine.core import CoreError
+from app.services.outside import open_outside
 from app.services.website import PUBLISHED_DIR, published, slugify
 
 router = APIRouter()
@@ -82,18 +81,16 @@ async def open_target(body: dict = Body(...)):
     if url:
         if not url.startswith(("http://", "https://")):
             raise HTTPException(400, "only web addresses can be opened")
-        webbrowser.open(url)
+        if os.name == "nt":
+            open_outside(url)
+        else:
+            webbrowser.open(url)
         return {"ok": True}
     target = Path(str(body.get("path") or "")).expanduser().resolve()
     root = config.DATA_DIR.resolve()
     if not target.is_dir() or (target != root and root not in target.parents):
         raise HTTPException(400, "only folders inside the FormDesign data folder can be opened")
-    if sys.platform == "darwin":
-        subprocess.Popen(["open", str(target)])
-    elif os.name == "nt":
-        os.startfile(str(target))
-    else:
-        subprocess.Popen(["xdg-open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open_outside(str(target))
     return {"ok": True}
 
 

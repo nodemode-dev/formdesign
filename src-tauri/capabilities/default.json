@@ -34,6 +34,10 @@
     "allow-quit-ack",
     "allow-quit-now",
     "allow-window-ready",
-    "core:webview:allow-set-webview-zoom"
+    "allow-check-for-update",
+    "allow-download-update",
+    "allow-install-update",
+    "core:webview:allow-set-webview-zoom",
+    "dialog:allow-open"
   ]
 }
