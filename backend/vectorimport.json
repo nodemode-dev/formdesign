@@ -5,17 +5,152 @@
   "licence": "Apache-2.0 AND MPL-2.0 AND MIT AND Zlib AND BSL-1.0",
   "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/vectorimport-0.1.0/{archive}",
   "targets": {
+    "aarch64-apple-darwin": {
+      "archive": "vectorimport-0.1.0-aarch64-apple-darwin.tar.gz",
+      "folder": "vectorimport-0.1.0-aarch64-apple-darwin",
+      "program": "vectorimport"
+    },
+    "x86_64-apple-darwin": {
+      "archive": "vectorimport-0.1.0-x86_64-apple-darwin.tar.gz",
+      "folder": "vectorimport-0.1.0-x86_64-apple-darwin",
+      "program": "vectorimport"
+    },
     "x86_64-unknown-linux-gnu": {
       "archive": "vectorimport-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
       "folder": "vectorimport-0.1.0-x86_64-unknown-linux-gnu",
       "program": "vectorimport"
+    },
+    "x86_64-pc-windows-msvc": {
+      "archive": "vectorimport-0.1.0-x86_64-pc-windows-msvc.tar.gz",
+      "folder": "vectorimport-0.1.0-x86_64-pc-windows-msvc",
+      "program": "vectorimport.exe"
     }
   },
   "files": [
     {
+      "triple": "aarch64-apple-darwin",
+      "path": "vectorimport",
+      "sha256": "e8b7cbdebc276f1b88c7a27ed9571827637fdee3e2d0e9f94dde854b208e3e9c"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "BOOST-LICENSE_1_0.txt",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "LCMS2-LICENSE.txt",
+      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "LICENSE.txt",
+      "sha256": "123732b7c5f9970392cb3e0f8aaafb7fd449a0e208c96a3624313448b0783fb0"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "MPL-2.0.txt",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "README.md",
+      "sha256": "b839af980161ad81d29c99324598f7aae70d6ee53051c223f20d4a5c50a1187e"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "SOURCE-OFFER.txt",
+      "sha256": "f350950452b05b178a45aa1f76e48e550c5000574fe6cb817b2e8ffdb987eab4"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "THIRD-PARTY-NOTICES.txt",
+      "sha256": "0aed2573df5e3f93e4b7a86bcabadd84c0f10c5ac305931e94b9c0048d74600b"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "ZLIB-LICENSE.txt",
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "lib/libcdr-0.1.1.dylib",
+      "sha256": "dd53c882db6712e0997a7df285393e98c37af7d8f209b995e868a798a21c7031"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "lib/librevenge-0.0.0.dylib",
+      "sha256": "8304fd548a341a1f19a819dac055104ff6f67dcfb77c30dae51a9881158f7536"
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "path": "lib/librevenge-stream-0.0.0.dylib",
+      "sha256": "13a30f7fe57a01aae7501e36907b384b772cafff6d1060440884eed09e7a14c7"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "vectorimport",
+      "sha256": "e53ae094a4dbaf9800bb1d5af0dc2c86704433a9cf0aba08f4524b9ad9840248"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "BOOST-LICENSE_1_0.txt",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "LCMS2-LICENSE.txt",
+      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "LICENSE.txt",
+      "sha256": "123732b7c5f9970392cb3e0f8aaafb7fd449a0e208c96a3624313448b0783fb0"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "MPL-2.0.txt",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "README.md",
+      "sha256": "1020f5625a1dd4407ca74d03e2397af6fcf908c61c220f8f0bec26184a3c3109"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "SOURCE-OFFER.txt",
+      "sha256": "f350950452b05b178a45aa1f76e48e550c5000574fe6cb817b2e8ffdb987eab4"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "THIRD-PARTY-NOTICES.txt",
+      "sha256": "8333853662e334253f8ad2dbe88338fa0eab8be1afcee74690c75cf57a8fdf94"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "ZLIB-LICENSE.txt",
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "lib/libcdr-0.1.1.dylib",
+      "sha256": "60b239c9cf74b643595f6d35238aefa0b1f745372ed70e61238ec8f6514e16d0"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "lib/librevenge-0.0.0.dylib",
+      "sha256": "44236952eddeda98efb53c6d15b160afa8b7723d1e9142fe7298fcc741053943"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "path": "lib/librevenge-stream-0.0.0.dylib",
+      "sha256": "69a8ff1ddc0ff42be3473b4c1d1b5f20b979265c34cca6b79e0dad3ca6ea1f12"
+    },
+    {
       "triple": "x86_64-unknown-linux-gnu",
       "path": "vectorimport",
-      "sha256": "064ae0c98214f8a07b26941df1983bcdce5c180ae608f53a0b67fe0d07e18d30"
+      "sha256": "32a6b996fc406c9f34fbd1a1b8f817772c03652e1245af22df07a7a96af839b2"
     },
     {
       "triple": "x86_64-unknown-linux-gnu",
@@ -60,17 +195,72 @@
     {
       "triple": "x86_64-unknown-linux-gnu",
       "path": "lib/libcdr-0.1.so.1",
-      "sha256": "00153a895fc02b39f4a29df0a71b93a67dd51ca03af804b31b8e627929b07777"
+      "sha256": "7c2e9eb6a2fbe9ed6db57dd396c10fb2757b60ca652a5d595167b97dc99e0af2"
     },
     {
       "triple": "x86_64-unknown-linux-gnu",
       "path": "lib/librevenge-0.0.so.0",
-      "sha256": "c1a80746baf46647340a0c9448d5e377c2fc6ef9485f514b0af186f3cb8595e3"
+      "sha256": "1d626ed45cc52bb00a75381c614d098469708abd5fc922cde7fac81c80f20a6b"
     },
     {
       "triple": "x86_64-unknown-linux-gnu",
       "path": "lib/librevenge-stream-0.0.so.0",
-      "sha256": "1ddd940f0cbbc2b003677a06e1c66b0419bd3673ebf206eb9e228a8ba4fa9823"
+      "sha256": "27c237b995c943d4d31051b9f9c4846de34788c209de24cd3729c4ef0c97113b"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "vectorimport.exe",
+      "sha256": "0a23e202b1192d6d8264e0756c310f8612ca910119e7fc0b9229dd1d250e064f"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "BOOST-LICENSE_1_0.txt",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "LCMS2-LICENSE.txt",
+      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "LICENSE.txt",
+      "sha256": "123732b7c5f9970392cb3e0f8aaafb7fd449a0e208c96a3624313448b0783fb0"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "MINGW-W64-RUNTIME.txt",
+      "sha256": "1db8da07b436c68833c0673ffee3d9fcb2526047f3820b81661865dfedc79a1f"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "MPL-2.0.txt",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "README.md",
+      "sha256": "2ac5a702e9909944bc1ab8d355a390d686d7730329d66c20ce731cffd5539d06"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "SOURCE-OFFER.txt",
+      "sha256": "f350950452b05b178a45aa1f76e48e550c5000574fe6cb817b2e8ffdb987eab4"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "THIRD-PARTY-NOTICES.txt",
+      "sha256": "c21e396df1fa2d37d0f81e3d4562b96ab453edf43886d34cc87f7cce0e435715"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "WINPTHREADS-COPYING.txt",
+      "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "path": "ZLIB-LICENSE.txt",
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
     }
   ]
 }

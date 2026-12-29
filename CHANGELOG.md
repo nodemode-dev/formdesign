@@ -10,7 +10,7 @@ Added
 - SVG drawings can be placed and stay vectors on the page and in PDF export, in a frame you crop, fit and relink like a picture. Edit Artwork turns one into artwork.
 - File > Send To hands the selection, the page or the document to another Form app on the same computer. Object > Edit in FormVis sends a placed picture there, and Edit in FormPath a drawing with its layers. Both apps must be running a version that has Send To; an installed one that is closed opens first. Nothing leaves your computer.
 - What another Form app sends waits in a notice with Open, Place and Decline. When a piece you sent out comes back, Replace puts it in its frame with the same crop and position in one undo step. A document another app wants back has File > Send Back.
-- `.cdr` and `.cmx` drawings can be placed, one page at a time. FormDesign offers to install the separate program that reads them with the first such file. That program does not exist for every system until its first release, and FormDesign says so when there is none for your computer. In testing it opened files up to version 15 of the format; newer ones are untested. FormDesign does not write these formats.
+- `.cdr` and `.cmx` drawings can be placed, one page at a time. FormDesign offers to install the separate program that reads them with the first such file. There is one for macOS, for Windows and for Linux on 64-bit Intel or AMD, and FormDesign says so when there is none for your computer. In testing it opened files up to version 15 of the format; newer ones are untested. FormDesign does not write these formats.
 - Agents have one more tool, `send_to`, 39 in all.
 
 Changed
