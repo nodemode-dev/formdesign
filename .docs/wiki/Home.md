@@ -2,7 +2,7 @@
 
 FormDesign is the form family's page-layout application for magazines, newsletters, books, reports, print pieces, ads, websites and blogs. You (or an agent) drop in Markdown, PDFs, Word files, images and a brief in plain words; FormDesign picks one of its 71 templates, fills it, threads the article across pages, fits the copy and reports what is still sample text. The result is a real layout document you finish with professional layout tools in the window, or that an agent finishes over MCP.
 
-**Current version:** v0.98.0 · **Stack:** Rust layout core (formdesign-core over FormDesign's own layout crates), Python and FastAPI engine, vanilla TypeScript and Vite window, Tauri 2 desktop shell, Kotlin and Chaquopy Android shell · **Platforms:** macOS, Windows, Linux, Android (experimental), web (from the source folder) · Apache-2.0.
+**Current version:** v1.0.0 · **Stack:** Rust layout core (formdesign-core over FormDesign's own layout crates), Python and FastAPI engine, vanilla TypeScript and Vite window, Tauri 2 desktop shell, Kotlin and Chaquopy Android shell · **Platforms:** macOS, Windows, Linux, Android (experimental), web (from the source folder) · Apache-2.0.
 
 ## Status at a glance
 
@@ -24,13 +24,14 @@ FormDesign is the form family's page-layout application for magazines, newslette
 | Autosave, Version History autosaves, recovery offer at start, quit asks about unsaved documents (v0.96.0) | Working, **in testing** |
 | Model providers and the Assistant tab, OpenCode and Ollama in the dock, own title bar on Windows and Linux (v0.97.0) | Working, **in testing** |
 | The Print window with presets (v0.98.0) | Working, **in testing**; printing goes through lp or lpr |
+| Artwork drawn in place, SVG placed as vectors, Send To another Form app (v1.0.0) | Working; not verified on macOS, Windows or Android |
 | PDF viewing and editing | Moved to FormPDF, a separate app; FormDesign still makes layouts from PDFs, places them and exports them |
 | Desktop app | Linux built and launched; macOS and Windows built only by formcompiler so far |
 | Android app (v0.97.0) | **Experimental**: no device check recorded; Save and Export do not yet go through Android's save sheet (only Save a Copy to This Device does) |
 | iPad | **Not built** |
 | Publishing to a hosted service, hyphenation in languages other than English, cloud documents | Not built |
 
-The measured parity with professional layout and PDF applications (170 scored rows, full 1, partial 0.5, none 0) was 93 (55 percent) at v0.12.0, with the window's command-only features counted as partial; it has not been re-measured since in this wiki.
+How FormDesign compares with professional layout applications, check by check and with sources, is on https://formai.tools/benchmarks/formdesign/. That comparison replaces this project's own count of v0.12.0 (93 of 170, 55 percent), which also held the PDF features that have moved to FormPDF.
 
 ## Where to go
 
