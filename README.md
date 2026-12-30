@@ -127,6 +127,21 @@ FormDesign for Android runs on Android 14 or newer (64-bit Arm): tablets, Samsun
 - **Android:** a Kotlin shell with Chaquopy running the engine, the core built for `aarch64-linux-android`, and an Android WebView showing the window.
 - **Tested:** backend tests (exports, templates, Make, MCP, consent, the window key, the saved-choice seal, sockets, boot, the agent manifest) and a window test suite.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formdesign/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formdesign/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formdesign/score.svg" alt="FormDesign's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormDesign compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formdesign](https://formai.tools/benchmarks/formdesign/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
